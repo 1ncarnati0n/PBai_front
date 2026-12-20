@@ -3,7 +3,7 @@
 PBai의 프론트엔드입니다. PBai는 국내 트랙과 미국 트랙을 한 포트폴리오로 보고, 투자 에이전트와 함께 판단하는 읽기 전용 도구입니다.
 
 - **이 저장소:** Svelte 5 SPA. 작업공간, 차트, 포트폴리오 구성, 퀀트 화면 같은 UI · UX만 맡습니다. 금융 계산은 하지 않습니다.
-- **백엔드:** [PBai_backEnd](https://github.com/1ncarnati0n/PBai_backEnd). 계산 · 증권사 연동 · 에이전트 · 저장을 맡습니다. 전체 설계는 그 저장소의 [ARCHITECTURE.md](https://github.com/1ncarnati0n/PBai_backEnd/blob/rewrite/go-svelte/ARCHITECTURE.md)에 있습니다.
+- **백엔드:** [PBai_backEnd](https://github.com/1ncarnati0n/PBai_backEnd). 계산 · 증권사 연동 · 에이전트 · 저장을 맡습니다. 전체 설계는 그 저장소의 [ARCHITECTURE.md](https://github.com/1ncarnati0n/PBai_backEnd/blob/main/ARCHITECTURE.md)에 있습니다.
 - **두 저장소의 연결:** `contracts/openapi.json` 하나뿐입니다. 백엔드가 만든 계약의 복사본이고, 여기서 TypeScript 타입을 생성합니다.
 
 > **뼈대 단계입니다.** 동작하는 것은 세 가지입니다.
