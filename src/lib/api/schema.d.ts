@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Two-track portfolio with data quality and what it withholds */
+        get: operations["getPortfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{id}": {
         parameters: {
             query?: never;
@@ -43,6 +60,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AssetClassMetric: {
+            /** @enum {string} */
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            portfolioWeightPct: string | null;
+            trackWeightPct: string | null;
+            /** @description Null for a cash class whose balance is missing */
+            valueKrw: string | null;
+        };
+        CurrencyExposure: {
+            krwEffectivePct: string;
+            /** @description Unhedged KR-listed global ETFs count as USD */
+            usdEffectivePct: string;
+        };
+        DataQuality: {
+            duplicateCash: string[];
+            fxEstimated: boolean;
+            /** @enum {string} */
+            fxSource: "fetched" | "config_fallback" | "unknown";
+            missingCash: string[];
+            /** @description One Korean line per problem, shared by screens and agent prompts */
+            notices: string[];
+            /** @enum {string} */
+            source: "mock" | "live";
+            /** @description False when totals leave missing cash out */
+            totalsComplete: boolean;
+        };
+        Decision: {
+            /** @description Empty when allowed */
+            reason: string;
+            /** @enum {string} */
+            state: "allowed" | "estimated" | "withheld";
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -58,7 +107,7 @@ export interface components {
              */
             detail?: string;
             /** @description Optional list of individual error details */
-            errors?: components["schemas"]["ErrorDetail"][] | null;
+            errors?: components["schemas"]["ErrorDetail"][];
             /**
              * Format: uri
              * @description A URI reference that identifies the specific occurrence of the problem.
@@ -84,6 +133,23 @@ export interface components {
              */
             type: string;
         };
+        Gates: {
+            /** @description Rebalancing plans that spend cash */
+            cashPlans: components["schemas"]["Decision"];
+            /** @description Monthly contribution split between tracks */
+            contributionGuidance: components["schemas"]["Decision"];
+            /** @description Change against the prior snapshot */
+            periodChange: components["schemas"]["Decision"];
+            /** @description Concentration, cash floor and track drift warnings */
+            ruleWarnings: components["schemas"]["Decision"];
+            /** @description Period strategy generation (paid AI call) */
+            strategyRun: components["schemas"]["Decision"];
+        };
+        Geography: {
+            cashPct: string | null;
+            globalUnderlyingPct: string;
+            krUnderlyingPct: string;
+        };
         HealthOutputBody: {
             /**
              * Format: int64
@@ -97,6 +163,69 @@ export interface components {
             source: "mock" | "live";
             /** @description Server build version */
             version: string;
+        };
+        HoldingMetric: {
+            /** @enum {string} */
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            avgPrice: string;
+            code: string;
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            evaluationKrw: string;
+            evaluationNative: string;
+            /** @enum {string} */
+            fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
+            lastPrice: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            portfolioWeightPct: string;
+            profitLossKrw: string;
+            profitLossNative: string;
+            profitLossRatePct: string;
+            quantity: string;
+            /** @enum {string} */
+            track: "krw_track" | "usd_direct_track";
+            trackWeightPct: string;
+        };
+        PortfolioView: {
+            accountMasked: string;
+            /** Format: date-time */
+            asOf: string;
+            currencyExposure: components["schemas"]["CurrencyExposure"];
+            /** @description Rate actually used; see quality.fxSource */
+            fxUsdKrw: string;
+            gates: components["schemas"]["Gates"];
+            geography: components["schemas"]["Geography"];
+            /** @description Largest KRW value first */
+            holdings: components["schemas"]["HoldingMetric"][];
+            profitLossKrw: string;
+            profitLossRatePct: string;
+            quality: components["schemas"]["DataQuality"];
+            /** @enum {string} */
+            source: "mock" | "live";
+            totalCashKrw: string | null;
+            totalCashPct: string | null;
+            /** @description Partial sum when quality.totalsComplete is false */
+            totalKrw: string;
+            totalUsdEquivalent: string;
+            trackA: components["schemas"]["TrackMetric"];
+            trackB: components["schemas"]["TrackMetric"];
+        };
+        TrackMetric: {
+            assetClasses: components["schemas"]["AssetClassMetric"][];
+            cashKrw: string | null;
+            investedKrw: string;
+            portfolioWeightPct: string;
+            profitLossKrw: string;
+            profitLossRatePct: string;
+            /** @description Track B only */
+            profitLossUsd: string | null;
+            totalKrw: string;
+            /** @description Track B only */
+            totalUsd: string | null;
+            /** @enum {string} */
+            track: "krw_track" | "usd_direct_track";
         };
         WorkspaceBody: {
             /** @description Dock layout as the frontend serialised it */
@@ -148,6 +277,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPortfolio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
                 };
             };
             /** @description Error */

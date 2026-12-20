@@ -23,7 +23,7 @@
   }
 
   onMount(() => {
-    const dv = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name) });
+    const dv = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, api) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;

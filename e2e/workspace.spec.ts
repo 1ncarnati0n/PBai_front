@@ -31,5 +31,9 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await page.reload(); // the saved connection reconnects; the layout comes from the server
   await expect(page.getByTestId('layout-status')).toHaveText('레이아웃 복원됨');
   await expect(tab('보유')).toHaveClass(/dv-active-tab/);
+  // The holdings panel shows the mock portfolio as the backend computed it, formatted only.
+  await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
+  await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
+  await expect(page.getByRole('cell', { name: /Vanguard S&P 500 ETF/ })).toBeVisible();
   await page.screenshot({ path: 'test-results/workspace.png' });
 });

@@ -1,0 +1,160 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Api, Portfolio } from '#lib/api/client.ts';
+  import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+
+  type Track = Portfolio['trackA'];
+  type AssetClass = Track['assetClasses'][number]['assetClass'];
+
+  // Exhaustive Records: a new enum value in the contract fails svelte-check here.
+  const TRACK: Record<Track['track'], string> = { krw_track: '국내 트랙', usd_direct_track: '미국 트랙' };
+  const ASSET_CLASS: Record<AssetClass, string> = {
+    kr_equity: '국내 주식',
+    kr_listed_global_etf: '국내 상장 해외 ETF',
+    krw_cash: '원화 현금',
+    us_equity: '미국 주식',
+    us_etf: '미국 ETF',
+    usd_cash: '달러 현금'
+  };
+  const FX_SOURCE: Record<Portfolio['quality']['fxSource'], string> = {
+    fetched: '조회',
+    config_fallback: '설정값',
+    unknown: '출처 모름'
+  };
+
+  let { api }: { api: Api } = $props();
+  let data = $state<Portfolio | null>(null);
+  let error = $state('');
+  let loading = $state(false);
+
+  async function load() {
+    loading = true;
+    error = '';
+    try {
+      const { data: d, error: e, response } = await api.GET('/api/v1/portfolio');
+      if (d) data = d;
+      else error = e?.detail ?? e?.title ?? `서버가 ${response.status}로 응답했습니다.`;
+    } catch {
+      error = '서버에 연결할 수 없습니다.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(load);
+</script>
+
+{#snippet track(t: Track)}
+  <section class="min-w-56 flex-1 rounded border border-zinc-800 p-3" data-testid="track-{t.track}">
+    <header class="flex items-baseline justify-between">
+      <h3 class="font-medium text-zinc-100">{TRACK[t.track]}</h3>
+      <span class="text-zinc-400">비중 {pct(t.portfolioWeightPct)}</span>
+    </header>
+    <p class="mt-1 text-base text-zinc-100 tabular-nums">
+      {krw(t.totalKrw)}원{#if t.totalUsd != null}<span class="ml-1 text-xs text-zinc-400">(${usd(t.totalUsd)})</span>{/if}
+    </p>
+    <p class="tabular-nums {signClass(t.profitLossKrw)}">
+      {krw(t.profitLossKrw, true)}원 · {pct(t.profitLossRatePct, true)}
+    </p>
+    <ul class="mt-2 space-y-0.5 text-zinc-300">
+      {#each t.assetClasses as a (a.assetClass)}
+        <li class="flex justify-between gap-3 tabular-nums">
+          <span>{ASSET_CLASS[a.assetClass]}</span>
+          <span>{krw(a.valueKrw)} · {pct(a.trackWeightPct)}</span>
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/snippet}
+
+<div class="h-full overflow-auto p-3 text-xs text-zinc-300">
+  {#if error}
+    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {error}</p>
+  {/if}
+
+  {#if data}
+    <div class="mb-3 flex flex-wrap items-end gap-x-6 gap-y-2">
+      <div>
+        <p class="text-zinc-400">
+          총평가 {#if !data.quality.totalsComplete}<span class="rounded bg-amber-500/20 px-1 text-amber-200">부분 합계</span>{/if}
+        </p>
+        <p class="text-xl font-semibold text-zinc-100 tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
+      </div>
+      <div>
+        <p class="text-zinc-400">손익</p>
+        <p class="text-sm tabular-nums {signClass(data.profitLossKrw)}">
+          {krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}
+        </p>
+      </div>
+      <div>
+        <p class="text-zinc-400">통화 실효 노출</p>
+        <p class="text-sm tabular-nums" data-testid="usd-exposure">
+          USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
+        </p>
+      </div>
+      <div>
+        <p class="text-zinc-400">USD/KRW</p>
+        <p class="text-sm tabular-nums">
+          {usd(data.fxUsdKrw)}
+          <span class="text-zinc-400">({FX_SOURCE[data.quality.fxSource]})</span>
+          {#if data.quality.fxEstimated}<span class="rounded bg-amber-500/20 px-1 text-amber-200">추정</span>{/if}
+        </p>
+      </div>
+      <div class="ml-auto text-right text-zinc-400">
+        <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
+        <button class="mt-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-50" onclick={load} disabled={loading}
+          >{loading ? '불러오는 중…' : '새로고침'}</button
+        >
+      </div>
+    </div>
+
+    {#if data.quality.notices.length}
+      <ul role="status" class="mb-3 list-disc rounded border border-amber-500/40 bg-amber-500/10 py-2 pr-3 pl-6 text-amber-100">
+        {#each data.quality.notices as n (n)}<li>{n}</li>{/each}
+      </ul>
+    {/if}
+
+    <div class="mb-3 flex flex-wrap gap-3">
+      {@render track(data.trackA)}
+      {@render track(data.trackB)}
+    </div>
+
+    <table class="w-full tabular-nums">
+      <thead class="text-zinc-400">
+        <tr class="border-b border-zinc-800 text-right [&>th]:px-2 [&>th]:py-1 [&>th]:font-normal">
+          <th class="text-left">종목</th>
+          <th class="text-left">트랙</th>
+          <th>수량</th>
+          <th>평균가</th>
+          <th>현재가</th>
+          <th>평가(원)</th>
+          <th>손익(원)</th>
+          <th>수익률</th>
+          <th>비중</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each data.holdings as h (h.market + h.code)}
+          <tr class="border-b border-zinc-900 text-right hover:bg-zinc-900 [&>td]:px-2 [&>td]:py-1">
+            <td class="text-left">
+              <span class="text-zinc-100">{h.name}</span>
+              <span class="ml-1 text-zinc-400">{h.code}</span>
+            </td>
+            <td class="text-left whitespace-nowrap text-zinc-400">{TRACK[h.track]}</td>
+            <td>{qty(h.quantity)}</td>
+            <td>{native(h.avgPrice, h.currency)}</td>
+            <td>{native(h.lastPrice, h.currency)}</td>
+            <td>{krw(h.evaluationKrw)}</td>
+            <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}</td>
+            <td class={signClass(h.profitLossRatePct)}>{pct(h.profitLossRatePct, true)}</td>
+            <td>{pct(h.portfolioWeightPct)}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else if !error}
+    <p class="text-zinc-400">불러오는 중…</p>
+  {:else}
+    <button class="rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800" onclick={load} disabled={loading}>다시 시도</button>
+  {/if}
+</div>

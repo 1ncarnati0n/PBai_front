@@ -1,0 +1,49 @@
+// Display-only formatting of the backend's decimal strings. Intl formats a
+// numeric string as an exact decimal, so no value ever passes through a float.
+// halfEven matches the backend's banker's rounding.
+
+export const DASH = '—';
+
+type Decimal = string | null | undefined;
+
+const cache = new Map<string, Intl.NumberFormat>();
+function nf(min: number, max: number, signed = false): Intl.NumberFormat {
+  const key = `${min}:${max}:${signed}`;
+  let f = cache.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat('ko-KR', {
+      minimumFractionDigits: min,
+      maximumFractionDigits: max,
+      roundingMode: 'halfEven',
+      signDisplay: signed ? 'exceptZero' : 'auto'
+    });
+    cache.set(key, f);
+  }
+  return f;
+}
+
+// null means "not known" (e.g. a missing cash balance), never zero.
+function fmt(v: Decimal, min: number, max: number, signed = false): string {
+  return v == null || v === '' ? DASH : nf(min, max, signed).format(v as Intl.StringNumericLiteral);
+}
+
+/** Whole won: 7679087.5 → 7,679,088 */
+export const krw = (v: Decimal, signed = false) => fmt(v, 0, 0, signed);
+/** Two decimals: USD amounts and FX rates. */
+export const usd = (v: Decimal, signed = false) => fmt(v, 2, 2, signed);
+/** A price or amount in its own currency. */
+export const native = (v: Decimal, currency: 'KRW' | 'USD', signed = false) =>
+  currency === 'KRW' ? krw(v, signed) : usd(v, signed);
+/** Quantities can be fractional (US shares). */
+export const qty = (v: Decimal) => fmt(v, 0, 6);
+/** 12.5 → 12.50% */
+export const pct = (v: Decimal, signed = false) => (v == null || v === '' ? DASH : `${fmt(v, 2, 2, signed)}%`);
+
+/**
+ * Tailwind text colour for a profit/loss value, read from the decimal string's
+ * sign (no arithmetic). Returns '' for zero or unknown.
+ */
+export function signClass(v: Decimal): string {
+  // TODO(human): choose the profit/loss colour convention.
+  return '';
+}
