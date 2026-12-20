@@ -1,0 +1,18 @@
+import createClient from 'openapi-fetch';
+import type { components, paths } from './schema';
+import type { Connection } from './connection';
+
+export type Api = ReturnType<typeof createApi>;
+export type Health = components['schemas']['HealthOutputBody'];
+
+/** A typed client for the backend contract in contracts/openapi.json. */
+export function createApi(c: Connection) {
+  const api = createClient<paths>({ baseUrl: c.baseUrl });
+  api.use({
+    onRequest({ request }) {
+      request.headers.set('Authorization', `Bearer ${c.token}`);
+      return request;
+    }
+  });
+  return api;
+}

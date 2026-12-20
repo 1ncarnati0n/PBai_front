@@ -1,0 +1,68 @@
+# PBai_front
+
+PBai의 프론트엔드입니다. PBai는 국내 트랙과 미국 트랙을 한 포트폴리오로 보고, 투자 에이전트와 함께 판단하는 읽기 전용 도구입니다.
+
+- **이 저장소:** Svelte 5 SPA. 작업공간, 차트, 포트폴리오 구성, 퀀트 화면 같은 UI · UX만 맡습니다. 금융 계산은 하지 않습니다.
+- **백엔드:** [PBai_backEnd](https://github.com/1ncarnati0n/PBai_backEnd). 계산 · 증권사 연동 · 에이전트 · 저장을 맡습니다. 전체 설계는 그 저장소의 [ARCHITECTURE.md](https://github.com/1ncarnati0n/PBai_backEnd/blob/rewrite/go-svelte/ARCHITECTURE.md)에 있습니다.
+- **두 저장소의 연결:** `contracts/openapi.json` 하나뿐입니다. 백엔드가 만든 계약의 복사본이고, 여기서 TypeScript 타입을 생성합니다.
+
+> **뼈대 단계입니다.** 동작하는 것은 세 가지입니다.
+> - 서버 연결 화면
+> - dockview 작업공간(자리 표시 패널 3개)
+> - 레이아웃을 백엔드에 저장하고 복원하기
+
+## 스택
+
+- SvelteKit 3, Svelte 5, TypeScript 6
+  - TS 7은 아직 쓰지 않습니다. openapi-typescript가 쓰는 TS JS API가 TS 7에는 없습니다.
+- Tailwind 4, dockview-core 8.11
+  - 스타일시트는 같은 버전의 `dockview` 패키지에서 가져옵니다.
+- openapi-fetch, Vitest, Playwright
+- adapter-static으로 정적 SPA를 빌드합니다. 서버 렌더링은 없습니다.
+- Kit 3 규칙을 따릅니다.
+  - 설정은 `vite.config.ts`의 `sveltekit({...})`에 둡니다.
+  - 내부 경로는 `#lib/...`(package.json `imports`)로 가져옵니다.
+
+## 준비
+
+Node 22 이상과 pnpm이 필요합니다. e2e를 돌리려면 백엔드 저장소를 **같은 부모 폴더에 나란히** 클론합니다.
+
+```text
+xDev/
+  PBai_backEnd/
+  PBai_front/
+```
+
+다른 위치에 있으면 `PBAI_BACKEND_DIR=/경로/PBai_backEnd`로 알려 줍니다.
+
+```bash
+pnpm install
+pnpm exec playwright install chromium     # WSL은 이어서: pnpm exec playwright install-deps chromium
+```
+
+## 실행
+
+```bash
+# 백엔드 저장소에서: make dev  (127.0.0.1:8780, MOCK)
+pnpm dev                                   # http://localhost:5173
+```
+
+처음 열면 연결 화면이 나옵니다. 서버 주소(기본 `http://127.0.0.1:8780`)와 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
+
+개발 중에도 Vite proxy를 쓰지 않습니다. :5173에서 :8780으로 교차 출처 요청을 보내므로 실제 배포와 조건이 같습니다.
+
+## 명령
+
+| 명령 | 하는 일 |
+|---|---|
+| `pnpm dev` | 개발 서버 :5173 |
+| `pnpm sync:api` | 백엔드의 `contracts/openapi.json`을 복사하고 TS 타입을 다시 만듭니다 |
+| `pnpm gen:api` | 이 저장소의 계약 복사본으로 TS 타입을 다시 만듭니다 |
+| `pnpm check` | svelte-check(경고도 실패로 침) |
+| `pnpm test` | Vitest |
+| `pnpm build` | `build/`에 정적 SPA |
+| `pnpm preview` | 빌드 결과를 :4173에서 엽니다 |
+| `pnpm e2e` | 빌드 결과와 임시 DB를 쓰는 백엔드로 Playwright를 돌립니다. 먼저 `pnpm build`를 합니다 |
+| `pnpm verify` | 타입 생성물 확인, check, test, build, e2e |
+
+백엔드 API가 바뀌면 `pnpm sync:api`를 돌리고 `contracts/openapi.json`과 `src/lib/api/schema.d.ts`를 함께 커밋합니다.

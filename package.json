@@ -1,0 +1,47 @@
+{
+  "name": "pbai-front",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "gen:api": "openapi-typescript contracts/openapi.json -o src/lib/api/schema.d.ts",
+    "sync:api": "cp \"${PBAI_BACKEND_DIR:-../PBai_backEnd}/contracts/openapi.json\" contracts/openapi.json && pnpm gen:api",
+    "verify": "pnpm gen:api && git diff --exit-code -- src/lib/api/schema.d.ts && pnpm check && pnpm test && pnpm build && pnpm e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/kit": "3.5.3",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^22.20.8",
+    "openapi-typescript": "7.13.0",
+    "svelte": "5.62.0",
+    "svelte-check": "^4.8.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "dockview": "8.11.1",
+    "dockview-core": "8.11.1",
+    "openapi-fetch": "0.17.0"
+  },
+  "//": "TypeScript stays on 6.x: openapi-typescript 7.13 calls the TypeScript JS API (ts.factory), which TypeScript 7 (native) no longer ships.",
+  "pnpm": {
+    "peerDependencyRules": {
+      "allowedVersions": {
+        "openapi-typescript>typescript": "6"
+      }
+    }
+  },
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  }
+}
