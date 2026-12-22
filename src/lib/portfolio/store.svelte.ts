@@ -1,0 +1,90 @@
+import type { Api, Assigned, Portfolio } from '#lib/api/client.ts';
+
+type Problem = { detail?: string; title?: string };
+
+export const OFFLINE = '서버에 연결할 수 없습니다.';
+export const problemText = (e: Problem | undefined, r: Response) =>
+  e?.detail ?? e?.title ?? `서버가 ${r.status}로 응답했습니다.`;
+
+/**
+ * The portfolio as recorded, shared by every panel so that they never show
+ * different numbers. Assumptions do not belong here.
+ *
+ * One request at a time (`busy`): a capture answered with the old
+ * classification must not land on top of one just saved.
+ */
+export class PortfolioStore {
+  data = $state.raw<Portfolio | null>(null);
+  error = $state('');
+  busy = $state(false);
+  #api: Api;
+
+  constructor(api: Api) {
+    this.#api = api;
+  }
+
+  /** Reads the stored snapshot, once however many panels ask. */
+  async open() {
+    if (!this.data) await this.#run(() => this.#api.GET('/api/v1/portfolio'));
+  }
+
+  /** Asks the broker for a new snapshot. */
+  async capture() {
+    const account = this.data?.accountId;
+    if (account) await this.#run(() => this.#api.POST('/api/v1/accounts/{account}/snapshots', { params: { path: { account } } }));
+  }
+
+  /** Saves a manual classification. Returns an error message, '' when saved. */
+  classify({ market, code, assetClass, fxExposure }: Assigned): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.PUT('/api/v1/classifications/{market}/{code}', {
+        params: { path: { market, code } },
+        body: { assetClass, fxExposure }
+      });
+      return response.ok ? '' : problemText(error, response);
+    });
+  }
+
+  /** Removes a manual classification so the rules decide again. */
+  unclassify(market: Assigned['market'], code: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.DELETE('/api/v1/classifications/{market}/{code}', {
+        params: { path: { market, code } }
+      });
+      // 404: already gone, which is what was asked for.
+      return response.ok || response.status === 404 ? '' : problemText(error, response);
+    });
+  }
+
+  async #change(send: () => Promise<string>): Promise<string> {
+    const id = this.data?.snapshotId;
+    if (this.busy || !id) return '다른 요청을 처리하는 중입니다.';
+    this.busy = true;
+    try {
+      const failed = await send();
+      if (failed) return failed;
+    } catch {
+      return OFFLINE;
+    } finally {
+      this.busy = false;
+    }
+    // The same snapshot under the new classification; the broker is not called.
+    await this.#run(() => this.#api.GET('/api/v1/snapshots/{id}/analytics', { params: { path: { id } } }));
+    return '';
+  }
+
+  async #run(request: () => Promise<{ data?: Portfolio; error?: Problem; response: Response }>) {
+    if (this.busy) return;
+    this.busy = true;
+    this.error = '';
+    try {
+      const { data, error, response } = await request();
+      if (data) this.data = data;
+      else this.error = problemText(error, response);
+    } catch {
+      this.error = OFFLINE;
+    } finally {
+      this.busy = false;
+    }
+  }
+}

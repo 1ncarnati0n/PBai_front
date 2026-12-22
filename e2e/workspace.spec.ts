@@ -8,6 +8,9 @@ async function connect(page: Page, token: string) {
   await page.getByRole('button', { name: '연결' }).click();
 }
 
+const layoutSaved = (page: Page) =>
+  page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && r.ok());
+
 test('a wrong token is refused with a clear message', async ({ page }) => {
   await connect(page, 'wrong');
   await expect(page.getByRole('alert')).toHaveText('토큰이 맞지 않습니다.');
@@ -42,4 +45,87 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await expect(page.getByRole('button', { name: '새로고침' })).toBeEnabled();
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await page.screenshot({ path: 'test-results/workspace.png' });
+});
+
+// Acceptance case A of ARCHITECTURE §9-2, on screen. Stays in this file and runs
+// after the test above: manual classifications are global to the one backend.
+test('an assumption changes only the preview; saving it changes the record until the rules take over again', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
+
+  const row = page.getByTestId('classify-360750');
+  const select = row.getByRole('combobox');
+  const recorded = page.getByTestId('recorded-usd');
+  await expect(recorded).toHaveText('70.58%');
+  await expect(row.getByTestId('basis')).toHaveText('규칙');
+
+  // Assume: both figures side by side, total and quantity untouched.
+  await select.selectOption({ label: '국내 상장 해외 ETF · 환헤지' });
+  await expect(page.getByTestId('assumed-usd')).toHaveText('53.59%');
+  await expect(recorded).toHaveText('70.58%');
+  await expect(page.getByTestId('assumed-total')).toHaveText('38,883,100원');
+  await expect(row.getByTestId('qty')).toHaveText('320');
+  await expect(row.getByTestId('basis')).toHaveText('가정');
+  await page.screenshot({ path: 'test-results/classification.png' });
+
+  // Cancel: back to the record.
+  await row.getByRole('button', { name: /가정 취소/ }).click();
+  await expect(page.getByTestId('assumed-usd')).toHaveCount(0);
+  await expect(row.getByTestId('basis')).toHaveText('규칙');
+
+  // Save: the same snapshot is read again, no new one is captured, and the holdings panel agrees.
+  let captures = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/snapshots')) captures++;
+  });
+  await select.selectOption({ label: '국내 상장 해외 ETF · 환헤지' });
+  await row.getByRole('button', { name: /분류 저장/ }).click();
+  await expect(recorded).toHaveText('53.59%');
+  await expect(row.getByTestId('basis')).toHaveText('수동');
+  await expect(page.getByTestId('assumed')).toHaveCount(0);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('usd-exposure')).toHaveText('USD 53.59% · KRW 46.41%');
+
+  // A saved classification survives a reload; removing it (204) hands back to the rules.
+  await page.waitForTimeout(600); // let the previous tab click's debounced save (500ms) go first
+  const saved = layoutSaved(page);
+  await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
+  await saved;
+  await page.reload();
+  await expect(recorded).toHaveText('53.59%');
+  await row.getByRole('button', { name: /규칙으로 되돌리기/ }).click();
+  await expect(recorded).toHaveText('70.58%');
+  await expect(row.getByTestId('basis')).toHaveText('규칙');
+  await expect(page.locator('p[role=alert]')).toHaveCount(0); // the dock keeps an empty alert region outside the panels
+  expect(captures).toBe(0);
+
+  // A new snapshot while an assumption is pending: the record stays the record.
+  await select.selectOption({ label: '국내 상장 해외 ETF · 환헤지' });
+  await expect(page.getByTestId('assumed-usd')).toHaveText('53.59%');
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
+  await page.getByRole('button', { name: '새로고침' }).click();
+  expect((await captured).status()).toBe(201);
+  await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
+  await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
+  await expect(recorded).toHaveText('70.58%');
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('a restored layout without the panel can still open it', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  const tab = page.locator('.dv-tab', { hasText: '분류 · 가정' });
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const saved = layoutSaved(page);
+  await tab.locator('.dv-default-tab-action').click();
+  await saved;
+  await page.reload();
+  await expect(page.getByTestId('layout-status')).toHaveText('레이아웃 복원됨');
+  await expect(tab).toHaveCount(0);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
+  await expect(tab).toHaveClass(/dv-active-tab/);
+  await expect(page.getByTestId('recorded-usd')).toHaveText('70.58%');
 });

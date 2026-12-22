@@ -5,7 +5,8 @@
   // Keep both pinned to one version.
   import 'dockview/dist/styles/dockview.css';
   import type { Api } from '#lib/api/client.ts';
-  import { createPanel, PANELS } from './panels';
+  import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import { createPanel, PANELS, type PanelName } from './panels';
 
   // Bump when the saved layout shape changes; the backend refuses other versions.
   const LAYOUT_VERSION = 1;
@@ -19,11 +20,18 @@
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
+    dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
     dv.getPanel('chart')?.api.setActive();
   }
 
   onMount(() => {
-    const dv = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, api) });
+    const store = new PortfolioStore(api);
+    // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
+    const open = (name: PanelName) => {
+      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title });
+      panel.api.setActive();
+    };
+    const dv: DockviewApi = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, { api, store, open }) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;

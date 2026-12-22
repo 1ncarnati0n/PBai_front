@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Api, Portfolio } from '#lib/api/client.ts';
+  import type { Portfolio } from '#lib/api/client.ts';
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import type { PortfolioStore } from './store.svelte.ts';
 
   type Track = Portfolio['trackA'];
   type AssetClass = Track['assetClasses'][number]['assetClass'];
@@ -22,30 +23,11 @@
     unknown: '출처 모름'
   };
 
-  let { api }: { api: Api } = $props();
-  let data = $state<Portfolio | null>(null);
-  let error = $state('');
-  let loading = $state(false);
+  let { store, onclassify }: { store: PortfolioStore; onclassify: () => void } = $props();
+  const data = $derived(store.data);
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
-  const stored = () => api.GET('/api/v1/portfolio');
-  const capture = (account: string) => api.POST('/api/v1/accounts/{account}/snapshots', { params: { path: { account } } });
-
-  async function load() {
-    loading = true;
-    error = '';
-    try {
-      const { data: d, error: e, response } = await (data ? capture(data.accountId) : stored());
-      if (d) data = d;
-      else error = e?.detail ?? e?.title ?? `서버가 ${response.status}로 응답했습니다.`;
-    } catch {
-      error = '서버에 연결할 수 없습니다.';
-    } finally {
-      loading = false;
-    }
-  }
-
-  onMount(load);
+  onMount(() => store.open());
 </script>
 
 {#snippet track(t: Track)}
@@ -72,8 +54,8 @@
 {/snippet}
 
 <div class="h-full overflow-auto p-3 text-xs text-zinc-300">
-  {#if error}
-    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {error}</p>
+  {#if store.error}
+    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if data}
@@ -95,6 +77,7 @@
         <p class="text-sm tabular-nums" data-testid="usd-exposure">
           USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
         </p>
+        <button class="min-h-6 rounded text-zinc-300 underline underline-offset-2 hover:text-zinc-100" onclick={onclassify}>분류 바꿔 보기</button>
       </div>
       <div>
         <p class="text-zinc-400">USD/KRW</p>
@@ -106,8 +89,8 @@
       </div>
       <div class="ml-auto text-right text-zinc-400">
         <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
-        <button class="mt-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-50" onclick={load} disabled={loading}
-          >{loading ? '불러오는 중…' : '새로고침'}</button
+        <button class="mt-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-50" onclick={() => store.capture()} disabled={store.busy}
+          >{store.busy ? '불러오는 중…' : '새로고침'}</button
         >
       </div>
     </div>
@@ -156,9 +139,9 @@
         {/each}
       </tbody>
     </table>
-  {:else if !error}
+  {:else if !store.error}
     <p class="text-zinc-400">불러오는 중…</p>
   {:else}
-    <button class="rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800" onclick={load} disabled={loading}>다시 시도</button>
+    <button class="rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800" onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
   {/if}
 </div>
