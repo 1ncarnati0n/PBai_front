@@ -324,7 +324,35 @@ test('leverage is shown per holding and in total, and an unknown factor stops th
 
   unknown = true;
   await page.reload();
+  await page.locator('.dv-tab', { hasText: '보유' }).click(); // the layout may not have been saved yet
   await expect(total).toHaveText('배수를 몰라 계산 안 함');
   await expect(page.getByText('레버리지 배수를 모르는 종목이 있어')).toBeVisible();
   await expect(rows.nth(1)).toContainText('배수 모름');
+});
+
+test('holdings that follow the same thing are grouped, and a group can be corrected and undone', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '자산별' }).click();
+  const group = (id: string) => page.getByTestId(`group-${id}`);
+  // Across tracks: a Korean and a US fund on one index. 19.53 + 16.99, rounded once.
+  await expect(group('sp500')).toContainText('노출 36.53%');
+  await expect(group('sp500').getByRole('listitem')).toHaveCount(2);
+  await expect(group('US:NVDA')).toContainText('규칙 없음');
+
+  const nvda = page.getByLabel('NVIDIA Corporation 묶음', { exact: true });
+  await nvda.selectOption({ label: '미국 반도체(NYSE)' });
+  await expect(group('us_semiconductor')).toContainText('직접 지정');
+  await expect(group('US:NVDA')).toHaveCount(0);
+  await expect(nvda).toBeFocused(); // its row was rebuilt in another group
+  await page.screenshot({ path: 'test-results/underlyings.png' });
+
+  await page.reload();
+  await page.locator('.dv-tab', { hasText: '보유' }).click(); // the layout may not have been saved yet
+  await page.getByRole('button', { name: '자산별' }).click();
+  await expect(group('us_semiconductor')).toContainText('NVIDIA');
+  await page.getByRole('button', { name: 'NVIDIA Corporation 묶음 규칙으로 되돌리기' }).click();
+  await expect(group('US:NVDA')).toContainText('규칙 없음');
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });

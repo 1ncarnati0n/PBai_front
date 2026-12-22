@@ -210,6 +210,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/underlyings/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say what a security follows; stored snapshots do not change */
+        put: operations["putUnderlying"];
+        post?: never;
+        /** Remove a saved choice so the rules decide what the security follows */
+        delete: operations["deleteUnderlying"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist": {
         parameters: {
             query?: never;
@@ -294,6 +312,10 @@ export interface components {
         AccountsOutputBody: {
             accounts: components["schemas"]["AccountBody"][];
         };
+        Asset: {
+            id: string;
+            label: string;
+        };
         AssetClassMetric: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
@@ -310,6 +332,12 @@ export interface components {
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
             /** @enum {string} */
             market: "KR" | "US";
+        };
+        AssignedUnderlying: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            underlying: string;
         };
         AssumeInputBody: {
             /** @description Applied over saved classifications for this response only */
@@ -527,12 +555,18 @@ export interface components {
             totalUsdEquivalent: string;
             trackA: components["schemas"]["TrackMetric"];
             trackB: components["schemas"]["TrackMetric"];
+            /** @description The holdings grouped by what they follow */
+            underlyings: components["schemas"]["Underlyings"];
         };
         PutClassificationInputBody: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
+        };
+        PutUnderlyingInputBody: {
+            /** @description An id from underlyings.choices, or a security such as US:RGTI */
+            underlying: string;
         };
         QuoteView: {
             /** @description last - prevClose */
@@ -605,6 +639,38 @@ export interface components {
             totalUsd: string | null;
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
+        };
+        UnderlyingGroup: {
+            /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
+            grossPct: string | null;
+            /** @description An asset such as silver, or a security such as US:RGTI */
+            id: string;
+            label: string;
+            members: components["schemas"]["UnderlyingMember"][];
+            /** @description As grossPct, with inverse funds subtracted */
+            netPct: string | null;
+            /** @description Value as a share of total assets, each holding counted once */
+            weightPct: string;
+        };
+        UnderlyingMember: {
+            /**
+             * @description Who decided the group: the user, the rules, or neither (it stands for itself)
+             * @enum {string}
+             */
+            basis: "manual" | "rule" | "self";
+            code: string;
+            exposurePct: string | null;
+            leverage: string | null;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            weightPct: string;
+        };
+        Underlyings: {
+            /** @description What a holding may be assigned to: the known assets, then the securities held or followed here */
+            choices: components["schemas"]["Asset"][];
+            /** @description Largest exposure first; cash is not a group */
+            groups: components["schemas"]["UnderlyingGroup"][];
         };
         WatchItemBody: {
             /** Format: date-time */
@@ -1086,6 +1152,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putUnderlying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutUnderlyingInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedUnderlying"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteUnderlying: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

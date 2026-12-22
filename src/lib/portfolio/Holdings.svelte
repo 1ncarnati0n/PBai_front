@@ -4,6 +4,7 @@
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
+  import Underlyings from './Underlyings.svelte';
 
   type Track = Portfolio['trackA'];
   type AssetClass = Track['assetClasses'][number]['assetClass'];
@@ -29,6 +30,12 @@
   const exposure = $derived(data?.marketExposure);
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
+
+  let view = $state<'holdings' | 'underlyings'>('holdings');
+  const VIEWS = [
+    { id: 'holdings', label: '종목별' },
+    { id: 'underlyings', label: '자산별' }
+  ] as const;
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
   onMount(() => store.open());
@@ -129,6 +136,19 @@
       </p>
     {/if}
 
+    <div class="mb-2 flex gap-1" role="group" aria-label="보유 보기 방식">
+      {#each VIEWS as v (v.id)}
+        <button
+          class="min-h-6 rounded border px-2 {view === v.id ? 'border-zinc-300 bg-zinc-700 text-zinc-100' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'}"
+          aria-pressed={view === v.id}
+          onclick={() => (view = v.id)}>{v.label}</button
+        >
+      {/each}
+    </div>
+
+    {#if view === 'underlyings'}
+      <Underlyings {store} {data} {onchart} />
+    {:else}
     <table class="w-full tabular-nums">
       <thead class="text-zinc-400">
         <tr class="border-b border-zinc-800 text-right [&>th]:px-2 [&>th]:py-1 [&>th]:font-normal">
@@ -172,6 +192,7 @@
         {/each}
       </tbody>
     </table>
+    {/if}
   {:else if !store.error}
     <p class="text-zinc-400">불러오는 중…</p>
   {:else}

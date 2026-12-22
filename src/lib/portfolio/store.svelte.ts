@@ -56,6 +56,25 @@ export class PortfolioStore {
     });
   }
 
+  /** Saves what a security follows. Returns an error message, '' when saved. */
+  follow(market: Assigned['market'], code: string, underlying: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.PUT('/api/v1/underlyings/{market}/{code}', {
+        params: { path: { market, code } },
+        body: { underlying }
+      });
+      return response.ok ? '' : problemText(error, response);
+    });
+  }
+
+  /** Removes a saved choice so the rules decide again. */
+  unfollow(market: Assigned['market'], code: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.DELETE('/api/v1/underlyings/{market}/{code}', { params: { path: { market, code } } });
+      return response.ok || response.status === 404 ? '' : problemText(error, response);
+    });
+  }
+
   async #change(send: () => Promise<string>): Promise<string> {
     const id = this.data?.snapshotId;
     if (this.busy || !id) return '다른 요청을 처리하는 중입니다.';
