@@ -47,7 +47,7 @@ pnpm exec playwright install chromium     # WSL은 이어서: pnpm exec playwrig
 pnpm dev                                   # http://localhost:5173
 ```
 
-처음 열면 연결 화면이 나옵니다. 서버 주소(기본 `http://127.0.0.1:8780`)와 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
+처음 열면 연결 화면이 나옵니다. 서버 주소(기본값은 화면을 연 호스트의 8780 포트, 이 컴퓨터면 `http://127.0.0.1:8780`)와 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
 
 개발 중에도 Vite proxy를 쓰지 않습니다. :5173에서 :8780으로 교차 출처 요청을 보내므로 실제 배포와 조건이 같습니다.
 

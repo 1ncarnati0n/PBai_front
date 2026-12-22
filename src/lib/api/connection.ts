@@ -4,7 +4,15 @@ export type Connection = { baseUrl: string; token: string };
 
 const KEY = 'pbai.connection';
 
-export const DEFAULT_BASE_URL = 'http://127.0.0.1:8780';
+/**
+ * The address offered on the connection screen: the backend's default port on
+ * the host that served this page, so another device is not pointed at itself.
+ */
+export function defaultBaseUrl({ protocol, hostname }: Pick<Location, 'protocol' | 'hostname'>): string {
+  // The backend listens on 127.0.0.1 only, which `localhost` may not resolve to.
+  if (['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return 'http://127.0.0.1:8780';
+  return `${protocol}//${hostname}:8780`;
+}
 
 /** Trims and validates a server URL; throws a Korean message for the form. */
 export function normalizeBaseUrl(raw: string): string {
@@ -18,6 +26,15 @@ export function normalizeBaseUrl(raw: string): string {
     throw new Error('http 또는 https 주소만 쓸 수 있습니다.');
   }
   return url.origin + url.pathname.replace(/\/+$/, '');
+}
+
+/** Trims a pasted token; throws a Korean message when no HTTP header could carry it. */
+export function normalizeToken(raw: string): string {
+  const token = raw.trim();
+  if (!/^[\x21-\x7e]+$/.test(token)) {
+    throw new Error('토큰에는 영문 · 숫자 · 기호만 쓸 수 있습니다. 공백이나 한글이 섞이지 않았는지 확인하세요.');
+  }
+  return token;
 }
 
 export function loadConnection(): Connection | null {

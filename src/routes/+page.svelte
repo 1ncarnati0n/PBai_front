@@ -3,9 +3,10 @@
   import { createApi, type Api, type Health } from '#lib/api/client.ts';
   import {
     clearConnection,
-    DEFAULT_BASE_URL,
+    defaultBaseUrl,
     loadConnection,
     normalizeBaseUrl,
+    normalizeToken,
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
@@ -16,7 +17,7 @@
   let formError = $state('');
   let busy = $state(false);
   let layoutStatus = $state('');
-  let baseUrl = $state(DEFAULT_BASE_URL);
+  let baseUrl = $state(defaultBaseUrl(location));
   let token = $state('');
 
   async function connect(c: Connection) {
@@ -32,8 +33,9 @@
       } else {
         formError = response.status === 401 ? '토큰이 맞지 않습니다.' : `서버가 ${response.status}로 응답했습니다.`;
       }
-    } catch {
-      formError = '서버에 연결할 수 없습니다. 주소, 서버 실행 여부, 서버의 PBAI_ALLOWED_ORIGINS에 이 주소가 있는지 확인하세요.';
+    } catch (err) {
+      // The browser hides why a request failed, so at least say what was tried and from where.
+      formError = `${c.baseUrl}에 연결할 수 없습니다. 주소, 서버 실행 여부, 서버의 PBAI_ALLOWED_ORIGINS에 ${location.origin}이 있는지 확인하세요. (${(err as Error).message})`;
     } finally {
       busy = false;
     }
@@ -42,7 +44,7 @@
   function submit(e: SubmitEvent) {
     e.preventDefault();
     try {
-      connect({ baseUrl: normalizeBaseUrl(baseUrl), token: token.trim() });
+      connect({ baseUrl: normalizeBaseUrl(baseUrl), token: normalizeToken(token) });
     } catch (err) {
       formError = (err as Error).message;
     }
