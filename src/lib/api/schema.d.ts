@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapshots/{id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What changed since an earlier snapshot, split into price, currency and the rest */
+        get: operations["getSnapshotChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/underlyings/{market}/{code}": {
         parameters: {
             query?: never;
@@ -361,6 +378,11 @@ export interface components {
             /** @description Applied over saved classifications for this response only */
             assumptions: components["schemas"]["AssignedClassification"][];
         };
+        Baseline: {
+            /** Format: date-time */
+            capturedAt: string;
+            snapshotId: string;
+        };
         Breach: {
             grossPct: string;
             label: string;
@@ -368,6 +390,52 @@ export interface components {
             /** @description grossPct - limitPct, in percentage points */
             overPct: string;
             underlying: string;
+        };
+        CashChange: {
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            /** @description In its own currency */
+            from: string;
+            to: string;
+        };
+        Change: {
+            cash: components["schemas"]["CashChange"][];
+            fromFxUsdKrw: string;
+            fromTotalKrw: string;
+            /** @description USD/KRW moves of dollar holdings and dollar cash held at the start */
+            fxKrw: string;
+            /** @description Largest change first; unchanged holdings are left out */
+            holdings: components["schemas"]["HoldingChange"][];
+            /** @description The rest: deposits, withdrawals, dividends, fees, taxes, and price moves after a buy or before a full sale */
+            otherKrw: string;
+            /** @description Price moves of what was held at the start; for won-traded funds this includes any currency effect */
+            priceKrw: string;
+            toFxUsdKrw: string;
+            toTotalKrw: string;
+            totalKrw: string;
+            /** @description Exposure of each underlying then and now, both under today's classification; largest move first */
+            underlyings: components["schemas"]["UnderlyingChange"][];
+        };
+        ChangeView: {
+            /** @description Newest first: every complete snapshot of the same Korean day, and the last complete one of each earlier day */
+            baselines: components["schemas"]["Baseline"][];
+            /** @description Present only when compared */
+            change?: components["schemas"]["Change"];
+            /** @description Absent when there is nothing to compare with */
+            from?: components["schemas"]["Baseline"];
+            /** @description Why it was withheld; empty otherwise */
+            reason: string;
+            /**
+             * Format: int64
+             * @description Earlier snapshots left out of baselines because cash or the rate is missing
+             */
+            skipped: number;
+            /**
+             * @description withheld: one of the two snapshots is incomplete
+             * @enum {string}
+             */
+            state: "compared" | "no_baseline" | "withheld";
+            to: components["schemas"]["Baseline"];
         };
         ChartBar: {
             close: string;
@@ -520,6 +588,24 @@ export interface components {
             source: "mock" | "live";
             /** @description Server build version */
             version: string;
+        };
+        HoldingChange: {
+            changeKrw: string;
+            code: string;
+            fromQuantity: string;
+            fxKrw: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            priceKrw: string;
+            /**
+             * @description restated: the quantity changed at the same cost, as in a split or reverse split, so it is not a trade
+             * @enum {string}
+             */
+            status: "held" | "new" | "sold" | "restated";
+            toQuantity: string;
+            /** @description Quantity bought or sold at the later price; a full sale at the earlier price, since the later one is unknown */
+            tradeKrw: string;
         };
         HoldingMetric: {
             /** @enum {string} */
@@ -696,6 +782,15 @@ export interface components {
         UncheckedLimit: {
             label: string;
             underlying: string;
+        };
+        UnderlyingChange: {
+            /** @description Percentage points */
+            changePct: string | null;
+            /** @description Gross exposure; 0 when not held, null when a factor is unknown */
+            fromPct: string | null;
+            id: string;
+            label: string;
+            toPct: string | null;
         };
         UnderlyingGroup: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
@@ -1268,6 +1363,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSnapshotChange: {
+        parameters: {
+            query?: {
+                /** @description Earlier snapshot id; empty picks the last complete one of an earlier Korean day */
+                from?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeView"];
                 };
             };
             /** @description Error */

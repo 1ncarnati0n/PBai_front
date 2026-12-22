@@ -5,6 +5,7 @@ import type { Connection } from './connection';
 export type Api = ReturnType<typeof createApi>;
 export type Health = components['schemas']['HealthOutputBody'];
 export type Portfolio = components['schemas']['PortfolioView'];
+export type ChangeView = components['schemas']['ChangeView'];
 export type Chart = components['schemas']['ChartView'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type Quote = components['schemas']['QuoteView'];

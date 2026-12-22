@@ -396,3 +396,52 @@ test('a concentration limit the user sets warns, can differ per asset, and can b
   await page.getByRole('button', { name: 'S&P 500 한도 없애기' }).click();
   await expect(page.getByText('한도를 넣기 전에는 경고하지 않습니다.')).toBeVisible();
 });
+
+test('the change since an earlier snapshot is split, and the start can be chosen', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const refresh = page.getByRole('button', { name: '새로고침' });
+  for (let i = 0; i < 2; i++) {
+    const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
+    await refresh.click();
+    expect((await captured).status()).toBe(201);
+    await expect(refresh).toBeEnabled();
+  }
+  // The real backend: the mock account never moves.
+  await page.getByRole('button', { name: '변화', exact: true }).click();
+  await expect(page.getByTestId('change-total')).toContainText('총자산 변화 0원');
+  await expect(page.getByText('달라진 종목이 없습니다.')).toBeVisible();
+  const chosen = page.waitForRequest((r) => /\/change\?from=./.test(r.url()));
+  const select = page.getByLabel('비교할 기록');
+  await select.selectOption({ index: 0 });
+  const id = new URL((await chosen).url()).searchParams.get('from')!;
+  await expect(select).toHaveValue(id);
+
+  // Moves the mock account cannot make, in the backend's own shape.
+  await page.route('**/change*', async (route) => {
+    const body = await (await route.fetch()).json();
+    const row = { market: 'US', fromQuantity: '100', toQuantity: '10', changeKrw: '21000', priceKrw: '10000', fxKrw: '11000', tradeKrw: '0' };
+    Object.assign(body.change, {
+      totalKrw: '-29000', priceKrw: '10000', fxKrw: '-4000', otherKrw: '-35000',
+      holdings: [{ ...row, code: 'RGTU', name: 'RGTU', status: 'restated' }, { ...row, code: 'MSFT', name: 'MSFT', status: 'sold', toQuantity: '0', tradeKrw: '-55000' }],
+      underlyings: [{ id: 'US:CLSE', label: 'CLSE', fromPct: '0', toPct: null, changePct: null }, { id: 'silver', label: '은', fromPct: '60', toPct: '63.28', changePct: '3.28' }]
+    });
+    await route.fulfill({ json: body });
+  });
+  await refresh.click();
+  await expect(page.getByTestId('change-total')).toContainText('-29,000원');
+  await expect(page.getByRole('row', { name: /RGTU/ })).toContainText('분할·병합으로 보임');
+  await expect(page.getByRole('row', { name: /MSFT/ })).toContainText('-55,000');
+  await expect(page.getByLabel('자산별 노출 변화')).toContainText('+3.28%p');
+  await expect(page.getByLabel('자산별 노출 변화')).toContainText('0.00% → 배수 모름');
+  await page.screenshot({ path: 'test-results/change.png' });
+
+  await page.unroute('**/change*');
+  await page.route('**/change*', (route) => route.abort());
+  await refresh.click();
+  await expect(page.locator('p[role=alert]')).toContainText('변화를 읽지 못했습니다');
+  await page.unroute('**/change*');
+  await page.getByRole('button', { name: '다시 시도' }).click();
+  await expect(page.getByTestId('change-total')).toContainText('0원');
+});

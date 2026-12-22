@@ -1,4 +1,4 @@
-import type { Api, Assigned, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, Portfolio } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -88,6 +88,18 @@ export class PortfolioStore {
       const { error, response } = await this.#api.DELETE('/api/v1/concentration-limits', { params: { query: { underlying } } });
       return response.ok || response.status === 404 ? '' : problemText(error, response);
     });
+  }
+
+  /** What changed up to snapshot `id`; an empty `from` lets the backend choose the start. A read: it does not wait for `busy`. */
+  async change(id: string, from: string): Promise<{ view: ChangeView | null; error: string }> {
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/snapshots/{id}/change', {
+        params: { path: { id }, query: from ? { from } : {} }
+      });
+      return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
+    } catch {
+      return { view: null, error: OFFLINE };
+    }
   }
 
   async #change(send: () => Promise<string>): Promise<string> {
