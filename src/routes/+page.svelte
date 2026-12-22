@@ -7,6 +7,7 @@
     loadConnection,
     normalizeBaseUrl,
     normalizeToken,
+    sameOriginApi,
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
@@ -57,12 +58,22 @@
     token = '';
   }
 
-  onMount(() => {
+  // When the page's own address also serves the API, offer that, unless the user has typed another.
+  async function offerSameOrigin() {
+    const offered = baseUrl;
+    const found = await sameOriginApi(location.origin);
+    if (found && !api && baseUrl === offered) baseUrl = found;
+  }
+
+  onMount(async () => {
     const saved = loadConnection();
     if (saved) {
       baseUrl = saved.baseUrl;
-      connect(saved);
+      await connect(saved);
+      if (api) return;
+      token = saved.token; // the address may have moved; do not ask for the token again
     }
+    await offerSameOrigin();
   });
 </script>
 

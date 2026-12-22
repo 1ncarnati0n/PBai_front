@@ -14,6 +14,17 @@ export function defaultBaseUrl({ protocol, hostname }: Pick<Location, 'protocol'
   return `${protocol}//${hostname}:8780`;
 }
 
+/** The page's own origin when it also answers as the backend (one address for both), else null. */
+export async function sameOriginApi(origin: string, get: typeof fetch = fetch): Promise<string | null> {
+  try {
+    // Without a token the backend answers 401 as JSON; a static host answers with the page or a 404.
+    const r = await get(`${origin}/api/v1/health`);
+    return r.status === 401 && r.headers.get('content-type')?.includes('json') ? origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Trims and validates a server URL; throws a Korean message for the form. */
 export function normalizeBaseUrl(raw: string): string {
   let url: URL;

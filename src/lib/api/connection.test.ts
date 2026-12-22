@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultBaseUrl, normalizeBaseUrl, normalizeToken } from './connection';
+import { defaultBaseUrl, normalizeBaseUrl, normalizeToken, sameOriginApi } from './connection';
 
 describe('normalizeBaseUrl', () => {
   it('keeps origin and path without trailing slashes', () => {
@@ -29,5 +29,17 @@ describe('normalizeToken', () => {
   });
   it('rejects what a header cannot carry', () => {
     for (const bad of ['', '토큰', 'abc def', 'abc\u200b']) expect(() => normalizeToken(bad)).toThrow();
+  });
+});
+
+describe('sameOriginApi', () => {
+  const answer = (status: number, type: string) => async () => new Response('', { status, headers: { 'content-type': type } });
+  it('recognises the backend behind the page', async () => {
+    expect(await sameOriginApi('http://x:4400', answer(401, 'application/problem+json'))).toBe('http://x:4400');
+  });
+  it('is not fooled by a static host or a failure', async () => {
+    expect(await sameOriginApi('http://x', answer(200, 'text/html'))).toBeNull();
+    expect(await sameOriginApi('http://x', answer(404, 'text/plain'))).toBeNull();
+    expect(await sameOriginApi('http://x', () => Promise.reject(new TypeError('offline')))).toBeNull();
   });
 });

@@ -3,7 +3,11 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 
-// No dev proxy on purpose: the browser talks to the backend cross-origin, as in production.
+// No dev proxy by default, on purpose: the browser talks to the backend cross-origin, as in production.
+// Only scripts/dev-remote.mjs sets these, to serve the page and the API on one address.
+const { PBAI_DEV_API, PBAI_DEV_NAME } = process.env;
+const remote = PBAI_DEV_API ? { proxy: { '/api': PBAI_DEV_API }, allowedHosts: PBAI_DEV_NAME ? [PBAI_DEV_NAME] : [] } : {};
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -11,7 +15,7 @@ export default defineConfig({
     // SPA: every route falls back to index.html (nothing is prerendered, so it cannot clash).
     sveltekit({ adapter: adapter({ fallback: 'index.html' }) })
   ],
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, ...remote },
   preview: { port: 4173, strictPort: true },
   test: { include: ['src/**/*.test.ts'] }
 });
