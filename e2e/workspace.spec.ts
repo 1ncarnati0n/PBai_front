@@ -37,6 +37,7 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   // The holdings panel shows the mock portfolio as the backend computed it, formatted only.
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
+  await expect(page.getByTestId('market-exposure')).toHaveText('83.08%'); // nothing leveraged: just what is invested
   await expect(page.getByRole('cell', { name: /Vanguard S&P 500 ETF/ })).toBeVisible();
   // 새로고침 stores a new snapshot; the numbers are the same mock account.
   const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
@@ -294,4 +295,36 @@ test('a chart restored behind another tab opens on the latest months and the lat
   await name.click();
   await page.waitForTimeout(300);
   await expect(date).toHaveText(latest);
+});
+
+// The mock account holds no leveraged fund, so the backend's answer is edited here; its arithmetic is tested in Go.
+test('leverage is shown per holding and in total, and an unknown factor stops the total', async ({ page }) => {
+  let unknown = false;
+  await page.route('**/api/v1/portfolio', async (route) => {
+    const response = await route.fetch();
+    const p = await response.json();
+    Object.assign(p.holdings[0], { leverage: '2', exposurePct: '39.06' });
+    Object.assign(p.holdings[1], unknown ? { leverage: null, exposurePct: null } : { leverage: '-2', exposurePct: '-33.98' });
+    p.marketExposure = unknown
+      ? { investedPct: '83.08', grossPct: null, netPct: null, leveraged: 1, unknown: [p.holdings[1].name] }
+      : { investedPct: '83.08', grossPct: '119.6', netPct: '51.64', leveraged: 2, unknown: [] };
+    await route.fulfill({ response, json: p });
+  });
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const rows = page.locator('tbody tr');
+  const total = page.getByTestId('market-exposure');
+  await expect(total).toHaveText('119.60% · 순 51.64%');
+  await expect(rows.nth(0)).toContainText('2배');
+  await expect(rows.nth(0)).toContainText('노출 39.06%');
+  await expect(rows.nth(1)).toContainText('-2배');
+  await expect(rows.nth(2)).not.toContainText('배');
+  await page.screenshot({ path: 'test-results/leverage.png' });
+
+  unknown = true;
+  await page.reload();
+  await expect(total).toHaveText('배수를 몰라 계산 안 함');
+  await expect(page.getByText('레버리지 배수를 모르는 종목이 있어')).toBeVisible();
+  await expect(rows.nth(1)).toContainText('배수 모름');
 });

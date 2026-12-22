@@ -461,9 +461,13 @@ export interface components {
             currency: "KRW" | "USD";
             evaluationKrw: string;
             evaluationNative: string;
+            /** @description leverage x value as a share of total assets */
+            exposurePct: string | null;
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
             lastPrice: string;
+            /** @description Times its underlying it moves in a day; negative for inverse; null when unknown */
+            leverage: string | null;
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
@@ -475,6 +479,21 @@ export interface components {
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
             trackWeightPct: string;
+        };
+        MarketExposure: {
+            /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
+            grossPct: string | null;
+            /** @description Holdings without cash, each counted once, as a share of total assets */
+            investedPct: string;
+            /**
+             * Format: int64
+             * @description Holdings whose factor is not 1
+             */
+            leveraged: number;
+            /** @description As grossPct, with inverse funds subtracted */
+            netPct: string | null;
+            /** @description Names of the holdings whose factor is unknown */
+            unknown: string[];
         };
         PortfolioView: {
             accountId: string;
@@ -492,6 +511,7 @@ export interface components {
             holdings: components["schemas"]["HoldingMetric"][];
             /** @description Saved classifications that decided a holding here */
             manual: components["schemas"]["AssignedClassification"][];
+            marketExposure: components["schemas"]["MarketExposure"];
             profitLossKrw: string;
             profitLossRatePct: string;
             quality: components["schemas"]["DataQuality"];

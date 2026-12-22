@@ -26,6 +26,9 @@
 
   let { store, onclassify, onchart }: { store: PortfolioStore; onclassify: () => void; onchart: (s: Security) => void } = $props();
   const data = $derived(store.data);
+  const exposure = $derived(data?.marketExposure);
+  // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
+  const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
   onMount(() => store.open());
@@ -73,6 +76,15 @@
           {krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}
         </p>
       </div>
+      {#if exposure}
+        <div>
+          <p class="text-zinc-400">시장 노출{exposure.leveraged ? ' (배수 반영)' : ''}</p>
+          <p class="text-sm tabular-nums" data-testid="market-exposure">
+            {exposure.grossPct == null ? '배수를 몰라 계산 안 함' : pct(exposure.grossPct)}{hasInverse ? ` · 순 ${pct(exposure.netPct)}` : ''}
+          </p>
+          <p class="text-zinc-400 tabular-nums">투자한 금액 {pct(exposure.investedPct)}</p>
+        </div>
+      {/if}
       <div>
         <p class="text-zinc-400">통화 실효 노출</p>
         <p class="text-sm tabular-nums" data-testid="usd-exposure">
@@ -107,6 +119,16 @@
       {@render track(data.trackB)}
     </div>
 
+    {#if exposure?.unknown.length}
+      <p role="status" class="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-100">
+        레버리지 배수를 모르는 종목이 있어 시장 노출을 계산하지 않았습니다: {exposure.unknown.join(', ')}. 새로고침하면 배수를 다시 받습니다.
+      </p>
+    {:else if exposure?.leveraged}
+      <p class="mb-3 text-zinc-400">
+        시장 노출은 레버리지 상품을 배수만큼 센 값입니다. 배수는 하루 변동 기준이라, 오래 보유한 수익률은 배수와 다릅니다.
+      </p>
+    {/if}
+
     <table class="w-full tabular-nums">
       <thead class="text-zinc-400">
         <tr class="border-b border-zinc-800 text-right [&>th]:px-2 [&>th]:py-1 [&>th]:font-normal">
@@ -131,6 +153,9 @@
                 onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
               >
               {#if h.code !== h.name}<span class="ml-1 text-zinc-400">{h.code}</span>{/if}
+              {#if h.leverage !== '1'}
+                <span class="ml-1 rounded bg-zinc-700 px-1 whitespace-nowrap text-zinc-100">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
+              {/if}
             </td>
             <td class="text-left whitespace-nowrap text-zinc-400">{TRACK[h.track]}</td>
             <td>{qty(h.quantity)}</td>
@@ -139,7 +164,10 @@
             <td>{krw(h.evaluationKrw)}</td>
             <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}</td>
             <td class={signClass(h.profitLossRatePct)}>{pct(h.profitLossRatePct, true)}</td>
-            <td>{pct(h.portfolioWeightPct)}</td>
+            <td>
+              {pct(h.portfolioWeightPct)}
+              {#if h.leverage != null && h.leverage !== '1'}<span class="block whitespace-nowrap text-zinc-400">노출 {pct(h.exposurePct)}</span>{/if}
+            </td>
           </tr>
         {/each}
       </tbody>
