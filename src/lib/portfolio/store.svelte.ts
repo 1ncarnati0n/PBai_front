@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, Portfolio } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -100,6 +100,16 @@ export class PortfolioStore {
       const { data, error, response } = await this.#api.GET('/api/v1/snapshots/{id}/change', {
         params: { path: { id }, query: from ? { from } : {} }
       });
+      return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
+    } catch {
+      return { view: null, error: OFFLINE };
+    }
+  }
+
+  /** One point per day of the account's stored snapshots. A read: it does not wait for `busy`. */
+  async history(account: string): Promise<{ view: History | null; error: string }> {
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/accounts/{account}/history', { params: { path: { account } } });
       return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
     } catch {
       return { view: null, error: OFFLINE };

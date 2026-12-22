@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Total assets and exposures over time, one point per Korean day */
+        get: operations["getAccountHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/snapshots": {
         parameters: {
             query?: never;
@@ -629,6 +646,35 @@ export interface components {
             /** @description Server build version */
             version: string;
         };
+        HistoryExposure: {
+            grossPct: string | null;
+            id: string;
+        };
+        HistoryPoint: {
+            /** Format: date-time */
+            capturedAt: string;
+            /** @description Korean day, YYYY-MM-DD */
+            date: string;
+            /** @description Underlyings held that day; one not listed was not held (0) */
+            exposures: components["schemas"]["HistoryExposure"][];
+            fxUsdKrw: string;
+            /** @description Market exposure; null when a factor is unknown */
+            grossPct: string | null;
+            snapshotId: string;
+            /** @description Includes deposits and withdrawals, so its change is not a return */
+            totalKrw: string;
+            usdEffectivePct: string;
+        };
+        HistoryView: {
+            /** @description Days left out because every snapshot of the day lacks cash or the rate */
+            incompleteDays: string[];
+            /** @description Oldest first */
+            points: components["schemas"]["HistoryPoint"][];
+            /** @description True when older days were cut off */
+            truncated: boolean;
+            /** @description Every underlying held on some day; the latest day's largest first */
+            underlyings: components["schemas"]["Asset"][];
+        };
         HoldingChange: {
             changeKrw: string;
             code: string;
@@ -958,6 +1004,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAccountHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryView"];
                 };
             };
             /** @description Error */

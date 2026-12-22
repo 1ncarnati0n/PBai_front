@@ -473,3 +473,54 @@ test('the holdings screen says whether the server records by itself, and when th
   await expect(page.getByTestId('daily-capture')).toHaveCount(0);
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
 });
+
+test('the trend draws one measure at a time over the stored days', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  // The real backend holds one day only: the value shows, and no line is promised.
+  await page.getByRole('button', { name: '추이', exact: true }).click();
+  await expect(page.getByTestId('trend-value')).toContainText('38,883,100원');
+  await expect(page.getByText('기록이 하루치뿐입니다.')).toBeVisible();
+  await expect(page.getByTestId('trend-chart')).toBeHidden();
+
+  // More days than the mock account can have, in the backend's own shape.
+  const day = (date: string, totalKrw: string, grossPct: string | null, silver: string | null, extra: object[] = []) => ({
+    date, snapshotId: date, capturedAt: `${date}T00:00:00Z`, totalKrw, fxUsdKrw: '1400', usdEffectivePct: '70.58', grossPct,
+    exposures: [...(silver === '' ? [] : [{ id: 'silver', grossPct: silver }]), ...extra]
+  });
+  await page.route('**/history', (route) =>
+    route.fulfill({
+      json: {
+        points: [day('2026-12-19', '8000000', '80', ''), day('2026-12-20', '8100000', null, null), day('2026-12-22', '8291443.4', '90.38', '63.16')],
+        underlyings: [{ id: 'silver', label: '은' }],
+        incompleteDays: ['2026-12-21'],
+        truncated: false
+      }
+    })
+  );
+  await page.getByRole('button', { name: '새로고침' }).click();
+  const value = page.getByTestId('trend-value');
+  await expect(value).toHaveText('2026-12-22 8,291,443원');
+  await expect(page.getByText('뺀 날 1일: 2026-12-21')).toBeVisible();
+  const chart = page.getByTestId('trend-chart');
+  await expect(chart.locator('canvas').first()).toBeVisible();
+  await chart.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(value).toHaveText('2026-12-20 8,100,000원');
+
+  await page.getByLabel('보는 값').selectOption({ label: '은 노출' });
+  await expect(value).toHaveText('2026-12-22 63.16%');
+  // The unknown day can still be reached, and says so.
+  await chart.focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await expect(value).toHaveText('2026-12-20 배수 모름');
+  await page.keyboard.press('End');
+  await page.getByText('표로 보기').click();
+  const rows = page.getByRole('table', { name: '은 노출 날짜별 값' }).getByRole('row');
+  await expect(rows.nth(1)).toHaveText('2026-12-2263.16%');
+  await expect(rows.nth(2)).toHaveText('2026-12-20배수 모름'); // unknown is not 0
+  await expect(rows.nth(3)).toHaveText('2026-12-190.00%'); // not held is 0
+  await page.screenshot({ path: 'test-results/trend.png' });
+});
