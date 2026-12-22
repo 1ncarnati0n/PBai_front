@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, Portfolio } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -16,6 +16,8 @@ export const problemText = (e: Problem | undefined, r: Response) =>
 export class PortfolioStore {
   data = $state.raw<Portfolio | null>(null);
   error = $state('');
+  /** Whether the server records the account by itself; null until read or when it cannot be read. */
+  daily = $state.raw<DailyCapture | null>(null);
   busy = $state(false);
   #api: Api;
 
@@ -25,12 +27,14 @@ export class PortfolioStore {
 
   /** Reads the stored snapshot, once however many panels ask. */
   async open() {
+    void this.#readDaily();
     if (!this.data) await this.#run(() => this.#api.GET('/api/v1/portfolio'));
   }
 
   /** Asks the broker for a new snapshot. */
   async capture() {
     const account = this.data?.accountId;
+    void this.#readDaily();
     if (account) await this.#run(() => this.#api.POST('/api/v1/accounts/{account}/snapshots', { params: { path: { account } } }));
   }
 
@@ -99,6 +103,15 @@ export class PortfolioStore {
       return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
     } catch {
       return { view: null, error: OFFLINE };
+    }
+  }
+
+  // Only a note on the screen: a failure here must not block the portfolio.
+  async #readDaily() {
+    try {
+      this.daily = (await this.#api.GET('/api/v1/jobs/daily-capture')).data ?? null;
+    } catch {
+      this.daily = null;
     }
   }
 

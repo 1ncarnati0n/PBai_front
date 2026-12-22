@@ -29,6 +29,8 @@
 
   let { store, onclassify, onchart }: { store: PortfolioStore; onclassify: () => void; onchart: (s: Security) => void } = $props();
   const data = $derived(store.data);
+  const daily = $derived(store.daily);
+  const DAILY = { incomplete: '자동 기록에 빠진 자료가 있습니다', failed: '자동 기록 실패' } as const;
   const exposure = $derived(data?.marketExposure);
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
@@ -112,6 +114,17 @@
       </div>
       <div class="ml-auto text-right text-zinc-400">
         <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
+        {#if daily}
+          <p data-testid="daily-capture">
+            {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
+            {#if daily.last && daily.last.state !== 'ok'}
+              <span class="block text-amber-200">
+                {DAILY[daily.last.state]} ({new Date(daily.last.at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}, {daily.last
+                  .attempts}번 시도): {daily.last.detail}
+              </span>
+            {/if}
+          </p>
+        {/if}
         <button class="mt-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-50" onclick={() => store.capture()} disabled={store.busy}
           >{store.busy ? '불러오는 중…' : '새로고침'}</button
         >

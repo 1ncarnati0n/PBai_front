@@ -26,6 +26,7 @@ export default defineConfig({
         PBAI_SOURCE: 'mock',
         PBAI_DB_DIR: dbDir,
         PBAI_ADDR: '127.0.0.1:18780',
+        PBAI_DAILY_CAPTURE: 'off', // a run at its hour would add a snapshot in the middle of a test
         PBAI_API_TOKEN: E2E_TOKEN,
         PBAI_ALLOWED_ORIGINS: WEB
       },

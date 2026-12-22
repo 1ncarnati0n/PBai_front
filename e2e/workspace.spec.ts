@@ -445,3 +445,31 @@ test('the change since an earlier snapshot is split, and the start can be chosen
   await page.getByRole('button', { name: '다시 시도' }).click();
   await expect(page.getByTestId('change-total')).toContainText('0원');
 });
+
+test('the holdings screen says whether the server records by itself, and when that failed', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('daily-capture')).toHaveText('자동 기록 꺼짐'); // the e2e backend runs with it off
+
+  await page.route('**/jobs/daily-capture', (route) =>
+    route.fulfill({
+      json: {
+        enabled: true, at: '07:00', timeZone: 'Asia/Seoul', next: '2026-12-24T22:00:00Z',
+        last: { at: '2026-12-23T22:20:00Z', state: 'failed', detail: '증권사가 요청을 거절했습니다', attempts: 3 }
+      }
+    })
+  );
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 매일 07:00 (한국 시간)');
+  await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 실패');
+  await expect(page.getByTestId('daily-capture')).toContainText('3번 시도): 증권사가 요청을 거절했습니다');
+  await page.screenshot({ path: 'test-results/daily.png' });
+
+  // The note is optional: without it the portfolio still shows.
+  await page.unroute('**/jobs/daily-capture');
+  await page.route('**/jobs/daily-capture', (route) => route.abort());
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByTestId('daily-capture')).toHaveCount(0);
+  await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
+});

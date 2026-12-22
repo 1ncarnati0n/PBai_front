@@ -176,6 +176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/daily-capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the server records the account by itself each day, and how the last run went */
+        get: operations["getDailyCapture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -391,6 +408,19 @@ export interface components {
             overPct: string;
             underlying: string;
         };
+        CaptureRun: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            attempts: number;
+            /** @description Why it is not ok; never provider text */
+            detail: string;
+            /**
+             * @description incomplete: recorded, but cash or the rate is missing
+             * @enum {string}
+             */
+            state: "ok" | "incomplete" | "failed";
+        };
         CashChange: {
             /** @enum {string} */
             currency: "KRW" | "USD";
@@ -497,6 +527,16 @@ export interface components {
             krwEffectivePct: string;
             /** @description Unhedged KR-listed global ETFs count as USD */
             usdEffectivePct: string;
+        };
+        DailyCaptureStatus: {
+            /** @description HH:MM in timeZone; empty when disabled */
+            at: string;
+            enabled: boolean;
+            /** @description The latest run since the server started; runs are not stored */
+            last?: components["schemas"]["CaptureRun"];
+            /** Format: date-time */
+            next?: string;
+            timeZone: string;
         };
         DataQuality: {
             duplicateCash: string[];
@@ -1234,6 +1274,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getDailyCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyCaptureStatus"];
                 };
             };
             /** @description Error */
