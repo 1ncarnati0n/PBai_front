@@ -356,3 +356,43 @@ test('holdings that follow the same thing are grouped, and a group can be correc
   await expect(group('US:NVDA')).toContainText('규칙 없음');
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });
+
+test('a concentration limit the user sets warns, can differ per asset, and can be removed', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '자산별' }).click();
+  const warning = page.getByTestId('concentration');
+  const field = page.getByLabel('한 자산 노출 한도', { exact: true });
+  await expect(page.getByText('한도를 넣기 전에는 경고하지 않습니다.')).toBeVisible();
+  await expect(warning).toHaveCount(0);
+
+  await field.fill('많이');
+  await field.press('Enter');
+  await expect(page.locator('p[role=alert]')).toContainText('숫자를 넣으세요');
+  await field.fill('0');
+  await field.press('Enter');
+  await expect(page.locator('p[role=alert]')).toContainText('0보다 크고'); // the backend's own check
+  await field.fill('30');
+  await field.press('Enter');
+  await expect(warning).toContainText('S&P 500: 노출 36.53% · 한도 30.00% · 6.53%p 초과');
+  await expect(page.getByTestId('group-sp500')).toContainText('한도 초과');
+  await page.screenshot({ path: 'test-results/concentration.png' });
+  // The warning shows in the plain list too.
+  await page.getByRole('button', { name: '종목별' }).click();
+  await expect(warning).toBeVisible();
+  await page.getByRole('button', { name: '자산별' }).click();
+
+  await page.getByRole('button', { name: 'S&P 500 한도 따로 정하기' }).click();
+  await page.getByLabel('S&P 500 한도', { exact: true }).fill('50');
+  await page.getByLabel('S&P 500 한도', { exact: true }).press('Enter');
+  await expect(page.getByTestId('group-sp500')).toContainText('한도 50.00% (이 자산만)');
+  await expect(page.getByRole('button', { name: 'S&P 500 한도 따로 정하기' })).toBeFocused();
+  await expect(warning).toHaveCount(0);
+
+  await page.getByRole('button', { name: '한 자산 노출 한도 없애기' }).click();
+  await expect(page.getByTestId('group-US:NVDA')).toContainText('한도 없음');
+  await page.getByRole('button', { name: 'S&P 500 한도 따로 정하기' }).click();
+  await page.getByRole('button', { name: 'S&P 500 한도 없애기' }).click();
+  await expect(page.getByText('한도를 넣기 전에는 경고하지 않습니다.')).toBeVisible();
+});

@@ -75,6 +75,21 @@ export class PortfolioStore {
     });
   }
 
+  /** Sets the limit on one underlying's exposure, or on all others with 'default'. */
+  setLimit(underlying: string, maxPct: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.PUT('/api/v1/concentration-limits', { body: { underlying, maxPct } });
+      return response.ok ? '' : problemText(error, response);
+    });
+  }
+
+  removeLimit(underlying: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.DELETE('/api/v1/concentration-limits', { params: { query: { underlying } } });
+      return response.ok || response.status === 404 ? '' : problemText(error, response);
+    });
+  }
+
   async #change(send: () => Promise<string>): Promise<string> {
     const id = this.data?.snapshotId;
     if (this.busy || !id) return '다른 요청을 처리하는 중입니다.';

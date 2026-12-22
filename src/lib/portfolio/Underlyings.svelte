@@ -3,6 +3,7 @@
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { Portfolio } from '#lib/api/client.ts';
   import { pct, qty } from '#lib/format.ts';
+  import LimitField from './LimitField.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
 
   type Group = Portfolio['underlyings']['groups'][number];
@@ -11,11 +12,22 @@
   let { store, data, onchart }: { store: PortfolioStore; data: Portfolio; onchart: (s: Security) => void } = $props();
   const BASIS: Record<Member['basis'], string> = { manual: '직접 지정', rule: '규칙', self: '규칙 없음' };
 
+  const DEFAULT = 'default'; // the backend's key for every asset without its own limit
+  const ownLimit = (id: string) => data.concentration.limits.find((l) => l.underlying === id)?.maxPct ?? null;
+  let editing = $state(''); // the group whose own limit is being edited
+
   let failed = $state('');
   let done = $state('');
 
   const own = (m: Member) => `${m.market}:${m.code.trim().toUpperCase()}`;
   const field = (m: Member) => `follow-${m.market}-${m.code}`;
+
+  async function closeEditor() {
+    const id = editing;
+    editing = '';
+    await tick();
+    document.getElementById(`limit-edit-${id}`)?.focus();
+  }
 
   async function change(m: Member, underlying: string | null) {
     done = '';
@@ -35,8 +47,20 @@
 {#if failed}<p role="alert" class="mb-2 text-red-300">묶음을 바꾸지 못했습니다: {failed}</p>{/if}
 <p role="status" class="min-h-4 text-zinc-400">{done}</p>
 
+<div class="mb-2 rounded border border-zinc-800 p-3">
+  <LimitField {store} underlying={DEFAULT} label="한 자산 노출 한도" saved={data.concentration.defaultLimitPct} />
+  <p class="mt-1 text-zinc-400">
+    {data.concentration.state === 'no_limits'
+      ? '한도를 넣기 전에는 경고하지 않습니다. 총자산 대비 노출(배수 반영)이 한도를 넘으면 위에 알려 줍니다.'
+      : '총자산 대비 노출(배수 반영)이 한도를 넘으면 위에 알려 줍니다. 자산마다 다른 한도를 둘 수도 있습니다.'}
+  </p>
+</div>
+
 <ul aria-label="자산별 묶음">
   {#each data.underlyings.groups as g (g.id)}
+    {const special = $derived(ownLimit(g.id))}
+    {const limit = $derived(special ?? data.concentration.defaultLimitPct)}
+    {const over = $derived(data.concentration.breaches.some((b) => b.underlying === g.id))}
     <li class="border-b border-zinc-800 py-2" data-testid="group-{g.id}">
       <div class="flex items-baseline gap-3 tabular-nums">
         <h3 class="flex-1 text-sm font-medium text-zinc-100">{g.label}</h3>
@@ -46,10 +70,23 @@
         </span>
       </div>
       {#if g.grossPct != null}
-        <div class="mt-1 h-1.5 overflow-hidden rounded bg-zinc-800" aria-hidden="true">
-          <div class="h-full bg-zinc-400" style:width="{g.grossPct}%"></div>
+        <div class="relative mt-1 h-1.5 overflow-hidden rounded bg-zinc-800" aria-hidden="true">
+          <div class="h-full {over ? 'bg-amber-400' : 'bg-zinc-400'}" style:width="{g.grossPct}%"></div>
+          {#if limit !== null}<div class="absolute inset-y-0 w-0.5 bg-zinc-50" style:left="{limit}%"></div>{/if}
         </div>
       {/if}
+      <div class="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-zinc-400">
+        {#if editing === g.id}
+          <LimitField {store} underlying={g.id} label="{g.label} 한도" saved={special} ondone={closeEditor} />
+          <button class="min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700" onclick={closeEditor}>닫기</button>
+        {:else}
+          {#if over}<span class="rounded bg-amber-500/20 px-1 text-amber-200">한도 초과</span>{/if}
+          <span class="tabular-nums">{limit === null ? '한도 없음' : `한도 ${pct(limit)}${special === null ? '' : ' (이 자산만)'}`}</span>
+          <button class="min-h-6 rounded px-1 text-zinc-300 underline underline-offset-2 hover:text-zinc-100" id="limit-edit-{g.id}" aria-label="{g.label} 한도 따로 정하기" onclick={() => (editing = g.id)}
+            >{special === null ? '따로 정하기' : '바꾸기'}</button
+          >
+        {/if}
+      </div>
       <ul class="mt-1" aria-label="{g.label} 종목">
         {#each g.members as m (own(m))}
           <li class="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-0.5 pl-3">

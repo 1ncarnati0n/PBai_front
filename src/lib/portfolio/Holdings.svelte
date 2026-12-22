@@ -4,6 +4,7 @@
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
+  import Breaches from './Breaches.svelte';
   import Underlyings from './Underlyings.svelte';
 
   type Track = Portfolio['trackA'];
@@ -135,6 +136,8 @@
         시장 노출은 레버리지 상품을 배수만큼 센 값입니다. 배수는 하루 변동 기준이라, 오래 보유한 수익률은 배수와 다릅니다.
       </p>
     {/if}
+
+    <Breaches {data} />
 
     <div class="mb-2 flex gap-1" role="group" aria-label="보유 보기 방식">
       {#each VIEWS as v (v.id)}

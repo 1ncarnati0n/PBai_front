@@ -141,6 +141,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/concentration-limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the user's limit on an underlying's exposure */
+        put: operations["putConcentrationLimit"];
+        post?: never;
+        /** Remove a limit */
+        delete: operations["deleteConcentrationLimit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -343,6 +361,14 @@ export interface components {
             /** @description Applied over saved classifications for this response only */
             assumptions: components["schemas"]["AssignedClassification"][];
         };
+        Breach: {
+            grossPct: string;
+            label: string;
+            limitPct: string;
+            /** @description grossPct - limitPct, in percentage points */
+            overPct: string;
+            underlying: string;
+        };
         ChartBar: {
             close: string;
             /**
@@ -383,6 +409,21 @@ export interface components {
         };
         ClassificationsOutputBody: {
             classifications: components["schemas"]["AssignedClassification"][];
+        };
+        Concentration: {
+            /** @description Largest exposure first */
+            breaches: components["schemas"]["Breach"][];
+            /** @description Limit for every underlying without its own; null when not set */
+            defaultLimitPct: string | null;
+            /** @description Limits set for one underlying */
+            limits: components["schemas"]["OwnLimit"][];
+            /**
+             * @description withheld: the data is too incomplete to judge; see gates.ruleWarnings
+             * @enum {string}
+             */
+            state: "checked" | "no_limits" | "withheld";
+            /** @description Has a limit, but a holding's leverage is unknown */
+            unchecked: components["schemas"]["UncheckedLimit"][];
         };
         CurrencyExposure: {
             krwEffectivePct: string;
@@ -523,6 +564,10 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        OwnLimit: {
+            maxPct: string;
+            underlying: string;
+        };
         PortfolioView: {
             accountId: string;
             accountMasked: string;
@@ -530,6 +575,8 @@ export interface components {
             asOf: string;
             /** @description Temporary classifications from this request; empty for the account as recorded */
             assumptions: components["schemas"]["AssignedClassification"][];
+            /** @description Underlyings over the limits the user set */
+            concentration: components["schemas"]["Concentration"];
             currencyExposure: components["schemas"]["CurrencyExposure"];
             /** @description Rate actually used; see quality.fxSource */
             fxUsdKrw: string;
@@ -563,6 +610,12 @@ export interface components {
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
+        };
+        PutLimitInputBody: {
+            /** @description Percent of total assets, above 0 and at most 500 */
+            maxPct: string;
+            /** @description An underlying's id, or default for every one without its own limit */
+            underlying: string;
         };
         PutUnderlyingInputBody: {
             /** @description An id from underlyings.choices, or a security such as US:RGTI */
@@ -639,6 +692,10 @@ export interface components {
             totalUsd: string | null;
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
+        };
+        UncheckedLimit: {
+            label: string;
+            underlying: string;
         };
         UnderlyingGroup: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
@@ -984,6 +1041,66 @@ export interface operations {
                 /** @description Code as listed; stored in upper case */
                 code: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putConcentrationLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutLimitInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteConcentrationLimit: {
+        parameters: {
+            query: {
+                underlying: string;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
