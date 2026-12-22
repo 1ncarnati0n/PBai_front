@@ -130,7 +130,7 @@
                 title="차트 열기"
                 onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
               >
-              <span class="ml-1 text-zinc-400">{h.code}</span>
+              {#if h.code !== h.name}<span class="ml-1 text-zinc-400">{h.code}</span>{/if}
             </td>
             <td class="text-left whitespace-nowrap text-zinc-400">{TRACK[h.track]}</td>
             <td>{qty(h.quantity)}</td>

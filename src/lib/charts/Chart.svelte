@@ -34,6 +34,11 @@
   let averages: ISeriesApi<'Line'>[];
   let ready = $state(false);
   let hovered = $state<number | null>(null);
+  // The chart opens under a mouse that just clicked a name. Until it really
+  // moves, that is not a wish to read some past day.
+  let moved = false;
+  // Behind another tab the chart has no width, and a range set then is lost.
+  let rangeDue = false;
 
   const data = $derived(store.data);
   const index = $derived(data ? Math.min(hovered ?? Infinity, data.bars.length - 1) : -1);
@@ -73,27 +78,55 @@
     volume = chart.addSeries(HistogramSeries, { color: '#71717a', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 1));
     chart.subscribeCrosshairMove((e) => {
+      if (e.sourceEvent && !moved) {
+        chart!.clearCrosshairPosition();
+        return;
+      }
       const i = e.logical;
       hovered = i != null && i >= 0 && i < (data?.bars.length ?? 0) ? i : null;
     });
+    const shown = new ResizeObserver(() => {
+      if (host.clientWidth) return showRecent();
+      moved = false;
+      leave();
+    });
+    shown.observe(host);
     ready = true;
-    return () => chart?.remove();
+    return () => {
+      shown.disconnect();
+      chart?.remove();
+    };
   });
 
   // Numbers here only place pixels. Every figure shown as text below comes from
   // the backend's decimal strings.
   function draw(d: Chart | null) {
     hovered = null;
+    moved = false;
     const bars = d?.bars ?? [];
     const currency = d?.currency ?? 'KRW';
-    candles.applyOptions({ priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
+    // A hollow candle has no fill to lend the price line, so its colour is set here.
+    const last = bars.at(-1);
+    candles.applyOptions({ priceLineColor: last && +last.close < +last.open ? DOWN : UP, priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
     candles.setData(bars.map((b) => ({ time: b.date, open: +b.open, high: +b.high, low: +b.low, close: +b.close })));
     volume.setData(bars.map((b) => ({ time: b.date, value: +b.volume })));
     averages.forEach((line, i) => {
       const values = d?.sma[i]?.values ?? [];
       line.setData(bars.map((b, j) => (values[j] == null ? { time: b.date } : { time: b.date, value: +values[j] })));
     });
-    if (bars.length) chart!.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - VISIBLE_BARS), to: bars.length + 2 });
+    rangeDue = bars.length > 0;
+    showRecent();
+  }
+
+  function showRecent() {
+    if (!rangeDue || !data || !host.clientWidth) return;
+    // The chart sizes itself in its own observer; the next frame is after it.
+    requestAnimationFrame(() => {
+      const n = data?.bars.length ?? 0;
+      if (!rangeDue || !n || !host?.clientWidth) return;
+      rangeDue = false;
+      chart!.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - VISIBLE_BARS), to: n + 2 });
+    });
   }
 
   $effect(() => {
@@ -177,6 +210,8 @@
       role="group"
       aria-label="{store.security?.name ?? ''} 일봉 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
+      onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
+      onpointerdowncapture={() => (moved = true)}
       onkeydown={step}
       onblur={leave}
       data-testid="chart"

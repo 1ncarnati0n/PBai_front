@@ -240,3 +240,58 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
   await expect(page.getByRole('button', { name: '되돌리기' })).toHaveCount(0);
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });
+
+test('a chart opened under a resting mouse shows the latest day, and the mouse then picks days', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const date = page.getByTestId('chart-values').locator('div').first();
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const name = page.getByRole('button', { name: 'Vanguard S&P 500 ETF' });
+  const box = (await name.boundingBox())!;
+  await name.click();
+  await expect.poll(() => painted(page)).toBe(true);
+  const chart = (await page.getByTestId('chart').boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  expect(x > chart.x && y > chart.y && y < chart.y + chart.height * 0.7).toBe(true); // it rests on the candles, not an axis
+  await page.waitForTimeout(300); // time for the browser's own mouse event after the layout change
+  const latest = await date.textContent();
+  await page.getByTestId('chart').press('End');
+  await expect(date).toHaveText(latest!);
+  await page.mouse.move(x + 20, y, { steps: 2 });
+  await expect(date).not.toHaveText(latest!);
+});
+
+test('a chart restored behind another tab opens on the latest months and the latest day', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const holdings = page.locator('.dv-tab', { hasText: '보유' });
+  const name = page.getByRole('button', { name: 'Vanguard S&P 500 ETF' });
+  const date = page.getByTestId('chart-values').locator('div').first();
+  await holdings.click();
+  await name.click();
+  await expect.poll(() => painted(page)).toBe(true);
+  const saved = layoutSaved(page);
+  await holdings.click();
+  await saved;
+  await page.reload();
+  await name.click();
+  await expect.poll(() => painted(page)).toBe(true);
+  const latest = (await date.textContent())!;
+
+  const leftmost = async () => {
+    const box = (await page.getByTestId('chart').boundingBox())!;
+    await page.mouse.move(box.x + 30, box.y + 100);
+    await page.mouse.move(box.x + 6, box.y + 100, { steps: 3 });
+    await expect(date).not.toHaveText(latest);
+    return Date.parse((await date.textContent())!.match(/\d{4}-\d\d-\d\d/)![0]);
+  };
+  const months = (Date.parse(latest.match(/\d{4}-\d\d-\d\d/)![0]) - (await leftmost())) / (30 * 86_400_000);
+  expect(months).toBeGreaterThan(4);
+  expect(months).toBeLessThan(8);
+
+  // Leaving for another tab and back is a fresh look, not the day last read.
+  await holdings.click();
+  await name.click();
+  await page.waitForTimeout(300);
+  await expect(date).toHaveText(latest);
+});

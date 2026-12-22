@@ -144,7 +144,7 @@
           <tr class="border-b border-zinc-800 [&>td]:px-2 [&>td]:py-1" data-testid="classify-{h.code}">
             <td>
               <span class="text-zinc-100">{h.name}</span>
-              <span class="ml-1 text-zinc-400">{h.code}</span>
+              {#if h.code !== h.name}<span class="ml-1 text-zinc-400">{h.code}</span>{/if}
             </td>
             <td class="text-right" data-testid="qty">{qty(h.quantity)}</td>
             <td class="text-right">{pct(h.portfolioWeightPct)}</td>
