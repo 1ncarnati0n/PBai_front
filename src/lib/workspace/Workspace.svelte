@@ -5,6 +5,7 @@
   // Keep both pinned to one version.
   import 'dockview/dist/styles/dockview.css';
   import type { Api } from '#lib/api/client.ts';
+  import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { createPanel, PANELS, type PanelName } from './panels';
 
@@ -26,12 +27,19 @@
 
   onMount(() => {
     const store = new PortfolioStore(api);
+    const chart = new ChartStore(api);
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
       const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title });
       panel.api.setActive();
+      return panel;
     };
-    const dv: DockviewApi = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, { api, store, open }) });
+    const showChart = (s: Security) => {
+      chart.select(s);
+      open('chart').api.updateParameters(s); // saved with the layout
+      scheduleSave();
+    };
+    const dv: DockviewApi = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart }) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;
@@ -46,11 +54,12 @@
       onstatus(error ? `저장 실패: ${error.detail ?? error.title}` : '저장됨');
     }
 
-    const sub = dv.onDidLayoutChange(() => {
+    function scheduleSave() {
       if (!canSave) return;
       clearTimeout(timer);
       timer = setTimeout(save, 500);
-    });
+    }
+    const sub = dv.onDidLayoutChange(scheduleSave);
 
     (async () => {
       try {

@@ -55,6 +55,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bar-sets/{id}/chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily chart from one stored bar set */
+        get: operations["getBarSetChart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/bar-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download daily bars from the provider and store them as a new set */
+        post: operations["captureBars"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily chart from the newest stored bar set; 404 until one is captured */
+        get: operations["getLatestChart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/classifications": {
         parameters: {
             query?: never;
@@ -194,6 +245,44 @@ export interface components {
         AssumeInputBody: {
             /** @description Applied over saved classifications for this response only */
             assumptions: components["schemas"]["AssignedClassification"][];
+        };
+        ChartBar: {
+            close: string;
+            /**
+             * Format: date
+             * @description Trading date in the market's own time zone
+             */
+            date: string;
+            /** @description False when the trading day was not over at asOf; indicators skip such a bar */
+            finished: boolean;
+            high: string;
+            low: string;
+            open: string;
+            /** @description 0 on a halted day */
+            volume: string;
+        };
+        ChartView: {
+            /** @description Prices are adjusted for splits and the like; small cash dividends are not */
+            adjusted: boolean;
+            /**
+             * Format: date-time
+             * @description When the bars were downloaded
+             */
+            asOf: string;
+            barSetId: string;
+            /** @description Oldest first */
+            bars: components["schemas"]["ChartBar"][];
+            code: string;
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            indicatorVersion: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description Who supplied and adjusted the prices: mock, toss or kis */
+            provider: string;
+            sma: components["schemas"]["SMALine"][];
+            /** @enum {string} */
+            source: "mock" | "live";
         };
         ClassificationsOutputBody: {
             classifications: components["schemas"]["AssignedClassification"][];
@@ -356,6 +445,15 @@ export interface components {
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
         };
+        SMALine: {
+            /** @description One per bar; null during warm-up and on an unfinished bar */
+            values: (string | null)[];
+            /**
+             * Format: int64
+             * @description Trading days averaged
+             */
+            window: number;
+        };
         TrackMetric: {
             assetClasses: components["schemas"]["AssetClassMetric"][];
             cashKrw: string | null;
@@ -485,6 +583,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBarSetChart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Bar set id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    captureBars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLatestChart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartView"];
                 };
             };
             /** @description Error */

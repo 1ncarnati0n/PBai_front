@@ -5,6 +5,7 @@ import type { Connection } from './connection';
 export type Api = ReturnType<typeof createApi>;
 export type Health = components['schemas']['HealthOutputBody'];
 export type Portfolio = components['schemas']['PortfolioView'];
+export type Chart = components['schemas']['ChartView'];
 export type Assigned = components['schemas']['AssignedClassification'];
 
 /** A typed client for the backend contract in contracts/openapi.json. */

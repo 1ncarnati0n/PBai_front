@@ -1,6 +1,8 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
+import Chart from '#lib/charts/Chart.svelte';
+import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
@@ -10,24 +12,36 @@ import Placeholder from './Placeholder.svelte';
 // table turns a name back into a Svelte component.
 export const PANELS = {
   watchlist: { title: '관심종목', note: '다음 단계에서 채운다' },
-  chart: { title: '차트', note: 'lightweight-charts 자리' },
+  chart: { title: '차트', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' }
 } as const;
 
 export type PanelName = keyof typeof PANELS;
 
-export type PanelContext = { api: Api; store: PortfolioStore; open: (name: PanelName) => void };
+export type PanelContext = {
+  api: Api;
+  store: PortfolioStore;
+  chart: ChartStore;
+  open: (name: PanelName) => void;
+  showChart: (s: Security) => void;
+};
 
-export function createPanel(name: string, { api, store, open }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, open, showChart }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
   return {
     element,
-    init() {
+    init({ params }) {
       if (name === 'holdings') {
-        instance = mount(Holdings, { target: element, props: { store, onclassify: () => open('classification') } });
+        instance = mount(Holdings, { target: element, props: { store, onclassify: () => open('classification'), onchart: showChart } });
+        return;
+      }
+      if (name === 'chart') {
+        const saved = securityFrom(params); // the layout remembers what was on the chart
+        if (saved && !chart.security) chart.select(saved);
+        instance = mount(Chart, { target: element, props: { store: chart, onpick: () => open('holdings') } });
         return;
       }
       if (name === 'classification') {

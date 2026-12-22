@@ -32,6 +32,7 @@
   "dependencies": {
     "dockview": "8.11.1",
     "dockview-core": "8.11.1",
+    "lightweight-charts": "5.4.0",
     "openapi-fetch": "0.17.0"
   },
   "//": "TypeScript stays on 6.x: openapi-typescript 7.13 calls the TypeScript JS API (ts.factory), which TypeScript 7 (native) no longer ships.",

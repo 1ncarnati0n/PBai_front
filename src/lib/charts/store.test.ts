@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import type { Api, Chart } from '#lib/api/client.ts';
+import { ChartStore, securityFrom } from './store.svelte.ts';
+
+const chart = (code: string) => ({ code }) as Chart;
+const ok = (code: string) => ({ data: chart(code), response: new Response() });
+const fail = (status: number, detail: string) => ({ error: { detail }, response: new Response(null, { status }) });
+type Call = (path: string, init: { params: { path: { code: string } } }) => Promise<unknown>;
+const api = (GET: Call, POST: Call) => ({ GET, POST }) as unknown as Api;
+const kr = (code: string) => ({ market: 'KR' as const, code, name: code });
+
+describe('ChartStore', () => {
+  it('downloads only when nothing is stored', async () => {
+    let posts = 0;
+    const post: Call = async (_, i) => (posts++, ok(i.params.path.code));
+    const stored = new ChartStore(api(async (_, i) => ok(i.params.path.code), post));
+    await stored.select(kr('A'));
+    expect([stored.data?.code, posts]).toEqual(['A', 0]);
+
+    const empty = new ChartStore(api(async () => fail(404, 'none'), post));
+    await empty.select(kr('B'));
+    expect([empty.data?.code, posts, empty.error]).toEqual(['B', 1, '']);
+  });
+
+  it('does not download when reading the stored bars failed', async () => {
+    let posts = 0;
+    const s = new ChartStore(api(async () => fail(500, 'broken'), async () => (posts++, ok('A'))));
+    await s.select(kr('A'));
+    expect([s.data, s.error, s.busy, posts]).toEqual([null, 'broken', false, 0]);
+  });
+
+  it('drops an answer that arrives after another security was chosen', async () => {
+    const release: Record<string, () => void> = {};
+    const s = new ChartStore(
+      api((_, i) => new Promise((r) => (release[i.params.path.code] = () => r(ok(i.params.path.code)))), async () => ok('X'))
+    );
+    const [a, b] = [s.select(kr('A')), s.select(kr('B'))];
+    release.B!();
+    await b;
+    release.A!();
+    await a;
+    expect([s.security?.code, s.data?.code, s.busy]).toEqual(['B', 'B', false]);
+  });
+
+  it('keeps the chart when a refresh fails', async () => {
+    const s = new ChartStore(api(async () => ok('A'), async () => fail(502, 'broker down')));
+    await s.select(kr('A'));
+    await s.refresh();
+    expect([s.data?.code, s.error]).toEqual(['A', 'broker down']);
+  });
+});
+
+it('reads a security from layout params only when it is usable', () => {
+  expect(securityFrom({ market: 'US', code: 'VOO' })).toEqual({ market: 'US', code: 'VOO', name: 'VOO' });
+  for (const bad of [undefined, {}, { market: 'JP', code: '7203' }, { market: 'KR', code: 5930 }]) expect(securityFrom(bad)).toBeNull();
+});

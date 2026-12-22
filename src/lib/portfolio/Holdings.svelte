@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import type { Portfolio } from '#lib/api/client.ts';
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import type { Security } from '#lib/charts/store.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
 
   type Track = Portfolio['trackA'];
@@ -23,7 +24,7 @@
     unknown: '출처 모름'
   };
 
-  let { store, onclassify }: { store: PortfolioStore; onclassify: () => void } = $props();
+  let { store, onclassify, onchart }: { store: PortfolioStore; onclassify: () => void; onchart: (s: Security) => void } = $props();
   const data = $derived(store.data);
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
@@ -124,7 +125,11 @@
         {#each data.holdings as h (h.market + h.code)}
           <tr class="border-b border-zinc-900 text-right hover:bg-zinc-900 [&>td]:px-2 [&>td]:py-1">
             <td class="text-left">
-              <span class="text-zinc-100">{h.name}</span>
+              <button
+                class="min-h-6 rounded text-left text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:decoration-zinc-100"
+                title="차트 열기"
+                onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
+              >
               <span class="ml-1 text-zinc-400">{h.code}</span>
             </td>
             <td class="text-left whitespace-nowrap text-zinc-400">{TRACK[h.track]}</td>

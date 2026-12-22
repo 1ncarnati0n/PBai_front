@@ -129,3 +129,68 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await expect(tab).toHaveClass(/dv-active-tab/);
   await expect(page.getByTestId('recorded-usd')).toHaveText('70.58%');
 });
+
+test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const tab = (name: string) => page.locator('.dv-tab', { hasText: name });
+  const posts: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST') posts.push(new URL(r.url()).pathname);
+  });
+  await tab('보유').click();
+  await page.getByRole('button', { name: 'KODEX 미국나스닥100(H)' }).click();
+  await expect(tab('차트')).toHaveClass(/dv-active-tab/);
+  await expect(page.getByTestId('chart-title')).toContainText('KODEX 미국나스닥100(H)');
+  await expect(page.getByTestId('chart-close')).toHaveText('16,100');
+  await expect(page.getByTestId('sma-120')).toHaveText('—'); // 90 bars: the long average stays unknown, not 0
+  await expect(page.getByRole('link', { name: /TradingView Lightweight Charts/ })).toBeVisible();
+  expect(posts).toEqual(['/api/v1/charts/KR/379810/bar-sets']); // first view downloads once
+
+  // The candles are really drawn: count hollow-red and solid-blue pixels.
+  const painted = () =>
+    page.getByTestId('chart').evaluate((el) => {
+      let up = 0;
+      let down = 0;
+      for (const c of el.querySelectorAll('canvas')) {
+        if (!c.width || !c.height) continue;
+        const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i] === 0xf8 && px[i + 1] === 0x71 && px[i + 2] === 0x71) up++;
+          if (px[i] === 0x60 && px[i + 1] === 0xa5 && px[i + 2] === 0xfa) down++;
+        }
+      }
+      return up > 200 && down > 200;
+    });
+  await expect.poll(painted).toBe(true);
+
+  // Keyboard reaches every bar the mouse can.
+  const date = page.getByTestId('chart-date');
+  const last = await date.textContent();
+  await page.getByTestId('chart').focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(date).not.toHaveText(last!);
+  await page.keyboard.press('End');
+  await expect(date).toHaveText(last!);
+  await page.screenshot({ path: 'test-results/chart-short.png' });
+
+  await tab('보유').click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await page.mouse.move(5, 5); // left where it clicked, the mouse would read the bar under it
+  await expect(page.getByTestId('chart-close')).toHaveText('542.50');
+  await expect(page.getByTestId('sma-120')).not.toHaveText('—');
+  await expect.poll(painted).toBe(true);
+  await page.mouse.move(700, 300);
+  await page.screenshot({ path: 'test-results/chart.png' });
+
+  await page.waitForTimeout(700); // the debounced layout save (500ms)
+  await expect(page.getByTestId('layout-status')).toHaveText('저장됨');
+  posts.length = 0;
+  await page.reload();
+  await expect(page.getByTestId('chart-title')).toContainText('Vanguard S&P 500 ETF');
+  await expect(page.getByTestId('chart-close')).toHaveText('542.50');
+  await expect.poll(painted).toBe(true);
+  await page.screenshot({ path: 'test-results/chart-restored.png' });
+  expect(posts).toEqual([]); // stored bars; the provider is not asked again
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
