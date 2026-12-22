@@ -35,5 +35,11 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
   await expect(page.getByRole('cell', { name: /Vanguard S&P 500 ETF/ })).toBeVisible();
+  // 새로고침 stores a new snapshot; the numbers are the same mock account.
+  const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
+  await page.getByRole('button', { name: '새로고침' }).click();
+  expect((await captured).status()).toBe(201);
+  await expect(page.getByRole('button', { name: '새로고침' })).toBeEnabled();
+  await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await page.screenshot({ path: 'test-results/workspace.png' });
 });

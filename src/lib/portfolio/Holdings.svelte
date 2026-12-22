@@ -27,11 +27,15 @@
   let error = $state('');
   let loading = $state(false);
 
+  // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
+  const stored = () => api.GET('/api/v1/portfolio');
+  const capture = (account: string) => api.POST('/api/v1/accounts/{account}/snapshots', { params: { path: { account } } });
+
   async function load() {
     loading = true;
     error = '';
     try {
-      const { data: d, error: e, response } = await api.GET('/api/v1/portfolio');
+      const { data: d, error: e, response } = await (data ? capture(data.accountId) : stored());
       if (d) data = d;
       else error = e?.detail ?? e?.title ?? `서버가 ${response.status}로 응답했습니다.`;
     } catch {

@@ -4,6 +4,92 @@
  */
 
 export interface paths {
+    "/api/v1/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Accounts of this server's data source */
+        get: operations["listAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/analytics/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics of the account's newest stored snapshot */
+        get: operations["getLatestAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the account from the provider and store a new snapshot */
+        post: operations["captureSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/classifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved manual classifications */
+        get: operations["listClassifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/classifications/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Classify a security by hand; stored snapshots do not change */
+        put: operations["putClassification"];
+        post?: never;
+        /** Remove a manual classification so the rules decide again */
+        delete: operations["deleteClassification"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -28,10 +114,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Two-track portfolio with data quality and what it withholds */
+        /** Latest stored portfolio of the first account; captures one only if none exists */
         get: operations["getPortfolio"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/snapshots/{id}/analytics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Analytics of one stored snapshot */
+        get: operations["getSnapshotAnalytics"];
+        put?: never;
+        /** Analytics of one stored snapshot under temporary assumptions; saves nothing */
+        post: operations["previewSnapshotAnalytics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -60,6 +164,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountBody: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** @description Masked account number for display */
+            masked: string;
+        };
+        AccountsOutputBody: {
+            accounts: components["schemas"]["AccountBody"][];
+        };
         AssetClassMetric: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
@@ -67,6 +181,22 @@ export interface components {
             trackWeightPct: string | null;
             /** @description Null for a cash class whose balance is missing */
             valueKrw: string | null;
+        };
+        AssignedClassification: {
+            /** @enum {string} */
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            code: string;
+            /** @enum {string} */
+            fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
+            /** @enum {string} */
+            market: "KR" | "US";
+        };
+        AssumeInputBody: {
+            /** @description Applied over saved classifications for this response only */
+            assumptions: components["schemas"]["AssignedClassification"][];
+        };
+        ClassificationsOutputBody: {
+            classifications: components["schemas"]["AssignedClassification"][];
         };
         CurrencyExposure: {
             krwEffectivePct: string;
@@ -189,9 +319,12 @@ export interface components {
             trackWeightPct: string;
         };
         PortfolioView: {
+            accountId: string;
             accountMasked: string;
             /** Format: date-time */
             asOf: string;
+            /** @description Temporary classifications from this request; empty for the account as recorded */
+            assumptions: components["schemas"]["AssignedClassification"][];
             currencyExposure: components["schemas"]["CurrencyExposure"];
             /** @description Rate actually used; see quality.fxSource */
             fxUsdKrw: string;
@@ -199,9 +332,14 @@ export interface components {
             geography: components["schemas"]["Geography"];
             /** @description Largest KRW value first */
             holdings: components["schemas"]["HoldingMetric"][];
+            /** @description Saved classifications that decided a holding here */
+            manual: components["schemas"]["AssignedClassification"][];
             profitLossKrw: string;
             profitLossRatePct: string;
             quality: components["schemas"]["DataQuality"];
+            /** @description Formula version and hash of the classification rules */
+            rulesVersion: string;
+            snapshotId: string;
             /** @enum {string} */
             source: "mock" | "live";
             totalCashKrw: string | null;
@@ -211,6 +349,12 @@ export interface components {
             totalUsdEquivalent: string;
             trackA: components["schemas"]["TrackMetric"];
             trackB: components["schemas"]["TrackMetric"];
+        };
+        PutClassificationInputBody: {
+            /** @enum {string} */
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            /** @enum {string} */
+            fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
         };
         TrackMetric: {
             assetClasses: components["schemas"]["AssetClassMetric"][];
@@ -261,6 +405,196 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLatestAnalytics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    captureSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listClassifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassificationsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putClassification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutClassificationInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignedClassification"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteClassification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -298,6 +632,74 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSnapshotAnalytics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewSnapshotAnalytics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssumeInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
