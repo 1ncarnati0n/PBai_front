@@ -41,9 +41,10 @@ export const pct = (v: Decimal, signed = false) => (v == null || v === '' ? DASH
 
 /**
  * Tailwind text colour for a profit/loss value, read from the decimal string's
- * sign (no arithmetic). Returns '' for zero or unknown.
+ * sign (no arithmetic). Returns '' for zero or unknown. Korean convention, as
+ * the candles: red up, blue down. The printed sign says the same without colour.
  */
 export function signClass(v: Decimal): string {
-  // TODO(human): choose the profit/loss colour convention.
-  return '';
+  if (v == null || !/[1-9]/.test(v)) return '';
+  return v.startsWith('-') ? 'text-blue-400' : 'text-red-400';
 }

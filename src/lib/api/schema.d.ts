@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist/quotes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Current prices of the watchlist, read from the provider and not stored */
+        post: operations["readWatchlistQuotes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/watchlist/{market}/{code}": {
         parameters: {
             query?: never;
@@ -496,6 +513,35 @@ export interface components {
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
+        };
+        QuoteView: {
+            /** @description last - prevClose */
+            change: string | null;
+            /** @description change / prevClose, in percent */
+            changeRatePct: string | null;
+            code: string;
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            /** @description Last trade, extended hours included */
+            last: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description Regular-session close of the trading day before tradedAt; null when unknown */
+            prevClose: string | null;
+            /**
+             * Format: date-time
+             * @description Null when the provider gives no time
+             */
+            tradedAt: string | null;
+        };
+        Quotes: {
+            /**
+             * Format: date-time
+             * @description When the prices were asked for
+             */
+            asOf: string;
+            /** @description In watchlist order; a security the provider has no price for is left out */
+            quotes: components["schemas"]["QuoteView"][];
         };
         SMALine: {
             /** @description One per bar; null during warm-up and on an unfinished bar */
@@ -1048,6 +1094,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WatchlistOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readWatchlistQuotes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quotes"];
                 };
             };
             /** @description Error */

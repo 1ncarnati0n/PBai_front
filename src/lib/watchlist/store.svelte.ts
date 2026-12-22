@@ -1,4 +1,4 @@
-import type { Api, SearchResult, WatchItem } from '#lib/api/client.ts';
+import type { Api, Quote, SearchResult, WatchItem } from '#lib/api/client.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 type Key = Pick<WatchItem, 'market' | 'code'>;
@@ -18,6 +18,13 @@ export class WatchlistStore {
   /** The item just removed, offered for undo. */
   removed = $state.raw<WatchItem | null>(null);
 
+  /** Prices of the last good read, kept when a later read fails. */
+  quotes = $state.raw<Quote[]>([]);
+  quotesAsOf = $state('');
+  quoteError = $state('');
+  quoting = $state(false);
+  #quoteAgain = false;
+
   result = $state.raw<SearchResult | null>(null);
   searchError = $state('');
   searching = $state(false);
@@ -30,13 +37,39 @@ export class WatchlistStore {
 
   has = (s: Key) => !!this.items?.some((i) => sameSecurity(i, s));
 
+  quote = (s: Key) => this.quotes.find((q) => sameSecurity(q, s));
+
+  /** Reads current prices. A call during a read makes it read once more, so an item added meanwhile gets its price. */
+  async refreshQuotes() {
+    if (this.quoting) {
+      this.#quoteAgain = true;
+      return;
+    }
+    if (!this.items?.length) return;
+    this.quoting = true;
+    try {
+      const { data, error, response } = await this.#api.POST('/api/v1/watchlist/quotes');
+      if (data) [this.quotes, this.quotesAsOf] = [data.quotes, data.asOf];
+      this.quoteError = data ? '' : problemText(error, response);
+    } catch {
+      this.quoteError = OFFLINE;
+    }
+    this.quoting = false;
+    if (this.#quoteAgain) {
+      this.#quoteAgain = false;
+      await this.refreshQuotes();
+    }
+  }
+
   async open() {
-    if (!this.items) await this.#run(() => this.#api.GET('/api/v1/watchlist'));
+    if (!this.items && !(await this.#run(() => this.#api.GET('/api/v1/watchlist')))) return;
+    await this.refreshQuotes();
   }
 
   async add({ market, code }: Key) {
     const done = await this.#run(() => this.#api.PUT('/api/v1/watchlist/{market}/{code}', { params: { path: { market, code } } }));
     if (done && sameSecurity(this.removed, { market, code })) this.removed = null;
+    if (done) void this.refreshQuotes();
   }
 
   async remove(item: WatchItem) {

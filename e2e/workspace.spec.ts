@@ -215,6 +215,11 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
   await page.getByRole('button', { name: 'SPDR S&P 500 ETF 추가' }).click();
   await expect(watched).toHaveCount(2);
 
+  // Prices come by themselves, for an item just added too.
+  await expect(watched.first()).toContainText('212,500원');
+  await expect(watched.first()).toContainText(/[+-][\d,]+ \([+-]\d+\.\d\d%\)/);
+  await expect(watched.nth(1)).toContainText('590.20달러');
+
   // Not held, and still charts.
   await watched.getByRole('button', { name: 'NAVER', exact: true }).click();
   await expect(page.getByTestId('chart-title')).toContainText('NAVER');

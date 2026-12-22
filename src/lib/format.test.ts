@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, krw, pct, qty, usd } from './format';
+import { DASH, krw, pct, qty, signClass, usd } from './format';
 
 describe('format', () => {
   it('groups won and rounds half to even without floats', () => {
@@ -21,5 +21,9 @@ describe('format', () => {
   it('pads USD and keeps fractional shares', () => {
     expect(usd('1415.5')).toBe('1,415.50');
     expect(qty('0.125')).toBe('0.125');
+  });
+  it('colours by sign only, and leaves zero and unknown plain', () => {
+    expect(['0', '-0.00', null, ''].map(signClass)).toEqual(['', '', '', '']);
+    expect(['0.01', '-0.01'].map(signClass)).toEqual(['text-red-400', 'text-blue-400']);
   });
 });

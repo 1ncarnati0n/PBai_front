@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Api } from '#lib/api/client.ts';
 import { usableQuery, WatchlistStore } from './store.svelte.ts';
 
@@ -33,6 +33,7 @@ it('offers undo only when the removal went through', async () => {
   const s = new WatchlistStore({
     GET: async () => ({ data: { items: [item] }, response: new Response() }),
     DELETE: async () => (up ? { data: { items: [] }, response: new Response() } : { error: { detail: 'down' }, response: new Response(null, { status: 500 }) }),
+    POST: async () => ({ data: { asOf: '', quotes: [] }, response: new Response() }),
     PUT: async () => ({ data: { items: [item] }, response: new Response() })
   } as unknown as Api);
   await s.open();
@@ -43,4 +44,36 @@ it('offers undo only when the removal went through', async () => {
   expect([s.items?.length, s.removed]).toEqual([0, item]);
   await s.add(item);
   expect([s.has(item), s.removed]).toEqual([true, null]);
+});
+
+it('keeps old prices when a read fails, and reads again for an item added meanwhile', async () => {
+  const item = { market: 'US' as const, code: 'SPY', name: 'SPY', addedAt: '' };
+  let reads = 0;
+  let up = true;
+  let release = () => {};
+  const s = new WatchlistStore({
+    GET: async () => ({ data: { items: [item] }, response: new Response() }),
+    POST: () => {
+      reads++;
+      const answer = up
+        ? { data: { asOf: 'then', quotes: [{ market: 'US', code: 'SPY', last: '1' }] }, response: new Response() }
+        : { error: { detail: 'down' }, response: new Response(null, { status: 502 }) };
+      return new Promise((r) => (release = () => r(answer)));
+    }
+  } as unknown as Api);
+  const opened = s.open();
+  await vi.waitFor(() => expect(reads).toBe(1));
+  s.refreshQuotes();
+  s.refreshQuotes();
+  release();
+  await vi.waitFor(() => expect(reads).toBe(2));
+  release();
+  await opened;
+  expect([reads, s.quote(item)?.last, s.quoteError]).toEqual([2, '1', '']);
+
+  up = false;
+  const failed = s.refreshQuotes();
+  release();
+  await failed;
+  expect([s.quote(item)?.last, s.quotesAsOf, s.quoteError, s.quoting]).toEqual(['1', 'then', 'down', false]);
 });

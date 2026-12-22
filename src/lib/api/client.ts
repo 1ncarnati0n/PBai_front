@@ -7,6 +7,7 @@ export type Health = components['schemas']['HealthOutputBody'];
 export type Portfolio = components['schemas']['PortfolioView'];
 export type Chart = components['schemas']['ChartView'];
 export type SearchResult = components['schemas']['SearchResult'];
+export type Quote = components['schemas']['QuoteView'];
 export type WatchItem = components['schemas']['WatchItemBody'];
 export type Assigned = components['schemas']['AssignedClassification'];
 
