@@ -130,6 +130,22 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await expect(page.getByTestId('recorded-usd')).toHaveText('70.58%');
 });
 
+// The candles are really drawn: count hollow-red and solid-blue pixels.
+const painted = (page: Page) =>
+  page.getByTestId('chart').evaluate((el) => {
+    let up = 0;
+    let down = 0;
+    for (const c of el.querySelectorAll('canvas')) {
+      if (!c.width || !c.height) continue;
+      const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 0; i < px.length; i += 4) {
+        if (px[i] === 0xf8 && px[i + 1] === 0x71 && px[i + 2] === 0x71) up++;
+        if (px[i] === 0x60 && px[i + 1] === 0xa5 && px[i + 2] === 0xfa) down++;
+      }
+    }
+    return up > 200 && down > 200;
+  });
+
 test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
@@ -147,22 +163,7 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await expect(page.getByRole('link', { name: /TradingView Lightweight Charts/ })).toBeVisible();
   expect(posts).toEqual(['/api/v1/charts/KR/379810/bar-sets']); // first view downloads once
 
-  // The candles are really drawn: count hollow-red and solid-blue pixels.
-  const painted = () =>
-    page.getByTestId('chart').evaluate((el) => {
-      let up = 0;
-      let down = 0;
-      for (const c of el.querySelectorAll('canvas')) {
-        if (!c.width || !c.height) continue;
-        const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
-        for (let i = 0; i < px.length; i += 4) {
-          if (px[i] === 0xf8 && px[i + 1] === 0x71 && px[i + 2] === 0x71) up++;
-          if (px[i] === 0x60 && px[i + 1] === 0xa5 && px[i + 2] === 0xfa) down++;
-        }
-      }
-      return up > 200 && down > 200;
-    });
-  await expect.poll(painted).toBe(true);
+  await expect.poll(() => painted(page)).toBe(true);
 
   // Keyboard reaches every bar the mouse can.
   const date = page.getByTestId('chart-date');
@@ -179,7 +180,7 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.mouse.move(5, 5); // left where it clicked, the mouse would read the bar under it
   await expect(page.getByTestId('chart-close')).toHaveText('542.50');
   await expect(page.getByTestId('sma-120')).not.toHaveText('—');
-  await expect.poll(painted).toBe(true);
+  await expect.poll(() => painted(page)).toBe(true);
   await page.mouse.move(700, 300);
   await page.screenshot({ path: 'test-results/chart.png' });
 
@@ -189,8 +190,48 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.reload();
   await expect(page.getByTestId('chart-title')).toContainText('Vanguard S&P 500 ETF');
   await expect(page.getByTestId('chart-close')).toHaveText('542.50');
-  await expect.poll(painted).toBe(true);
+  await expect.poll(() => painted(page)).toBe(true);
   await page.screenshot({ path: 'test-results/chart-restored.png' });
   expect(posts).toEqual([]); // stored bars; the provider is not asked again
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('a security is found, watched, charted and removed', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const watched = page.getByRole('list', { name: '관심종목' }).getByRole('listitem');
+  const found = page.getByRole('list', { name: '검색 결과' }).getByRole('listitem');
+  const search = page.getByLabel('종목 검색');
+  await expect(page.getByText('아직 관심종목이 없습니다.')).toBeVisible();
+
+  await search.fill('없는종목');
+  await expect(page.getByTestId('search-status')).toHaveText('찾은 종목이 없습니다.');
+  await search.fill('naver');
+  await expect(found).toHaveCount(1);
+  await page.getByRole('button', { name: 'NAVER 추가' }).click();
+  await expect(watched).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'NAVER 추가됨' })).toBeDisabled();
+  await search.fill('s&p');
+  await page.getByRole('button', { name: 'SPDR S&P 500 ETF 추가' }).click();
+  await expect(watched).toHaveCount(2);
+
+  // Not held, and still charts.
+  await watched.getByRole('button', { name: 'NAVER', exact: true }).click();
+  await expect(page.getByTestId('chart-title')).toContainText('NAVER');
+  await expect(page.locator('.dv-tab', { hasText: '차트' })).toHaveClass(/dv-active-tab/);
+  await expect(watched.getByRole('button', { name: 'NAVER', exact: true })).toHaveAttribute('aria-current', 'true');
+  await expect.poll(() => painted(page)).toBe(true);
+  await page.screenshot({ path: 'test-results/watchlist.png' });
+
+  await search.press('Escape');
+  await expect(found).toHaveCount(0);
+  await page.getByRole('button', { name: 'NAVER 빼기' }).click();
+  await expect(watched).toHaveCount(1);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(watched).toHaveCount(2);
+
+  await page.reload(); // the list lives on the server
+  await expect(watched).toHaveCount(2);
+  await expect(page.getByRole('button', { name: '되돌리기' })).toHaveCount(0);
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });

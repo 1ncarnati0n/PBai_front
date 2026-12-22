@@ -175,6 +175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search listed securities by code or name */
+        get: operations["searchSecurities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/snapshots/{id}/analytics": {
         parameters: {
             query?: never;
@@ -188,6 +205,41 @@ export interface paths {
         /** Analytics of one stored snapshot under temporary assumptions; saves nothing */
         post: operations["previewSnapshotAnalytics"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The watchlist */
+        get: operations["getWatchlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Add a listed security; adding it again changes nothing */
+        put: operations["addToWatchlist"];
+        post?: never;
+        /** Remove a security; stored charts stay */
+        delete: operations["removeFromWatchlist"];
         options?: never;
         head?: never;
         patch?: never;
@@ -454,6 +506,25 @@ export interface components {
              */
             window: number;
         };
+        SearchResult: {
+            /** @description Best first, at most 20 */
+            matches: components["schemas"]["SecurityMatch"][];
+            /**
+             * Format: int64
+             * @description How many matched in all
+             */
+            total: number;
+        };
+        SecurityMatch: {
+            code: string;
+            /** @description KOSPI, KOSDAQ, NYSE, NASDAQ, AMEX and the like */
+            exchange: string;
+            /** @description STOCK, ETF, ETN, REIT and the like, as the provider names it */
+            kind: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+        };
         TrackMetric: {
             assetClasses: components["schemas"]["AssetClassMetric"][];
             cashKrw: string | null;
@@ -468,6 +539,18 @@ export interface components {
             totalUsd: string | null;
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
+        };
+        WatchItemBody: {
+            /** Format: date-time */
+            addedAt: string;
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+        };
+        WatchlistOutputBody: {
+            /** @description In the order they were added */
+            items: components["schemas"]["WatchItemBody"][];
         };
         WorkspaceBody: {
             /** @description Dock layout as the frontend serialised it */
@@ -849,6 +932,38 @@ export interface operations {
             };
         };
     };
+    searchSecurities: {
+        parameters: {
+            query: {
+                /** @description Part of a name, or the start of a code */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getSnapshotAnalytics: {
         parameters: {
             query?: never;
@@ -904,6 +1019,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addToWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    removeFromWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistOutputBody"];
                 };
             };
             /** @description Error */

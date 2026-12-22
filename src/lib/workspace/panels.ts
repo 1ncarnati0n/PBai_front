@@ -6,12 +6,14 @@ import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
+import Watchlist from '#lib/watchlist/Watchlist.svelte';
 import Placeholder from './Placeholder.svelte';
 
 // Panel registry: dockview stores only the panel name in a layout, and this
 // table turns a name back into a Svelte component.
 export const PANELS = {
-  watchlist: { title: '관심종목', note: '다음 단계에서 채운다' },
+  watchlist: { title: '관심종목', note: '' },
   chart: { title: '차트', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' }
@@ -36,6 +38,10 @@ export function createPanel(name: string, { api, store, chart, open, showChart }
     init({ params }) {
       if (name === 'holdings') {
         instance = mount(Holdings, { target: element, props: { store, onclassify: () => open('classification'), onchart: showChart } });
+        return;
+      }
+      if (name === 'watchlist') {
+        instance = mount(Watchlist, { target: element, props: { store: new WatchlistStore(api), chart, onchart: showChart } });
         return;
       }
       if (name === 'chart') {

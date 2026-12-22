@@ -188,7 +188,7 @@
         {:else if store.security}
           <button class="min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700" onclick={() => store.refresh()}>다시 받기</button>
         {:else}
-          <p>보유 종목의 이름을 누르면 차트가 열립니다.</p>
+          <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
           <button class="min-h-6 rounded px-2 text-zinc-200 underline underline-offset-2 hover:text-zinc-100" onclick={onpick}>보유 종목 보기</button>
         {/if}
       </div>
