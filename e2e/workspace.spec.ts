@@ -125,7 +125,8 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   expect(right!.x).toBeGreaterThan(left!.x + 100);
   expect(right!.y).toBe(left!.y);
 
-  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default'));
+  // Not just any save: the default layout is saved too, moments after it appears.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && !!r.request().postData()?.includes('"activeView":"holdings"'));
   await tab('보유').click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId('layout-status')).toHaveText('저장됨');
@@ -909,4 +910,116 @@ test('a span of the chart is measured between two bars', async ({ page }) => {
   await expect(strip).toContainText('20거래일 미만');
   await page.keyboard.press('Escape');
   await expect(strip).toHaveCount(0);
+});
+
+test('lines are drawn, moved, repriced, deleted and undone, and stay with their security', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const holding = async (name: string) => {
+    await page.locator('.dv-tab', { hasText: '보유' }).click();
+    await expect(page.getByTestId('total-krw')).toBeVisible();
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByTestId('chart-title')).toContainText(name);
+    await expect(page.getByTestId('chart-close')).toBeVisible();
+  };
+  // The layout is saved a moment later, and the reload below needs it.
+  const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && r.request().postDataJSON().layout?.panels?.chart?.params?.code === '005930');
+  await holding('삼성전자');
+  await kept;
+  const strip = page.getByTestId('lines');
+  const lines = strip.getByRole('list', { name: '그은 선' }).getByRole('button', { name: /선 [\d,]+/ });
+  const box = async () => (await page.getByTestId('chart').boundingBox())!;
+  const at = async (x: number, y: number) => {
+    const b = await box();
+    return [b.x + b.width * x, b.y + b.height * y] as const;
+  };
+
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.mouse.click(...(await at(0.5, 0.12)));
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '수평선 긋기' })).toHaveAttribute('aria-pressed', 'false'); // one line per press
+
+  // An exact price by hand, and the line is where that price is: it can be dragged from there.
+  const field = strip.getByLabel('수평선 가격');
+  await field.fill('72000');
+  await field.press('Enter');
+  await expect(lines.first()).toHaveText('수평선 72,000');
+  await page.reload();
+  await expect(page.getByRole('button', { name: '선 목록 1개' })).toBeVisible();
+  await page.getByRole('button', { name: '선 목록 1개' }).click();
+  await expect(lines.first()).toHaveText('수평선 72,000');
+
+  // A trend line in two quick clicks, then by its end somewhere else.
+  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  const hint = page.getByTestId('drawing');
+  await expect(hint).toContainText('시작 점');
+  await page.mouse.click(...(await at(0.2, 0.3)));
+  await expect(hint).toContainText('끝 점');
+  const end = await at(0.6, 0.2);
+  await page.mouse.click(...end);
+  await expect(lines).toHaveCount(2);
+  const drawn = await lines.nth(1).textContent();
+  await page.waitForTimeout(300); // the strip has pushed the chart to its new height
+  await page.screenshot({ path: 'test-results/lines.png' });
+
+  // By keyboard, at closes; Escape gives up.
+  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'ArrowLeft', 'Enter', 'Escape']) await page.keyboard.press(key);
+  await expect(hint).toHaveCount(0);
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'Enter']) await page.keyboard.press(key);
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(2)).toHaveText('수평선 73,500');
+
+  // Dragged from where it was put; the chart under it stays.
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.waitForTimeout(200);
+  const spot = await at(0.4, 0.1);
+  await page.mouse.click(...spot);
+  await expect(lines).toHaveCount(4);
+  await page.waitForTimeout(300);
+  const dates = page.getByTestId('chart-date');
+  const placed = await lines.nth(3).textContent();
+  // The strip above the chart is not always as high, so a line is found by its cursor.
+  const find = async (from: number) => {
+    for (let y = from; y <= from + 160; y += 3) {
+      await page.mouse.move(spot[0] - 150, y);
+      if (await page.getByTestId('chart').evaluate((el) => [...el.querySelectorAll('*')].some((n) => (n as HTMLElement).style.cursor === 'pointer'))) return y;
+    }
+    throw new Error('no line under the mouse');
+  };
+  const top = await find(spot[1] - 10);
+  const day = await dates.textContent();
+  await page.mouse.down();
+  await page.mouse.move(spot[0] - 150, top + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(lines.nth(3)).not.toHaveText(placed!);
+  await expect(dates).toHaveText(day!);
+  expect(+(await lines.nth(3).textContent())!.replace(/\D/g, '')).toBeLessThan(+placed!.replace(/\D/g, ''));
+
+  // A press on a line opens the strip only when let go, so a drag from a closed strip follows the mouse too.
+  await strip.getByRole('button', { name: '선 목록 닫기' }).click();
+  await expect(strip).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await find((await box()).y + 5);
+  await page.mouse.down();
+  await expect(strip).toHaveCount(0);
+  await page.mouse.up();
+  await expect(strip.getByRole('button', { pressed: true })).toHaveCount(1);
+
+  await page.getByTestId('chart').focus();
+  await page.keyboard.press('Delete');
+  await expect(lines).toHaveCount(3);
+  await strip.getByRole('button', { name: '되돌리기' }).click();
+  await expect(lines).toHaveCount(4);
+
+  // Each security has its own.
+  await holding('SK하이닉스');
+  await expect(page.getByRole('button', { name: /^선 목록 \d/ })).toHaveCount(0);
+  await holding('삼성전자');
+  await expect(lines.filter({ hasText: drawn! })).toHaveCount(1); // an undone one goes last
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });

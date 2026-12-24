@@ -15,7 +15,7 @@
     type LogicalRange,
     type SeriesType
   } from 'lightweight-charts';
-  import type { Chart, Comparison } from '#lib/api/client.ts';
+  import type { Chart, ChartLine, Comparison } from '#lib/api/client.ts';
   import type { CompareStore } from '#lib/compare/store.svelte.ts';
   import { DASH, krw, native, num, pct, qty, signClass } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
@@ -26,6 +26,8 @@
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
   import { defOf, label, lineLook, type Interval, type Study } from './studies.ts';
+  import { LineMarks, placeOf, type Kind, type Part, type Placed, type Point } from './lines.ts';
+  import Lines from './Lines.svelte';
   import { SpanMark } from './span.ts';
   import Studies from './Studies.svelte';
 
@@ -75,10 +77,19 @@
   let rangeDue = false;
 
   // Measuring: two bars chosen on the chart, and what the backend says happened between them.
-  let measuring = $state(false);
+  let tool = $state<'measure' | Kind | null>(null);
+  const measuring = $derived(tool === 'measure');
   let ends = $state.raw<number[]>([]);
   let measured = $state.raw<{ view: Comparison | null; error: string } | null>(null);
   const mark = new SpanMark();
+
+  // The user's lines. `first` is where a new trend line starts, `pointer` where it would end now.
+  const marks = new LineMarks();
+  let selected = $state('');
+  let listing = $state(false);
+  let first = $state.raw<Point | null>(null);
+  let pointer = $state.raw<Point | null>(null);
+  let drag = $state.raw<{ line: ChartLine; part: Part; from: { i: number; y: number }; now: ChartLine } | null>(null);
 
   const data = $derived(store.data);
   const index = $derived(data ? Math.min(hovered ?? Infinity, data.bars.length - 1) : -1);
@@ -120,6 +131,7 @@
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
     candles.attachPrimitive(mark);
+    candles.attachPrimitive(marks);
     chart.subscribeCrosshairMove((e) => {
       if (e.sourceEvent && !moved) {
         chart!.clearCrosshairPosition();
@@ -149,6 +161,8 @@
   function draw(d: Chart | null) {
     hovered = measured = null;
     ends = [];
+    first = pointer = drag = null;
+    selected = '';
     moved = false;
     const bars = d?.bars ?? [];
     const currency = d?.currency ?? 'KRW';
@@ -315,19 +329,116 @@
     if (mine === ends) measured = answer;
   }
   // Not the library's click: it takes a second one within half a second for a double click and drops it.
-  let pressed = { x: 0, y: 0 };
+  let pressed = { x: 0, y: 0, on: '' }; // on: the line there
   function clicked(e: MouseEvent) {
-    const x = e.clientX - host.getBoundingClientRect().left;
+    const [x, y] = inside(e);
     const dragged = Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4;
-    if (!measuring || dragged || x > chart!.timeScale().width()) return;
-    const i = chart!.timeScale().coordinateToLogical(x);
-    if (i !== null) pick(i);
+    if (dragged || x > chart!.timeScale().width()) return;
+    if (measuring) {
+      const i = chart!.timeScale().coordinateToLogical(x);
+      if (i !== null) pick(i);
+    } else if (tool) put(spot(x, y));
+    else selected = pressed.on;
   }
-  function toggleMeasure() {
-    measuring = !measuring;
+  function use(next: typeof tool) {
+    tool = tool === next ? null : next;
     ends = [];
-    measured = null;
+    measured = first = pointer = null;
+    selected = '';
   }
+
+  const inside = (e: MouseEvent): [number, number] => {
+    const box = host.getBoundingClientRect();
+    return [e.clientX - box.left, e.clientY - box.top];
+  };
+  const NEAR = 8;
+  /** The bar and price at a place over the candles. Close to its open, high, low or close, it is that one exactly. */
+  function spot(x: number, y: number): Point | null {
+    const i = chart!.timeScale().coordinateToLogical(x);
+    const at = candles.coordinateToPrice(y);
+    if (i === null || at === null || !data || y > chart!.panes()[0]!.getHeight() || x > chart!.timeScale().width()) return null;
+    const bar = data.bars[Math.max(0, Math.min(data.bars.length - 1, i))]!;
+    let [best, far] = [at.toFixed(data.currency === 'USD' ? 2 : 0), NEAR];
+    for (const v of [bar.close, bar.high, bar.low, bar.open]) {
+      const d = Math.abs((candles.priceToCoordinate(+v) ?? Infinity) - y);
+      if (d < far) [best, far] = [v, d];
+    }
+    return +best > 0 ? { date: bar.date, price: best } : null;
+  }
+
+  /** Takes a point for the line being drawn, and saves the line once it has them all. */
+  async function put(p: Point | null) {
+    if (!p || tool === 'measure' || !tool) return;
+    if (tool === 'trend' && !first) return void (first = p);
+    if (first?.date === p.date) return;
+    const points = first ? [first, p].sort((a, b) => a.date.localeCompare(b.date)) : [p];
+    const [kind, count] = [tool, store.lines.length];
+    use(null);
+    if (await store.saveLine({ kind, points })) selected = store.lines[count]?.id ?? '';
+  }
+
+  function press(e: PointerEvent) {
+    moved = true;
+    pressed = { x: e.clientX, y: e.clientY, on: '' };
+    if (tool || e.button) return;
+    const [x, y] = inside(e);
+    const on = marks.hit(x, y);
+    const line = on && store.lines.find((l) => l.id === on.id);
+    if (!on || !line?.id || x > chart!.timeScale().width()) return;
+    // The line moves, not the chart under it.
+    chart!.applyOptions({ handleScroll: false });
+    host.setPointerCapture(e.pointerId);
+    pressed.on = line.id;
+    // Chosen only when let go: that opens the strip above, which would shift the chart under the pointer.
+    drag = { line, part: on.part, from: { i: chart!.timeScale().coordinateToLogical(x) ?? 0, y }, now: line };
+  }
+  function move(e: PointerEvent) {
+    const [x, y] = inside(e);
+    if (tool && !measuring) pointer = spot(x, y);
+    if (!drag || (drag.now === drag.line && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) <= 4)) return;
+    const now = { ...drag.line, points: dragged(drag, x, y) };
+    drag = { ...drag, now };
+  }
+  function dragged({ line, part, from }: NonNullable<typeof drag>, x: number, y: number): Point[] {
+    const p = spot(x, y);
+    if (!p || !data) return drag!.now.points;
+    if (line.kind === 'horizontal') return [p];
+    const [a, b] = line.points as [Point, Point];
+    if (part === 'a') return p.date < b.date ? [p, b] : drag!.now.points;
+    if (part === 'b') return p.date > a.date ? [a, p] : drag!.now.points;
+    // As a whole: by as many bars and pixels as the pointer went, and no further than the bars go.
+    const places = line.points.map((q) => placeOf(data.bars, q.date, data.interval));
+    const wish = (chart!.timeScale().coordinateToLogical(x) ?? from.i) - from.i;
+    const by = places[0]! < 0 ? 0 : Math.max(-places[0]!, Math.min(data.bars.length - 1 - places[1]!, wish));
+    const digits = data.currency === 'USD' ? 2 : 0;
+    const next = line.points.map((q, i) => {
+      const to = candles.coordinateToPrice((candles.priceToCoordinate(+q.price) ?? 0) + y - from.y) ?? +q.price;
+      return { date: by ? data.bars[places[i]! + by]!.date : q.date, price: to.toFixed(digits) };
+    });
+    return next.every((q) => +q.price > 0) ? next : drag!.now.points;
+  }
+  function release(save: boolean) {
+    if (!drag) return;
+    const { line, now } = drag;
+    drag = null;
+    chart!.applyOptions({ handleScroll: true });
+    selected = line.id;
+    if (save && now !== line) store.saveLine(now);
+  }
+
+  const place = ({ id, kind, points }: ChartLine): Placed => ({
+    id,
+    kind,
+    at: points.map((p) => [placeOf(data!.bars, p.date, data!.interval), +p.price]),
+    label: price(points[0]!.price)
+  });
+  $effect(() => {
+    if (!ready) return;
+    const lines = data ? store.lines.map((l) => place(drag?.line.id === l.id ? drag.now : l)) : [];
+    if (data && first && pointer && pointer.date !== first.date) lines.push(place({ id: 'new', kind: 'trend', points: [first, pointer].sort((a, b) => a.date.localeCompare(b.date)) }));
+    if (data && tool === 'horizontal' && pointer) lines.push(place({ id: 'new', kind: 'horizontal', points: [pointer] }));
+    marks.set(lines, first ? 'new' : (drag?.line.id ?? selected), { line: colors.line, back: colors.back }, !tool);
+  });
   $effect(() => {
     if (!ready) return;
     const [a, b = hovered ?? a] = ends;
@@ -335,10 +446,24 @@
   });
 
   function step(e: KeyboardEvent) {
-    if (measuring && (e.key === 'Enter' || e.key === 'Escape')) {
+    if (e.key === 'Escape' && (tool || drag || selected)) {
       e.preventDefault();
-      if (e.key === 'Enter') pick(index);
-      else toggleMeasure();
+      if (drag) release(false);
+      else if (tool) use(null);
+      else selected = '';
+      return;
+    }
+    if (tool && e.key === 'Enter' && bar) {
+      e.preventDefault();
+      if (measuring) pick(index);
+      else put({ date: bar.date, price: bar.close });
+      return;
+    }
+    const line = store.lines.find((l) => l.id === selected);
+    if (line?.id && !drag && (e.key === 'Delete' || e.key === 'Backspace')) {
+      e.preventDefault();
+      listing = true; // where it can be undone
+      store.removeLine(line);
       return;
     }
     const last = (data?.bars.length ?? 0) - 1;
@@ -396,7 +521,7 @@
   </span>
 {/snippet}
 
-<div class="flex h-full flex-col text-[13px] text-foreground/85">
+<div class="@container flex h-full flex-col text-[13px] text-foreground/85">
   {#if store.security}
     <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
       <h3 class="text-[15px] font-semibold tracking-tight text-foreground" data-testid="chart-title">
@@ -422,16 +547,22 @@
       </span>
       <button class="btn px-2 {store.settings.log ? 'bg-muted' : 'text-muted-foreground'}" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
       <span class="ml-auto flex gap-1.5">
-      <button class="btn btn-outline {measuring ? 'bg-muted!' : ''}" aria-pressed={measuring} title="두 봉 사이의 수익률, 최대 낙폭, 변동성을 잽니다" onclick={toggleMeasure}><Icon name="measure" size={14} />구간 재기</button>
+      <button class="btn btn-outline {measuring ? 'bg-muted!' : ''}" aria-pressed={measuring} aria-label="구간 재기" title="구간 재기: 두 봉 사이의 수익률, 최대 낙폭, 변동성" onclick={() => use('measure')}><Icon name="measure" size={14} /><span class="@max-4xl:hidden">구간 재기</span></button>
+      <span class="flex rounded-lg border border-border" role="group" aria-label="선 긋기">
+        <button class="btn px-2 {tool === 'horizontal' ? 'bg-muted!' : ''}" aria-pressed={tool === 'horizontal'} aria-label="수평선 긋기" title="수평선 긋기" onclick={() => use('horizontal')}><Icon name="horizontal" size={15} /></button>
+        <button class="btn px-2 {tool === 'trend' ? 'bg-muted!' : ''}" aria-pressed={tool === 'trend'} aria-label="추세선 긋기" title="추세선 긋기" onclick={() => use('trend')}><Icon name="trend" size={15} /></button>
+        {#if store.lines.length}<button class="btn px-2 tabular-nums {listing ? 'bg-muted!' : ''}" aria-expanded={listing} aria-label="선 목록 {store.lines.length}개" title="선 목록" onclick={() => (listing = !listing)}>{store.lines.length}</button>{/if}
+      </span>
       <button
         class="btn btn-outline"
+        aria-label="비교"
         title="이 종목을 비교에 넣고 비교 화면을 엽니다"
         onclick={() => {
           oncompare();
           if (store.security) compare.add(store.security);
-        }}><Icon name="compare" size={14} />비교</button
+        }}><Icon name="compare" size={14} /><span class="@max-4xl:hidden">비교</span></button
       >
-      <button class="btn btn-outline" onclick={() => studies.open()}><Icon name="study" size={14} />지표</button>
+      <button class="btn btn-outline" aria-label="지표" title="지표" onclick={() => studies.open()}><Icon name="study" size={14} /><span class="@max-3xl:hidden">지표</span></button>
       <button class="btn btn-outline px-2" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}
         ><Icon name={store.maximized ? 'shrink' : 'expand'} size={14} /></button
       ></span>
@@ -487,9 +618,17 @@
           {#if ends.length === 2}재는 중…{:else if ends.length}<span class="text-foreground">{data.bars[ends[0]!]?.through}</span> 종가부터입니다. 끝 봉을 누르세요.{:else}차트에서 시작 봉을 누르세요. 키보드는 화살표로 옮기고 Enter를 누릅니다.{/if}
         </span>
       {/if}
-      <button class="btn px-2" aria-label="구간 재기 끝내기" title="끝내기" onclick={toggleMeasure}><Icon name="close" size={14} /></button>
+      <button class="btn px-2" aria-label="구간 재기 끝내기" title="끝내기" onclick={() => use(null)}><Icon name="close" size={14} /></button>
     </div>
+  {:else if data && tool}
+    <p class="mx-4 mb-2 flex min-h-9 items-center rounded-[10px] bg-muted/60 px-3 text-xs text-muted-foreground" role="status" data-testid="drawing">
+      {#if tool === 'horizontal'}차트에서 선을 그을 가격을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{:else if first}{first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.{:else}차트에서 시작 점을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{/if}
+      <span class="ml-1 @max-4xl:hidden">키보드는 화살표로 옮기고 Enter를 누르면 종가에 놓입니다. Esc로 그만둡니다.</span>
+    </p>
+  {:else if data && (listing || selected)}
+    <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null))} />
   {/if}
+  {#if data && store.lineError}<p role="alert" class="px-4 pb-1 text-xs text-danger">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
 
   <div class="relative min-h-0 flex-1">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -500,7 +639,11 @@
       aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
       onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
-      onpointerdowncapture={(e) => ((moved = true), (pressed = { x: e.clientX, y: e.clientY }))}
+      onpointerdowncapture={press}
+      onpointermove={move}
+      onpointerup={() => release(true)}
+      onpointercancel={() => release(false)}
+      onpointerleave={() => (pointer = null)}
       onclick={clicked}
       onkeydown={step}
       onblur={leave}

@@ -1,4 +1,4 @@
-import type { Api, Chart, Comparison, Indicator } from '#lib/api/client.ts';
+import type { Api, Chart, ChartLine, Comparison, Indicator } from '#lib/api/client.ts';
 import { DEFAULTS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
@@ -34,10 +34,16 @@ export class ChartStore {
   /** The user's named sets of indicators; null until read, and then nothing may be saved over them. */
   presets = $state.raw<Preset[] | null>(null);
   presetError = $state('');
+  /** What the user drew on this security, in the order it was drawn. */
+  lines = $state.raw<ChartLine[]>([]);
+  lineError = $state('');
+  /** The line just deleted, offered for undo. */
+  erased = $state.raw<ChartLine | null>(null);
   /** Told when the user changes the settings, to save them. */
   onsettings: (() => void) | undefined;
   #api: Api;
   #latest = 0;
+  #lineTurn = 0;
   #downloading = false;
 
   constructor(api: Api) {
@@ -54,6 +60,60 @@ export class ChartStore {
     } catch {
       this.catalogError = OFFLINE;
     }
+  }
+
+  /**
+   * Reads or changes the lines; every answer is the whole list. A change shows
+   * at once as `guess` and goes back when the server refuses it.
+   */
+  async #drawn(request: (path: { market: Security['market']; code: string }) => Promise<{ data?: { lines: ChartLine[] }; error?: Problem; response: Response }>, guess?: ChartLine[]) {
+    const s = this.security;
+    if (!s) return false;
+    const turn = ++this.#lineTurn;
+    const before = this.lines;
+    if (guess) this.lines = guess;
+    this.lineError = '';
+    let failed = '';
+    let lines: ChartLine[] | undefined;
+    try {
+      const { data, error, response } = await request({ market: s.market, code: s.code });
+      lines = data?.lines;
+      if (!lines) failed = problemText(error, response);
+    } catch {
+      failed = OFFLINE;
+    }
+    if (s !== this.security) return false; // another security was chosen meanwhile
+    if (failed) this.lineError = failed;
+    if (turn === this.#lineTurn) this.lines = lines ?? before;
+    return !failed;
+  }
+
+  readLines = () => this.#drawn((path) => this.#api.GET('/api/v1/charts/{market}/{code}/lines', { params: { path } }));
+
+  /** Draws a line, or moves the one it has the id of. */
+  async saveLine({ id, kind, points }: Omit<ChartLine, 'id'> & { id?: string }) {
+    const barSetId = this.data?.barSetId;
+    if (!barSetId) return false;
+    const body = { barSetId, kind, points };
+    if (!id) return this.#drawn((path) => this.#api.POST('/api/v1/charts/{market}/{code}/lines', { params: { path }, body }), [...this.lines, { id: '', kind, points }]);
+    return this.#drawn(
+      ({ market, code }) => this.#api.PUT('/api/v1/charts/{market}/{code}/lines/{id}', { params: { path: { market, code, id } }, body }),
+      this.lines.map((l) => (l.id === id ? { id, kind, points } : l))
+    );
+  }
+
+  async removeLine(line: ChartLine) {
+    const done = await this.#drawn(
+      ({ market, code }) => this.#api.DELETE('/api/v1/charts/{market}/{code}/lines/{id}', { params: { path: { market, code, id: line.id } } }),
+      this.lines.filter((l) => l.id !== line.id)
+    );
+    if (done) this.erased = line;
+  }
+
+  async restoreLine() {
+    const line = this.erased;
+    this.erased = null;
+    if (line && !(await this.saveLine({ kind: line.kind, points: line.points }))) this.erased = line;
   }
 
   /** What the price did between two dates, from the stored daily bars. */
@@ -114,13 +174,18 @@ export class ChartStore {
     this.security = s;
     this.#downloading = false;
     this.data = null; // never show the previous security's bars under a new name
+    this.lines = [];
+    this.erased = null;
+    this.readLines();
     await this.#run(() => this.#stored(s));
   }
 
   /** Downloads the bars again. The current chart stays until the new one is here. */
   async refresh() {
     const s = this.security;
-    if (s && !this.busy) await this.#run(() => this.#download(s));
+    if (!s || this.busy) return;
+    await this.#run(() => this.#download(s));
+    if (s === this.security) await this.readLines(); // new bars can come with a split
   }
 
   #params = ({ market, code }: Security) => ({ params: { path: { market, code }, query: query(this.settings) } });

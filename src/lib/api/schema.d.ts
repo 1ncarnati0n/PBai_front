@@ -140,6 +140,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/charts/{market}/{code}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines the user drew on a security's chart, on the price scale of its newest bars */
+        get: operations["listChartLines"];
+        put?: never;
+        /** Draw a line; it goes last in the list */
+        post: operations["addChartLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/lines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Move a line; its kind stays */
+        put: operations["moveChartLine"];
+        post?: never;
+        /** Delete a line */
+        delete: operations["deleteChartLine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/classifications": {
         parameters: {
             query?: never;
@@ -503,6 +539,13 @@ export interface components {
         AccountsOutputBody: {
             accounts: components["schemas"]["AccountBody"][];
         };
+        AddLineInputBody: {
+            /** @description The bars it was drawn on */
+            barSetId: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            points: components["schemas"]["LinePointBody"][];
+        };
         Assessment: {
             /** @description withheld: riskCap is absent and reason says what is missing */
             decision: components["schemas"]["Decision"];
@@ -637,6 +680,13 @@ export interface components {
             through: string;
             /** @description 0 on a halted day */
             volume: string;
+        };
+        ChartLineBody: {
+            id: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            /** @description One for a horizontal line, two for a trend line, earlier first. Prices follow later splits */
+            points: components["schemas"]["LinePointBody"][];
         };
         ChartView: {
             /** @description Prices are adjusted for splits and the like; small cash dividends are not */
@@ -1062,6 +1112,18 @@ export interface components {
             kind: "line" | "histogram" | "dots";
             label: string;
         };
+        LinePointBody: {
+            /**
+             * Format: date
+             * @description A trading date on the chart; a horizontal line keeps where it was drawn
+             */
+            date: string;
+            price: string;
+        };
+        LinesOutputBody: {
+            /** @description In the order they were drawn */
+            lines: components["schemas"]["ChartLineBody"][];
+        };
         MarketExposure: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
             grossPct: string | null;
@@ -1076,6 +1138,13 @@ export interface components {
             netPct: string | null;
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
+        };
+        MoveLineInputBody: {
+            /** @description The bars it was drawn on */
+            barSetId: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            points: components["schemas"]["LinePointBody"][];
         };
         OrderInputBody: {
             /** @description Every item of the watchlist once, in the new order */
@@ -1736,6 +1805,150 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listChartLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLineInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    moveChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+                /** @description Line id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveLineInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+                /** @description Line id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
                 };
             };
             /** @description Error */
