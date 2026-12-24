@@ -391,10 +391,12 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
 
   await search.press('Escape');
   await expect(found).toHaveCount(0);
-  await page.getByRole('button', { name: 'NAVER 빼기' }).click();
+  await page.getByRole('button', { name: 'NAVER 빼기' }).press('Enter');
   await expect(watched).toHaveCount(1);
-  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.getByRole('button', { name: '되돌리기' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(watched).toHaveCount(2);
+  await expect(watched.getByRole('button', { name: 'NAVER', exact: true })).toBeFocused();
 
   await page.reload(); // the list lives on the server
   await expect(watched).toHaveCount(2);
@@ -1017,10 +1019,11 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await page.mouse.click(...(await at(0.2, 0.3)));
   await expect(hint).toContainText('끝 점');
   const end = await at(0.6, 0.2);
+  const height = (await box()).height;
   await page.mouse.click(...end);
   await expect(lines).toHaveCount(2);
+  expect((await box()).height).toBe(height); // the strip is as high as the hint was
   const drawn = await lines.nth(1).textContent();
-  await page.waitForTimeout(300); // the strip has pushed the chart to its new height
   await page.screenshot({ path: 'test-results/lines.png' });
 
   // By keyboard, at closes; Escape gives up.
@@ -1070,10 +1073,11 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await page.mouse.up();
   await expect(strip.getByRole('button', { pressed: true })).toHaveCount(1);
 
-  await page.getByTestId('chart').focus();
-  await page.keyboard.press('Delete');
+  // Delete works in the list too, and leaves the focus on the way back.
+  await strip.getByRole('button', { pressed: true }).press('Delete');
   await expect(lines).toHaveCount(3);
-  await strip.getByRole('button', { name: '되돌리기' }).click();
+  await expect(strip.getByRole('button', { name: '되돌리기' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(lines).toHaveCount(4);
 
   // Each security has its own.
@@ -1081,5 +1085,75 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await expect(page.getByRole('button', { name: /^선 목록 \d/ })).toHaveCount(0);
   await holding('삼성전자');
   await expect(lines.filter({ hasText: drawn! })).toHaveCount(1); // an undone one goes last
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('watched securities are grouped, show their last months, and are stepped through by key', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const search = page.getByLabel('종목 검색');
+  const list = (name: string) => page.getByRole('list', { name, exact: true }).getByRole('listitem');
+  await expect(list('관심종목')).toHaveCount(2); // left by an earlier test
+  await expect(page.getByRole('img', { name: /종가 [+-]\d/ })).toHaveCount(2);
+
+  const naming = async (name: string) => {
+    await page.getByRole('textbox', { name: '묶음 이름' }).fill(name);
+    await page.getByRole('textbox', { name: '묶음 이름' }).press('Enter');
+  };
+  await page.getByLabel('정렬').selectOption('내 순서');
+  for (const name of ['지수', '성장주']) {
+    await page.getByRole('button', { name: '묶음 만들기' }).click();
+    await naming(name);
+    await expect(page.getByRole('heading', { name: `${name} 0` })).toBeVisible();
+    await expect(page.getByRole('button', { name: '묶음 만들기' })).toBeFocused();
+  }
+  // By drag onto a header, and by key past the end of a group.
+  await page.getByRole('button', { name: /^SPDR S&P 500 ETF 순서/ }).dragTo(page.getByRole('heading', { name: '지수 0' }));
+  await expect(list('지수')).toHaveCount(1);
+  const naver = page.getByRole('button', { name: /^NAVER 순서/ });
+  await naver.press('ArrowDown');
+  await expect(list('지수').first()).toContainText('NAVER');
+  await expect(naver).toBeFocused();
+  await naver.press('ArrowDown');
+  await expect(list('지수').nth(1)).toContainText('NAVER');
+  await naver.press('ArrowDown');
+  await expect(list('성장주')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '성장주 묶음 이름 바꾸기' }).click();
+  await naming('국내 성장');
+  await page.getByRole('button', { name: '국내 성장 묶음 위로' }).click();
+  await expect(page.getByRole('heading', { level: 4 })).toHaveText([/묶음 없음/, /국내 성장/, /지수/]);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 4 })).toHaveText([/묶음 없음/, /국내 성장/, /지수/]);
+  await expect(list('국내 성장').first()).toContainText('NAVER');
+
+  // The arrows go through the list as shown, across groups, and the chart follows.
+  const title = page.getByTestId('chart-title');
+  await list('국내 성장').getByRole('button', { name: 'NAVER', exact: true }).click();
+  await expect(title).toContainText('NAVER');
+  const spy = list('지수').getByRole('button', { name: 'SPDR S&P 500 ETF', exact: true });
+  await list('국내 성장').getByRole('button', { name: 'NAVER', exact: true }).press('ArrowDown');
+  await expect(title).toContainText('SPDR');
+  await expect(spy).toBeFocused();
+  await page.getByTestId('chart').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(title).toContainText('NAVER');
+  await expect(page.getByTestId('chart-date')).toBeVisible();
+  await expect(page.getByTestId('chart')).toBeFocused(); // the arrows go on working there
+  const full = page.getByRole('button', { name: '차트 크게 보기' });
+  await full.press('Enter');
+  await expect(full).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(full).toHaveAttribute('aria-pressed', 'false');
+  await search.focus();
+  await page.keyboard.press('Alt+ArrowDown'); // not while typing
+  await page.waitForTimeout(300);
+  await expect(title).toContainText('NAVER');
+  await page.screenshot({ path: 'test-results/groups.png' });
+
+  await page.getByRole('button', { name: '지수 묶음 없애기' }).click();
+  await expect(list('묶음 없음')).toHaveCount(1);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(list('지수')).toHaveCount(1);
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });

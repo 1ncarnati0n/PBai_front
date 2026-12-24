@@ -25,7 +25,7 @@
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
-    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(260, Math.min(340, host.clientWidth * 0.26)) });
+    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(280, Math.min(340, host.clientWidth * 0.26)) });
     dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
