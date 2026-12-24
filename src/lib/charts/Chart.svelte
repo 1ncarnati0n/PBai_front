@@ -48,10 +48,10 @@
     { id: 'month', label: '월' }
   ] as const;
   const BAR: Record<Interval, string> = { day: '일봉', week: '주봉', month: '월봉' };
-  // Bars to show: about these spans, not exact dates. The first is what a chart opens with.
+  // Bars to show: about these spans, not exact dates. A chart opens with the second, or the only one.
   const SPANS: Record<Interval, [string, number][]> = {
-    day: [['6개월', 130], ['3개월', 65], ['1년', 250], ['전체', Infinity]],
-    week: [['2년', 104], ['1년', 52], ['전체', Infinity]],
+    day: [['3개월', 65], ['6개월', 130], ['1년', 250], ['전체', Infinity]],
+    week: [['1년', 52], ['2년', 104], ['전체', Infinity]],
     month: [['전체', Infinity]]
   };
   const colors = $derived(COLORS[theme.now]);
@@ -287,7 +287,7 @@
     requestAnimationFrame(() => {
       if (!rangeDue || !data?.bars.length || !host?.clientWidth) return;
       rangeDue = false;
-      view(SPANS[data.interval][0]![1]);
+      view((SPANS[data.interval][1] ?? SPANS[data.interval][0]!)[1]);
     });
   }
 
@@ -482,11 +482,23 @@
     hovered = i;
   }
 
+  // A line once chosen keeps the list open, so letting it go does not move the chart.
+  $effect(() => {
+    if (selected) listing = true;
+  });
+  /** Escape also ends the full view, when nothing nearer took it. */
+  function escape(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || e.defaultPrevented || !store.maximized) return;
+    if (!(e.target as HTMLElement).closest?.('input, select, textarea, dialog')) onmaximize();
+  }
+
   function leave() {
     chart?.clearCrosshairPosition();
     hovered = null;
   }
 </script>
+
+<svelte:window onkeydown={escape} />
 
 {#snippet sample(def: Row['def'], study: Study, i: number)}
   {const look = $derived(lineLook(def, study, i))}
@@ -540,7 +552,7 @@
     </header>
   {/if}
   {#if data}
-    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-2 text-xs" role="toolbar" aria-label="차트 도구">
+    <div class="flex flex-wrap items-center gap-x-1 @4xl:gap-x-2 gap-y-1 px-4 pt-2 text-xs" role="toolbar" aria-label="차트 도구">
       <Segmented options={INTERVALS} label="봉 주기" bind:value={() => store.settings.interval, (interval) => store.set({ interval })} />
       <span class="flex" role="group" aria-label="보이는 기간">
         {#each SPANS[data.interval] as [name, count] (name)}<button class="btn px-2" onclick={() => view(count)}>{name}</button>{/each}
@@ -625,8 +637,8 @@
       {#if tool === 'horizontal'}차트에서 선을 그을 가격을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{:else if first}{first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.{:else}차트에서 시작 점을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{/if}
       <span class="ml-1 @max-4xl:hidden">키보드는 화살표로 옮기고 Enter를 누르면 종가에 놓입니다. Esc로 그만둡니다.</span>
     </p>
-  {:else if data && (listing || selected)}
-    <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null))} />
+  {:else if data && (selected || (listing && (store.lines.length || store.erased)))}
+    <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null), host.focus())} />
   {/if}
   {#if data && store.lineError}<p role="alert" class="px-4 pb-1 text-xs text-danger">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
 
@@ -634,7 +646,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={host}
-      class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'invisible'}"
+      class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'pointer-events-none opacity-0'}"
       role="group"
       aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
@@ -661,7 +673,8 @@
         {#if store.busy}
           <p>일봉을 불러오는 중…</p>
         {:else if store.security}
-          <button class="btn btn-outline" onclick={() => store.refresh()}>다시 받기</button>
+          <button class="btn btn-outline" onclick={() => store.refresh()}>다시 시도</button>
+          {#if store.maximized}<button class="btn" onclick={onmaximize}>원래 크기로</button>{/if}
         {:else}
           <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
           <button class="btn btn-outline" onclick={onpick}>보유 종목 보기</button>

@@ -21,6 +21,7 @@ export type Comparison = components['schemas']['CompareView'];
 export type Indicator = components['schemas']['Definition'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type Quote = components['schemas']['QuoteView'];
+export type Recent = components['schemas']['RecentView'];
 export type WatchItem = components['schemas']['WatchItemBody'];
 export type PrinciplesView = components['schemas']['PrinciplesView'];
 export type Principles = components['schemas']['Principles'];

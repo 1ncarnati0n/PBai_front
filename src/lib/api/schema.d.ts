@@ -228,6 +228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/charts/{market}/{code}/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** About three months of finished daily closes, read from the provider at most once an hour and not stored */
+        post: operations["readRecentCloses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/classifications": {
         parameters: {
             query?: never;
@@ -532,8 +549,8 @@ export interface paths {
         };
         /** The watchlist */
         get: operations["getWatchlist"];
-        /** Put the watchlist in a new order; 409 when it does not name exactly the current items */
-        put: operations["reorderWatchlist"];
+        /** Put the watchlist in a new order and grouping; 409 when it does not name exactly the current items */
+        put: operations["arrangeWatchlist"];
         post?: never;
         delete?: never;
         options?: never;
@@ -614,6 +631,12 @@ export interface components {
             /** @enum {string} */
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
+        };
+        ArrangeInputBody: {
+            /** @description Every group in the new order; one left out is gone. None when absent */
+            groups?: string[];
+            /** @description Every item of the watchlist once, in the new order */
+            items: components["schemas"]["WatchPlaceBody"][];
         };
         Assessment: {
             /** @description withheld: riskCap is absent and reason says what is missing */
@@ -1293,10 +1316,6 @@ export interface components {
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
         };
-        OrderInputBody: {
-            /** @description Every item of the watchlist once, in the new order */
-            items: components["schemas"]["WatchKeyBody"][];
-        };
         OutsideAccount: {
             /** @description Date the amounts were true; empty when none were given */
             asOf: string;
@@ -1534,6 +1553,16 @@ export interface components {
             /** @description In watchlist order; a security the provider has no price for is left out */
             quotes: components["schemas"]["QuoteView"][];
         };
+        RecentView: {
+            /** @description Finished trading days, oldest first */
+            closes: string[];
+            /** @description Date of the first close */
+            from: string;
+            /** @description Last close over the first, less one, in percent */
+            returnPct: string;
+            /** @description Date of the last close */
+            to: string;
+        };
         RestSplit: {
             /** @description Commissions, fees and taxes on trades */
             costsKrw: string;
@@ -1736,16 +1765,22 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
             code: string;
+            /** @description Empty when in no group */
+            group: string;
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
         };
-        WatchKeyBody: {
+        WatchPlaceBody: {
             code: string;
+            /** @description One of groups; in none when empty */
+            group?: string;
             /** @enum {string} */
             market: "KR" | "US";
         };
         WatchlistOutputBody: {
+            /** @description In the user's order, empty ones included */
+            groups: string[];
             /** @description In the user's order; a new item goes last */
             items: components["schemas"]["WatchItemBody"][];
         };
@@ -2323,6 +2358,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readRecentCloses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentView"];
                 };
             };
             /** @description Error */
@@ -3098,7 +3166,7 @@ export interface operations {
             };
         };
     };
-    reorderWatchlist: {
+    arrangeWatchlist: {
         parameters: {
             query?: never;
             header?: never;
@@ -3107,7 +3175,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrderInputBody"];
+                "application/json": components["schemas"]["ArrangeInputBody"];
             };
         };
         responses: {
