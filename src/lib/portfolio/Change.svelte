@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ChangeView, Portfolio } from '#lib/api/client.ts';
+  import type { ChangeView, Portfolio, RestView } from '#lib/api/client.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { PortfolioStore } from './store.svelte.ts';
@@ -29,6 +29,19 @@
     return () => (stale = true);
   });
   const c = $derived(view?.change);
+
+  // The broker's record is slower than the change itself, so it follows on its own.
+  let rest = $state.raw<RestView | null>(null);
+  let restFailed = $state('');
+  $effect(() => {
+    [rest, restFailed] = [null, ''];
+    if (!view?.change || !view.from) return;
+    let stale = false;
+    store.changeRest(view.to.snapshotId, view.from.snapshotId).then((r) => {
+      if (!stale) [rest, restFailed] = [r.view, r.error];
+    });
+    return () => (stale = true);
+  });
 </script>
 
 {#if failed}
@@ -82,8 +95,29 @@
       </div>
     </dl>
     <p class="mb-4 text-xs text-muted-foreground">
-      나머지에는 입출금, 배당, 세금·수수료, 새로 산 뒤나 모두 팔기 전의 가격 변화가 섞여 있습니다. 국내 상장 해외 ETF의 환율 영향은 가격에 들어 있습니다.
+      국내 상장 해외 ETF의 환율 영향은 가격에 들어 있습니다.
     </p>
+
+    <h3 class="font-medium text-foreground">입출금 등 나머지 {krw(c.otherKrw, true)}원</h3>
+    <div class="mt-1 mb-4" data-testid="change-rest">
+      {#if restFailed}
+        <p role="status" class="text-muted-foreground">거래내역을 읽지 못해 나누지 못했습니다: {restFailed}</p>
+      {:else if !rest}
+        <p class="text-muted-foreground">거래내역으로 나누는 중…</p>
+      {:else}
+        {#if rest.decision.reason}<p role="status" class="notice mb-2 whitespace-pre-line">{rest.split ? '' : '나누지 않았습니다. '}{rest.decision.reason}</p>{/if}
+        {#if rest.split}
+          <dl class="max-w-md tabular-nums [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&>div]:py-0.5">
+            <div><dt>넣은 돈 − 뺀 돈</dt><dd>{krw(rest.split.netPaidInKrw, true)}원</dd></div>
+            <div><dt>배당 (세후)</dt><dd>{krw(rest.split.dividendsKrw, true)}원</dd></div>
+            <div><dt>이자 (세후)</dt><dd>{krw(rest.split.interestKrw, true)}원</dd></div>
+            <div><dt>낸 수수료 · 세금 (빠짐)</dt><dd>{krw(rest.split.costsKrw)}원</dd></div>
+            <div><dt>남은 금액</dt><dd>{krw(rest.split.restKrw, true)}원</dd></div>
+          </dl>
+          <p class="mt-1 text-xs text-muted-foreground">남은 금액은 새로 산 뒤나 팔기 전의 가격 변화, 아직 결제되지 않은 거래, 환전 차이입니다.</p>
+        {/if}
+      {/if}
+    </div>
 
     <h3 class="font-medium text-foreground">종목</h3>
     {#if c.holdings.length}

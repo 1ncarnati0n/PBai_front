@@ -699,6 +699,7 @@ test('the change since an earlier snapshot is split, and the start can be chosen
   await page.getByRole('button', { name: '변화', exact: true }).click();
   await expect(page.getByTestId('change-total')).toContainText('총자산 변화 0원');
   await expect(page.getByText('달라진 종목이 없습니다.')).toBeVisible();
+  await expect(page.getByTestId('change-rest')).toContainText('남은 금액0원');
   const chosen = page.waitForRequest((r) => /\/change\?from=./.test(r.url()));
   const select = page.getByLabel('비교할 기록');
   await select.selectOption({ index: 0 });
@@ -1082,4 +1083,36 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await holding('삼성전자');
   await expect(lines.filter({ hasText: drawn! })).toHaveCount(1); // an undone one goes last
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('the return counts when money went in, and is set against one simple fund', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '성과', exact: true }).click();
+  const returns = page.getByTestId('returns');
+  await expect(returns).toContainText('첫 입금 2025-03-04부터');
+  await expect(returns).toContainText('+4,209,440원');
+  await expect(page.getByTestId('return-period')).toHaveText(/^\+\d+\.\d\d%$/);
+  // The bars are downloaded once, without being asked for.
+  const table = page.getByTestId('benchmark');
+  await expect(table).toContainText('TIGER 미국S&P500');
+  await page.getByLabel('비교할 것').selectOption('069500');
+  await expect(table).toContainText('KODEX 200');
+  await page.screenshot({ path: 'test-results/returns.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(table).toBeVisible();
+  await expect.poll(() => table.evaluate((t) => t.scrollWidth <= t.parentElement!.clientWidth)).toBe(true);
+  const views = page.getByRole('group', { name: '보유 보기 방식' });
+  await expect.poll(() => views.evaluate((g) => g.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await page.route('**/returns*', async (route) => {
+    const body = await (await route.fetch()).json();
+    for (const k of ['return', 'benchmark']) delete body[k];
+    Object.assign(body, { decision: { state: 'withheld', reason: '달러 현금을 모릅니다' }, gainKrw: null, totalKrw: null, netPaidInKrw: null });
+    await route.fulfill({ json: body });
+  });
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByTestId('returns-notices')).toContainText('달러 현금을 모릅니다');
+  await expect(returns).toBeHidden();
 });

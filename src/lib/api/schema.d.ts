@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Money-weighted return since the first deposit, and the same money in one fund */
+        get: operations["getReturns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/snapshots": {
         parameters: {
             query?: never;
@@ -471,6 +488,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapshots/{id}/change/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rest of a change, split into money put in, income and costs from the provider's record */
+        get: operations["getSnapshotChangeRest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/underlyings/{market}/{code}": {
         parameters: {
             query?: never;
@@ -624,6 +658,26 @@ export interface components {
             /** Format: date-time */
             capturedAt: string;
             snapshotId: string;
+        };
+        Benchmark: {
+            /** @description The account's total less valueKrw */
+            aheadKrw: string | null;
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            /** @description Empty when compared */
+            reason: string;
+            return?: components["schemas"]["MoneyReturn"];
+            /**
+             * @description needs_bars: capture the security's bars and ask again
+             * @enum {string}
+             */
+            state: "compared" | "needs_bars" | "withheld";
+            /** @description Day of the last close used; empty unless compared */
+            through: string;
+            /** @description Price only: no dividends, costs or taxes */
+            valueKrw: string | null;
         };
         Breach: {
             grossPct: string;
@@ -1226,6 +1280,12 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        MoneyReturn: {
+            /** @description Money-weighted return over the whole period, not per year */
+            periodPct: string;
+            /** @description The same per year; null under 365 days, where a yearly figure would be a guess */
+            yearlyPct: string | null;
+        };
         MoveLineInputBody: {
             /** @description The bars it was drawn on */
             barSetId: string;
@@ -1473,6 +1533,42 @@ export interface components {
             asOf: string;
             /** @description In watchlist order; a security the provider has no price for is left out */
             quotes: components["schemas"]["QuoteView"][];
+        };
+        RestSplit: {
+            /** @description Commissions, fees and taxes on trades */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            /** @description Deposits less withdrawals */
+            netPaidInKrw: string;
+            /** @description Not explained by the record: price moves after a buy or before a sale, trades not settled yet, currency exchange */
+            restKrw: string;
+        };
+        RestView: {
+            /** @description withheld: split is absent */
+            decision: components["schemas"]["Decision"];
+            split?: components["schemas"]["RestSplit"];
+        };
+        ReturnsView: {
+            /**
+             * Format: date-time
+             * @description The snapshot whose total was used
+             */
+            asOf: string;
+            /** @description Absent unless asked for */
+            benchmark?: components["schemas"]["Benchmark"];
+            /** Format: int64 */
+            days: number;
+            /** @description withheld: every figure is absent */
+            decision: components["schemas"]["Decision"];
+            gainKrw: string | null;
+            netPaidInKrw: string | null;
+            return?: components["schemas"]["MoneyReturn"];
+            /** @description Korean day of the first deposit; empty when withheld */
+            since: string;
+            totalKrw: string | null;
         };
         RiskCap: {
             /** @description All financial assets: the brokerage accounts plus the outside accounts */
@@ -1799,6 +1895,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LedgerView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getReturns: {
+        parameters: {
+            query?: {
+                /** @description Code of a Korean-listed security to compare with; empty for none */
+                benchmark?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnsView"];
                 };
             };
             /** @description Error */
@@ -2822,6 +2953,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChangeView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSnapshotChangeRest: {
+        parameters: {
+            query?: {
+                /** @description Earlier snapshot id; empty picks the last complete one of an earlier Korean day */
+                from?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestView"];
                 };
             };
             /** @description Error */

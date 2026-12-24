@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -143,6 +143,21 @@ export class PortfolioStore {
     return this.#ask<ContributionView>(() =>
       this.#api.GET('/api/v1/accounts/{account}/targets/contribution', { params: { path: { account }, query: { amountKrw, source } } })
     );
+  }
+
+  /** The return on the money put in, and the same money in one Korean-listed fund. Asks the broker for the record, as the ledger does. */
+  returns(account: string, benchmark: string) {
+    return this.#ask<ReturnsView>(() => this.#api.GET('/api/v1/accounts/{account}/returns', { params: { path: { account }, query: { benchmark } } }));
+  }
+
+  /** What the rest of a change is made of. */
+  changeRest(id: string, from: string) {
+    return this.#ask<RestView>(() => this.#api.GET('/api/v1/snapshots/{id}/change/rest', { params: { path: { id }, query: { from } } }));
+  }
+
+  /** Downloads and stores a security's daily bars. Returns an error message, '' when stored. */
+  async captureBars(market: 'KR' | 'US', code: string) {
+    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code } } }))).error;
   }
 
   async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {

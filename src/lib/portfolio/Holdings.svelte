@@ -10,6 +10,7 @@
   import Stat from '#lib/ui/Stat.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
+  import Returns from './Returns.svelte';
   import Targets from './Targets.svelte';
   import Trend from './Trend.svelte';
   import Underlyings from './Underlyings.svelte';
@@ -50,11 +51,12 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'targets' | 'change' | 'trend'>('holdings');
+  let view = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
     { id: 'targets', label: '목표' },
+    { id: 'returns', label: '성과' },
     { id: 'change', label: '변화' },
     { id: 'trend', label: '추이' }
   ] as const;
@@ -224,6 +226,8 @@
       <Underlyings {store} {data} {onchart} />
     {:else if view === 'targets'}
       <Targets {store} {data} />
+    {:else if view === 'returns'}
+      <Returns {store} {data} />
     {:else if view === 'change'}
       <Change {store} {data} {onchart} />
     {:else if view === 'trend'}
