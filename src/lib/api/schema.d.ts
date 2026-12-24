@@ -227,6 +227,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/principles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's investment principles, or suggested values when none are saved */
+        get: operations["getPrinciples"];
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when raising the risk cap needs confirmed */
+        put: operations["putPrinciples"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/principles/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every saved version */
+        get: operations["listPrinciplesHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/principles/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What these principles would mean; saves nothing */
+        post: operations["previewPrinciples"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities": {
         parameters: {
             query?: never;
@@ -380,6 +432,14 @@ export interface components {
         };
         AccountsOutputBody: {
             accounts: components["schemas"]["AccountBody"][];
+        };
+        Assessment: {
+            /** @description withheld: riskCap is absent and reason says what is missing */
+            decision: components["schemas"]["Decision"];
+            /** @description Absent when withheld */
+            riskCap?: components["schemas"]["RiskCap"];
+            /** @description What can still be paid in this year; empty without such accounts */
+            taxRooms: components["schemas"]["TaxRoom"][];
         };
         Asset: {
             id: string;
@@ -736,6 +796,24 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        OutsideAccount: {
+            /** @description Date the amounts were true; empty when none were given */
+            asOf: string;
+            /** @description Paid in during the calendar year of asOf */
+            contributedKrw: string | null;
+            /** @enum {string} */
+            held: "unknown" | "none" | "yes";
+            /** @enum {string} */
+            kind: "isa" | "pension_savings" | "irp" | "other";
+            /**
+             * @description Pension accounts: whether any of it is needed before age 55 (none = no)
+             * @enum {string}
+             */
+            neededBefore55: "unknown" | "none" | "yes";
+            /** @description The part of totalKrw in shares, equity funds and the like */
+            riskyKrw: string | null;
+            totalKrw: string | null;
+        };
         OwnLimit: {
             maxPct: string;
             underlying: string;
@@ -777,6 +855,59 @@ export interface components {
             /** @description The holdings grouped by what they follow */
             underlyings: components["schemas"]["Underlyings"];
         };
+        Principles: {
+            /** @description Ask before saving anything that raises the cap on risky assets */
+            confirmCapRaises: boolean;
+            /** @description Assumed fall of risky assets in a crash, in percent */
+            crashPct: string;
+            /** Format: int64 */
+            emergencyMonths: number;
+            /** @description The loss in won the user can live with in a crash */
+            maxLossKrw: string | null;
+            /** @description Essential living costs per month */
+            monthlyEssentialKrw: string | null;
+            /** @description Money that must be spent within three years */
+            nearTermGoalsKrw: string | null;
+            /** @description One entry per kind; the provider does not report these */
+            outsideAccounts: components["schemas"]["OutsideAccount"][];
+            /** @description Largest share for rule-based active strategies, in percent */
+            satelliteMaxPct: string;
+            /**
+             * @description The last step the system takes by itself. Applying a strategy always needs approval
+             * @enum {string}
+             */
+            strategyAutomation: "propose" | "backtest" | "paper";
+            /**
+             * Format: int64
+             * @description How often a change of strategy is decided
+             * @enum {integer}
+             */
+            strategyIntervalMonths: 3 | 6 | 12;
+        };
+        PrinciplesHistoryOutputBody: {
+            /** @description Newest first */
+            revisions: components["schemas"]["PrinciplesRevision"][];
+        };
+        PrinciplesRevision: {
+            principles: components["schemas"]["Principles"];
+            /** Format: date-time */
+            savedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        PrinciplesView: {
+            assessment: components["schemas"]["Assessment"];
+            principles: components["schemas"]["Principles"];
+            /** Format: date-time */
+            savedAt: string | null;
+            /** @description Whether the server acts on the strategy settings yet */
+            strategyUpdatesRun: boolean;
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet and principles holds the suggested values
+             */
+            version: number;
+        };
         PutClassificationInputBody: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
@@ -788,6 +919,16 @@ export interface components {
             maxPct: string;
             /** @description An underlying's id, or default for every one without its own limit */
             underlying: string;
+        };
+        PutPrinciplesInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            /** @description The user agreed to raise the risk cap */
+            confirmed: boolean;
+            principles: components["schemas"]["Principles"];
         };
         PutUnderlyingInputBody: {
             /** @description An id from underlyings.choices, or a security such as US:RGTI */
@@ -822,6 +963,27 @@ export interface components {
             /** @description In watchlist order; a security the provider has no price for is left out */
             quotes: components["schemas"]["QuoteView"][];
         };
+        RiskCap: {
+            /** @description All financial assets: the brokerage accounts plus the outside accounts */
+            assetsKrw: string;
+            capKrw: string;
+            /** @description The smaller of the two, never above 100; rounded down */
+            capPct: string;
+            /** @description What is left above the floor */
+            capacityPct: string;
+            /** @description Loss if assets at the cap fall by crashPct */
+            crashLossKrw: string;
+            emergencyKrw: string;
+            /** @description Emergency fund plus near-term goals, kept in safe assets */
+            floorKrw: string;
+            /** @description riskyPct is above capPct */
+            over: boolean;
+            /** @description Risky assets now; every listed holding counts, bond funds included */
+            riskyKrw: string;
+            riskyPct: string;
+            /** @description The share whose crash loss equals maxLossKrw; null without maxLossKrw */
+            tolerancePct: string | null;
+        };
         SMALine: {
             /** @description One per bar; null during warm-up and on an unfinished bar */
             values: (string | null)[];
@@ -849,6 +1011,17 @@ export interface components {
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
+        };
+        TaxRoom: {
+            /** @description When the limit was checked against the law */
+            checkedOn: string;
+            /** @enum {string} */
+            id: "pension_savings" | "pension_total" | "isa";
+            limitKrw: string;
+            /** @description Why roomKrw is null; empty otherwise */
+            reason: string;
+            /** @description Null when this year's payments are not known */
+            roomKrw: string | null;
         };
         TrackMetric: {
             assetClasses: components["schemas"]["AssetClassMetric"][];
@@ -1410,6 +1583,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutPrinciplesInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listPrinciplesHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesHistoryOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Principles"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assessment"];
                 };
             };
             /** @description Error */

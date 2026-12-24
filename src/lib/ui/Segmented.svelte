@@ -15,6 +15,7 @@
   ></span>
   {#each options as o (o.id)}
     <button
+      type="button"
       class="relative min-h-7 rounded-lg {o.icon ? 'px-2' : 'px-3'} font-medium whitespace-nowrap transition-colors duration-[120ms] {o.id === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
       aria-pressed={o.id === value}
       aria-label={o.icon && o.label}

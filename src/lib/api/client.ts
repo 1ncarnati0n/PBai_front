@@ -12,6 +12,10 @@ export type Chart = components['schemas']['ChartView'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type Quote = components['schemas']['QuoteView'];
 export type WatchItem = components['schemas']['WatchItemBody'];
+export type PrinciplesView = components['schemas']['PrinciplesView'];
+export type Principles = components['schemas']['Principles'];
+export type PrinciplesRevision = components['schemas']['PrinciplesRevision'];
+export type Assessment = components['schemas']['Assessment'];
 export type Assigned = components['schemas']['AssignedClassification'];
 
 /** A typed client for the backend contract in contracts/openapi.json. */

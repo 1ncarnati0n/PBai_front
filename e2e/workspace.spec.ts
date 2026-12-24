@@ -16,6 +16,64 @@ test('a wrong token is refused with a clear message', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('토큰이 맞지 않습니다.');
 });
 
+// Runs first: the backend's database is new, and every later test expects saved principles.
+test('the first run asks for the principles, computes the cap, and keeps every version', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  const cap = page.getByTestId('risk-cap');
+  await expect(cap).toHaveText('입력 필요');
+  await expect(page.getByTestId('workspace')).toHaveCount(0);
+  await expect(page.getByLabel('가정하는 급락률')).toHaveValue('50');
+  await expect(page.getByLabel('비상금')).toHaveValue('3');
+  await expect(page.getByRole('button', { name: '나중에 하기' })).toBeVisible();
+  await expect(page.getByText('아직 작동하지 않습니다')).toBeVisible();
+
+  // The agreed example: 50M won, 20M set aside, 10M bearable, 50% crash.
+  await page.getByLabel('월 필수 생활비').fill('5000000');
+  await expect(page.getByText('500만 원')).toBeVisible();
+  await page.getByLabel('3년 안에 쓸 돈').fill('5000000');
+  await page.getByLabel('감당할 손실액').fill('10000000');
+  for (const kind of ['isa', 'pension_savings', 'irp']) await page.getByTestId(`account-${kind}`).getByRole('button', { name: '없음' }).click();
+  await expect(page.getByTestId('cap-reasons')).toHaveText(/은행 예금 등/);
+  const bank = page.getByTestId('account-other');
+  await bank.getByRole('button', { name: '있음' }).click();
+  await bank.getByLabel('총액').fill('11,116,900'); // 38,883,100 in the mock account
+  await bank.getByLabel('그중 위험자산').fill('0');
+  await expect(cap).toHaveText('40.00%');
+  await expect(page.getByText('금융자산 50,000,000원 가운데 20,000,000원까지')).toBeVisible();
+  await expect(bank.getByLabel('기준일')).not.toHaveValue('');
+  // A field that cannot be read is said so, and no stale cap is left standing.
+  await page.getByLabel('감당할 손실액').fill('천만');
+  await expect(cap).toHaveText('계산 못 함');
+  await page.getByLabel('감당할 손실액').fill('10000000');
+  await expect(cap).toHaveText('40.00%');
+  await page.screenshot({ path: 'test-results/principles.png' });
+  await page.getByRole('button', { name: '저장하고 시작' }).click();
+  await expect(page.getByTestId('layout-status')).toHaveText('기본 레이아웃');
+
+  // Not asked again; opened from the workspace it holds what was saved.
+  await page.reload();
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.getByRole('button', { name: '투자 원칙' }).click();
+  await expect(cap).toHaveText('40.00%');
+  await expect(page.getByLabel('감당할 손실액')).toHaveValue('10,000,000');
+  const save = page.getByRole('button', { name: '저장', exact: true });
+  await expect(save).toBeDisabled();
+
+  // Raising the cap asks first; editing again withdraws the question.
+  await page.getByLabel('감당할 손실액').fill('12000000');
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: '40%에서 48%로 올라갑니다' })).toBeVisible();
+  await page.getByRole('button', { name: '확인했고 저장' }).click();
+  await expect(page.getByTestId('principles')).toHaveCount(0);
+  await page.getByRole('button', { name: '투자 원칙' }).click();
+  await expect(cap).toHaveText('48.00%');
+  await page.getByText('바꾼 이력 2건').click();
+  await expect(page.getByRole('row').nth(1)).toContainText('12,000,000원');
+  await expect(page.getByRole('row').nth(2)).toContainText('10,000,000원');
+  await page.getByRole('button', { name: '닫기' }).click();
+  await expect(page.getByTestId('workspace')).toBeVisible();
+});
+
 test('the layout is saved to the backend and restored after a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('source')).toHaveText('MOCK');

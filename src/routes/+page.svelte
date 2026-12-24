@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createApi, type Api, type Health } from '#lib/api/client.ts';
+  import { createApi, type Api, type Health, type PrinciplesView } from '#lib/api/client.ts';
   import {
     clearConnection,
     defaultBaseUrl,
@@ -11,6 +11,7 @@
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
+  import PrinciplesForm from '#lib/principles/PrinciplesForm.svelte';
   import { theme } from '#lib/theme.svelte.ts';
   import Segmented from '#lib/ui/Segmented.svelte';
   import Workspace from '#lib/workspace/Workspace.svelte';
@@ -26,6 +27,9 @@
   let formError = $state('');
   let busy = $state(false);
   let layoutStatus = $state('');
+  /** null: could not be read, so the workspace opens without them. */
+  let principles = $state.raw<PrinciplesView | null>(null);
+  let editing = $state(false);
   let baseUrl = $state(defaultBaseUrl(location));
   let token = $state('');
 
@@ -37,6 +41,8 @@
       const { data, response } = await client.GET('/api/v1/health');
       if (data) {
         saveConnection(c);
+        await readPrinciples(client);
+        editing = principles?.version === 0; // the first run starts with them
         health = data;
         api = client;
       } else {
@@ -48,6 +54,22 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function readPrinciples(client: Api) {
+    try {
+      // The cap needs the account; the first ever read records one, later ones do not.
+      await client.GET('/api/v1/portfolio');
+      principles = (await client.GET('/api/v1/principles')).data ?? null;
+    } catch {
+      principles = null;
+    }
+  }
+
+  async function edit() {
+    if (api) await readPrinciples(api);
+    editing = !!principles;
+    if (!principles) layoutStatus = '투자 원칙을 읽지 못함';
   }
 
   function submit(e: SubmitEvent) {
@@ -63,6 +85,8 @@
     clearConnection();
     api = null;
     health = null;
+    principles = null;
+    editing = false;
     token = '';
   }
 
@@ -94,11 +118,28 @@
       >
       <span class="text-xs text-muted-foreground max-sm:hidden">서버 {health.version} · 스키마 {health.schemaVersion}</span>
       <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      {#if !editing}<button class="btn btn-outline" onclick={edit}>투자 원칙</button>{/if}
       <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
       <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
     </header>
-    <main class="min-h-0 flex-1">
-      <Workspace {api} onstatus={(s: string) => (layoutStatus = s)} />
+    <main class="relative min-h-0 flex-1">
+      <!-- Covered, not removed: taking the dock away would drop its unsaved layout. -->
+      {#if principles?.version !== 0}
+        <div class="h-full" inert={editing}><Workspace {api} onstatus={(s: string) => (layoutStatus = s)} /></div>
+      {/if}
+      {#if editing && principles}
+        <div class="absolute inset-0 z-10 bg-background">
+          <PrinciplesForm
+            {api}
+            view={principles}
+            onclose={() => (editing = false)}
+            onsaved={(v) => {
+              principles = v;
+              editing = false;
+            }}
+          />
+        </div>
+      {/if}
     </main>
   </div>
 {:else}
