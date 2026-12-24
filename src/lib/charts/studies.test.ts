@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Indicator } from '#lib/api/client.ts';
-import { add, DEFAULTS, lineLook, paramError, settingsFrom, type Study } from './studies.ts';
+import { add, DEFAULTS, lineLook, paramError, presetsFrom, settingsFrom, type Study } from './studies.ts';
 
 const def = (id: string, pane: Indicator['pane'], ...defaults: number[]) =>
   ({ id, pane, group: 'trend', params: defaults.map((d) => ({ label: '기간', default: d, min: 1, max: 22, step: 1 })), lines: [{ id: 'value', label: '', kind: 'line' }] }) as unknown as Indicator;
@@ -32,4 +32,10 @@ it('never gives two of the first twelve lines the same look', () => {
 it('checks a parameter before asking the server', () => {
   const p = sma.params[0]!;
   expect([paramError(p, 5), paramError(p, 5.5) !== '', paramError(p, 0) !== '', paramError(p, NaN) !== '']).toEqual(['', true, true, true]);
+});
+
+it('reads named sets and drops a broken one', () => {
+  const studies = [{ key: 'rsi:14', color: 0 }];
+  expect(presetsFrom({ presets: [{ name: 'A', studies: [...studies, { key: 3 }] }, { name: '', studies }, { name: 'B' }, null] })).toEqual([{ name: 'A', studies }]);
+  expect(presetsFrom(undefined)).toEqual([]);
 });

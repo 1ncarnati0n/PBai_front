@@ -1,11 +1,14 @@
 import type { Api, Chart, Indicator } from '#lib/api/client.ts';
-import { DEFAULTS, query, type Settings } from './studies.ts';
+import { DEFAULTS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 export type Security = { market: Chart['market']; code: string; name: string };
 
 type Problem = { detail?: string; title?: string };
 type Answer = { data?: Chart; error?: Problem; response: Response };
+
+// Kept beside the dock layout, under a name of its own.
+const PRESETS = 'chart-presets';
 
 /** Reads a security back from a saved layout, which may be old or hand-edited. */
 export function securityFrom(params: Record<string, unknown> | undefined): Security | null {
@@ -26,6 +29,11 @@ export class ChartStore {
   /** How many indicators one chart may ask for. */
   max = $state(16);
   catalogError = $state('');
+  /** Whether the chart fills the workspace. */
+  maximized = $state(false);
+  /** The user's named sets of indicators; null until read, and then nothing may be saved over them. */
+  presets = $state.raw<Preset[] | null>(null);
+  presetError = $state('');
   /** Told when the user changes the settings, to save them. */
   onsettings: (() => void) | undefined;
   #api: Api;
@@ -46,6 +54,36 @@ export class ChartStore {
     } catch {
       this.catalogError = OFFLINE;
     }
+  }
+
+  async loadPresets() {
+    if (this.presets) return;
+    this.presetError = '';
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/workspaces/{id}', { params: { path: { id: PRESETS } } });
+      if (data || response.status === 404) this.presets = presetsFrom(data?.layout);
+      else this.presetError = problemText(error, response);
+    } catch {
+      this.presetError = OFFLINE;
+    }
+  }
+
+  /** Stores the whole list, shown at once and put back when the server refuses. */
+  async savePresets(presets: Preset[]) {
+    const before = this.presets;
+    if (!before) return;
+    this.presets = presets;
+    this.presetError = '';
+    try {
+      const { error, response } = await this.#api.PUT('/api/v1/workspaces/{id}', {
+        params: { path: { id: PRESETS } },
+        body: { schemaVersion: 1, layout: { presets } }
+      });
+      if (!response.ok) this.presetError = problemText(error, response);
+    } catch {
+      this.presetError = OFFLINE;
+    }
+    if (this.presetError) this.presets = before;
   }
 
   /** Changes how the chart is shown, asking the server again only when the numbers differ. */

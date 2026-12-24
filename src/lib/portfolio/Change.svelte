@@ -57,7 +57,7 @@
       자료가 빠져 변화를 계산하지 않았습니다. {view.reason}
     </p>
   {:else if view.state === 'no_baseline'}
-    <p class="text-muted-foreground">아직 비교할 기록이 없습니다. 새로고침할 때마다 기록이 하나씩 쌓이고, 다음 기록부터 비교할 수 있습니다.</p>
+    <p class="card px-4 py-6 text-center text-muted-foreground">아직 비교할 기록이 없습니다. 새로고침할 때마다 기록이 하나씩 쌓이고, 다음 기록부터 비교할 수 있습니다.</p>
   {/if}
 
   {#if c}

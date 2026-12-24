@@ -3,7 +3,8 @@ import type { Chart, Indicator } from '#lib/api/client.ts';
 /** An indicator on the chart. The key is the server's text for it, such as "bb:20:2". */
 export type Study = { key: string; color: number; hidden?: boolean };
 export type Interval = Chart['interval'];
-export type Settings = { interval: Interval; log: boolean; studies: Study[] };
+export type Settings = { interval: Interval; log: boolean; studies: Study[]; /** The legend shows names without values. */ brief?: boolean };
+export type Preset = { name: string; studies: Study[] };
 
 export const COLOR_COUNT = 6;
 export const DEFAULTS: Settings = {
@@ -16,20 +17,31 @@ export const DEFAULTS: Settings = {
   ]
 };
 
+const studiesFrom = (list: unknown[]): Study[] =>
+  (list as (Partial<Study> | null)[])
+    .filter(
+      (x, i, all): x is Study =>
+        typeof x?.key === 'string' && /^[a-z]+(:[\d.]+)*$/.test(x.key) && Number.isInteger(x.color) && x.color! >= 0 && all.findIndex((y) => y?.key === x.key) === i
+    )
+    .map(({ key, color, hidden }) => ({ key, color, ...(hidden === true && { hidden }) }));
+
+/** Reads the named sets back; one without a name or a list is dropped. */
+export function presetsFrom(stored: Record<string, unknown> | undefined): Preset[] {
+  if (!Array.isArray(stored?.presets)) return [];
+  return (stored.presets as (Partial<Preset> | null)[]).flatMap((p) =>
+    typeof p?.name === 'string' && p.name && Array.isArray(p.studies) ? [{ name: p.name, studies: studiesFrom(p.studies) }] : []
+  );
+}
+
 /** Reads the settings back from a saved layout, which may be old or hand-edited. */
 export function settingsFrom(params: Record<string, unknown> | undefined): Settings {
   const s = params?.settings as Partial<Settings> | undefined;
   if (typeof s !== 'object' || s === null) return DEFAULTS;
-  const studies = Array.isArray(s.studies)
-    ? s.studies.filter(
-        (x, i, all): x is Study =>
-          typeof x?.key === 'string' && /^[a-z]+(:[\d.]+)*$/.test(x.key) && Number.isInteger(x.color) && x.color >= 0 && all.findIndex((y) => y?.key === x.key) === i
-      )
-    : DEFAULTS.studies;
   return {
     interval: s.interval === 'week' || s.interval === 'month' ? s.interval : 'day',
     log: s.log === true,
-    studies: studies.map(({ key, color, hidden }) => ({ key, color, ...(hidden === true && { hidden }) }))
+    studies: Array.isArray(s.studies) ? studiesFrom(s.studies) : DEFAULTS.studies,
+    ...(s.brief === true && { brief: true })
   };
 }
 

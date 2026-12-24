@@ -503,6 +503,10 @@ export interface components {
             to: components["schemas"]["Baseline"];
         };
         ChartBar: {
+            /** @description close less the close of the bar before; null for the first bar */
+            change: string | null;
+            /** @description change over the close of the bar before, in percent */
+            changeRatePct: string | null;
             close: string;
             /**
              * Format: date

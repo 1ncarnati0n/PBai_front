@@ -3,6 +3,7 @@
   import {
     CandlestickSeries,
     createChart,
+    createSeriesMarkers,
     HistogramSeries,
     LineSeries,
     LineStyle,
@@ -10,10 +11,12 @@
     type IChartApi,
     type IPriceLine,
     type ISeriesApi,
+    type ISeriesMarkersPluginApi,
+    type LogicalRange,
     type SeriesType
   } from 'lightweight-charts';
   import type { Chart } from '#lib/api/client.ts';
-  import { DASH, krw, native, num, qty } from '#lib/format.ts';
+  import { DASH, krw, native, num, pct, qty, signClass } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import { COLORS, frame } from './colors.ts';
@@ -24,7 +27,7 @@
   import { defOf, label, lineLook, type Interval, type Study } from './studies.ts';
   import Studies from './Studies.svelte';
 
-  let { store, portfolio, onpick }: { store: ChartStore; portfolio: PortfolioStore; onpick: () => void } = $props();
+  let { store, portfolio, onpick, onmaximize }: { store: ChartStore; portfolio: PortfolioStore; onpick: () => void; onmaximize: () => void } = $props();
 
   // Direction and lines never rest on colour alone: rising candles are hollow,
   // and each indicator line has a dash.
@@ -54,6 +57,7 @@
   let volume: ISeriesApi<'Histogram'>;
   let drawn: ISeriesApi<SeriesType>[] = []; // of the indicators
   let averageLine: IPriceLine | undefined;
+  let extremes: ISeriesMarkersPluginApi<string> | undefined;
   let studies: Studies;
   // The panes under the volume, one per indicator, and how high the user made them.
   let own = $state.raw<{ key: string; top: number }[]>([]);
@@ -69,7 +73,7 @@
   const data = $derived(store.data);
   const index = $derived(data ? Math.min(hovered ?? Infinity, data.bars.length - 1) : -1);
   const bar = $derived(data?.bars[index]);
-  const price = (v: string | null | undefined) => native(v, data?.currency ?? 'KRW');
+  const price = (v: string | null | undefined, signed = false) => native(v, data?.currency ?? 'KRW', signed);
   const held = $derived(data && portfolio.data?.holdings.find((h) => h.market === data.market && h.code === data.code));
 
   type Row = { study: Study; def: NonNullable<ReturnType<typeof defOf>>; lines: Chart['indicators'][number]['lines'] };
@@ -101,6 +105,8 @@
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
     candles = chart.addSeries(CandlestickSeries, { upColor: 'transparent' });
+    extremes = createSeriesMarkers(candles, []) as unknown as ISeriesMarkersPluginApi<string>;
+    chart.timeScale().subscribeVisibleLogicalRangeChange(markExtremes);
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
     chart.subscribeCrosshairMove((e) => {
@@ -149,6 +155,31 @@
     const last = data?.bars.at(-1);
     candles.applyOptions({ borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor: last && +last.close < +last.open ? down : up });
     volume.applyOptions({ color: bars });
+    markExtremes(chart!.timeScale().getVisibleLogicalRange(), true);
+  }
+
+  // The highest and lowest price in view, named where they are.
+  let marked = '';
+  function markExtremes(range: LogicalRange | null, repaint = false) {
+    const bars = data?.bars ?? [];
+    let [high, low] = [-1, -1];
+    if (range) {
+      for (let i = Math.max(0, Math.ceil(range.from)); i <= Math.min(bars.length - 1, Math.floor(range.to)); i++) {
+        if (high < 0 || +bars[i]!.high > +bars[high]!.high) high = i;
+        if (low < 0 || +bars[i]!.low < +bars[low]!.low) low = i;
+      }
+    }
+    const key = `${data?.barSetId} ${data?.interval} ${high} ${low}`;
+    if (key === marked && !repaint) return;
+    marked = key;
+    extremes?.setMarkers(
+      high < 0
+        ? []
+        : [
+            { time: bars[high]!.date, position: 'aboveBar' as const, shape: 'arrowDown' as const, size: 0.6, color: colors.text, text: `최고 ${price(bars[high]!.high)}` },
+            { time: bars[low]!.date, position: 'belowBar' as const, shape: 'arrowUp' as const, size: 0.6, color: colors.text, text: `최저 ${price(bars[low]!.low)}` }
+          ].sort((a, b) => a.time.localeCompare(b.time))
+    );
   }
 
   let paneSizes: ResizeObserver | undefined;
@@ -283,23 +314,29 @@
   }
 </script>
 
+{#snippet sample(def: Row['def'], study: Study, i: number)}
+  {const look = $derived(lineLook(def, study, i))}
+  <svg width="16" height="8" aria-hidden="true"
+    >{#if def.lines[i]!.kind === 'histogram'}<rect x="5" width="6" height="8" fill={ink(look.color)} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width="2" stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
+  >
+{/snippet}
+
 {#snippet legend({ study, def, lines }: Row)}
   <span class="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap tabular-nums {study.hidden ? 'opacity-55' : ''}" data-testid="study-{study.key}">
-    <button class="rounded text-muted-foreground underline-offset-3 hover:text-foreground hover:underline" title="{def.name} 설정" onclick={() => studies.open(study.key)}>{label(def, study.key)}</button>
+    <button class="min-h-6 rounded text-muted-foreground underline-offset-3 hover:text-foreground hover:underline" title="{def.name} 설정" onclick={() => studies.open(study.key)}>{label(def, study.key)}</button>
     {#if study.hidden}
       <span class="text-muted-foreground">숨김</span>
+    {:else if store.settings.brief && def.pane !== 'own'}
+      {#each lines as line, i (line.id)}{#if def.group !== 'band' || i === 0}{@render sample(def, study, i)}{/if}{/each}
     {:else if lines.every((l) => l.values.every((v) => v == null))}
       <span class="text-warn">자료가 모자랍니다</span>
     {:else}
       {#each lines as line, i (line.id)}
-        {const look = $derived(lineLook(def, study, i))}
         {const at = $derived(valueAt(line))}
         <!-- Supertrend has one line at a time: up or down. -->
         {#if def.id !== 'supertrend' || at.value != null}
           <span class="flex items-center gap-1" title={def.lines[i]!.label}>
-            <svg width="16" height="8" aria-hidden="true"
-              >{#if def.lines[i]!.kind === 'histogram'}<rect x="5" width="6" height="8" fill={ink(look.color)} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width="2" stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
-            >
+            {@render sample(def, study, i)}
             {#if lines.length > 1}<span class="text-muted-foreground">{def.lines[i]!.label}</span>{/if}
             <span class="text-foreground">{at.value == null ? DASH : show(def, at.value)}</span>
           </span>
@@ -336,6 +373,9 @@
       </span>
       <button class="btn px-2 {store.settings.log ? 'bg-muted' : 'text-muted-foreground'}" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
       <button class="btn btn-outline ml-auto" onclick={() => studies.open()}><Icon name="study" size={14} />지표</button>
+      <button class="btn btn-outline px-2" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}
+        ><Icon name={store.maximized ? 'shrink' : 'expand'} size={14} /></button
+      >
     </div>
   {/if}
   <Studies bind:this={studies} {store} />
@@ -353,12 +393,18 @@
       <div><dt>시</dt><dd>{price(bar.open)}</dd></div>
       <div><dt>고</dt><dd>{price(bar.high)}</dd></div>
       <div><dt>저</dt><dd>{price(bar.low)}</dd></div>
-      <div><dt>종</dt><dd data-testid="chart-close">{price(bar.close)}</dd></div>
+      <div><dt>종</dt><dd data-testid="chart-close">{price(bar.close)}</dd>
+        {#if bar.changeRatePct != null}<dd title="앞 봉 종가와 견준 값" data-testid="chart-change"><span class={signClass(bar.change)}>{price(bar.change, true)} ({pct(bar.changeRatePct, true)})</span></dd>{/if}</div>
       <div><dt>거래량</dt><dd>{qty(bar.volume)}</dd></div>
       {#if held}<div><dt>평균단가</dt><dd data-testid="average-price">{price(held.avgPrice)}</dd></div>{/if}
     </dl>
     {#if rows.some((r) => r.def.pane !== 'own')}
-      <ul class="flex flex-wrap gap-x-3 gap-y-0.5 px-4 pb-1 text-xs" aria-label="가격과 거래량 위의 지표">
+      <ul class="flex flex-wrap items-center gap-x-3 px-4 pb-1 text-xs" aria-label="가격과 거래량 위의 지표">
+        <li>
+          <button class="btn min-h-6 px-1.5" aria-expanded={!store.settings.brief} aria-label="지표 값" title={store.settings.brief ? '지표 값 펴기' : '지표 값 접기'} onclick={() => store.set({ brief: !store.settings.brief })}
+            ><Icon name="fold" size={12} class={store.settings.brief ? '-rotate-90' : ''} /></button
+          >
+        </li>
         {#each rows.filter((r) => r.def.pane !== 'own') as r (r.study.key)}<li>{@render legend(r)}</li>{/each}
       </ul>
     {/if}

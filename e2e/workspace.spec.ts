@@ -191,6 +191,8 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await expect(tab('차트')).toHaveClass(/dv-active-tab/);
   await expect(page.getByTestId('chart-title')).toContainText('KODEX 미국나스닥100(H)');
   await expect(page.getByTestId('chart-close')).toHaveText('16,100');
+  await expect(page.getByTestId('chart-change')).toHaveText(/^[+-]?[\d,]+ \([+-]?\d+\.\d\d%\)$/);
+  await expect(page.getByTestId('chart-change').locator('span')).toHaveClass(/text-(up|down)/);
   await expect(page.getByTestId('study-sma:120')).toContainText('자료가 모자랍니다'); // 90 bars: the long average stays unknown, not 0
   await expect(page.getByRole('link', { name: /TradingView Lightweight Charts/ })).toBeVisible();
   expect(posts).toEqual(['/api/v1/charts/KR/379810/bar-sets']); // first view downloads once
@@ -365,11 +367,37 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await window.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
   await expect(study('macd:12:26:9')).toHaveCount(0);
 
+  // A named set comes back after a reload, and replaces what is on the chart.
+  await window.getByLabel('조합 이름').fill('밴드');
+  const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/workspaces/chart-presets') && r.ok());
+  await window.getByRole('button', { name: '저장', exact: true }).click();
+  await kept;
+  await window.getByRole('button', { name: '기본으로' }).click();
+  await expect(study('bb:20:2')).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: '지표', exact: true }).click();
+  await window.getByRole('button', { name: /^밴드/ }).first().click();
+  await expect(study('bb:20:2')).toBeVisible();
+  await window.getByRole('button', { name: '밴드 조합 지우기' }).click();
+  await expect(window.getByRole('list', { name: '저장한 조합' }).getByRole('listitem')).toHaveCount(0);
+
   // Back to how a chart starts; the tests share one saved layout.
   await window.getByRole('button', { name: '기본으로' }).click();
   await expect(study('bb:20:2')).toHaveCount(0);
   await expect(study('sma:60')).toBeVisible();
   await page.keyboard.press('Escape');
+  // Names only, then the whole workspace for the chart, and both back.
+  await page.getByRole('button', { name: '지표 값' }).click();
+  await expect(study('sma:60')).toHaveText(/^\s*MA 60\s*$/);
+  await page.getByRole('button', { name: '지표 값' }).click();
+  await expect(study('sma:60')).toHaveText(/MA 60\s+\d/);
+  const width = async () => (await page.getByTestId('chart').boundingBox())!.width;
+  const before = await width();
+  await page.getByRole('button', { name: '차트 크게 보기' }).click();
+  await expect.poll(width).toBeGreaterThan(before + 200);
+  await page.screenshot({ path: 'test-results/chart-maximized.png' });
+  await page.getByRole('button', { name: '차트 크게 보기' }).click();
+  await expect.poll(width).toBeLessThan(before + 5);
   await page.getByRole('button', { name: '로그 눈금' }).click();
   const reset = layoutSaved(page);
   await page.getByRole('button', { name: '일', exact: true }).click();
@@ -432,6 +460,28 @@ test('a chart restored behind another tab opens on the latest months and the lat
   await name.click();
   await page.waitForTimeout(300);
   await expect(date).toHaveText(latest);
+});
+
+test('the holdings sort by a column, and fit a narrow panel without scrolling sideways', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const first = page.locator('tbody tr').first();
+  const header = (name: string) => page.getByRole('columnheader', { name });
+  await expect(first).toContainText('Vanguard');
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('NVIDIA'); // 18.22%, not "8.09%" as text would sort
+  await expect(header('수익률')).toHaveAttribute('aria-sort', 'descending');
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('Microsoft'); // 6.83%
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('Vanguard');
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(header('수익률')).toBeHidden();
+  await expect(first).toContainText('+13.02%'); // under the profit now
+  const table = page.locator('.card', { has: page.getByRole('table') });
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 // The mock account holds no leveraged fund, so the backend's answer is edited here; its arithmetic is tested in Go.

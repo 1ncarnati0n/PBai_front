@@ -156,7 +156,7 @@
       <select class="field" aria-label="정렬" bind:value={order} onchange={() => localStorage.setItem(ORDER_KEY, order)}>
         {#each Object.entries(ORDERS) as [id, name] (id)}<option value={id}>{name}</option>{/each}
       </select>
-      <button class={button} onclick={() => store.refreshQuotes()} disabled={store.quoting}>현재가 새로 받기</button>
+      <button class="btn px-2" aria-label="현재가 새로 받기" title="현재가 새로 받기" onclick={() => store.refreshQuotes()} disabled={store.quoting}><Icon name="refresh" size={14} /></button>
     </div>
     {#if store.quoteError}
       <p role="alert" class="mb-1 text-danger">현재가를 받지 못했습니다{store.quotesAsOf ? '. 아래는 이전 값입니다' : ''}: {store.quoteError}</p>

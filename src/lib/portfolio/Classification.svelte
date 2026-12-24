@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import type { Api, Assigned, Portfolio } from '#lib/api/client.ts';
+  import type { Security } from '#lib/charts/store.svelte.ts';
   import { krw, pct, qty } from '#lib/format.ts';
   import { assume, carry, choiceKey, choiceLabel, CHOICES, same, type Holding } from './classification.ts';
   import { OFFLINE, problemText, type PortfolioStore } from './store.svelte.ts';
 
-  let { api, store }: { api: Api; store: PortfolioStore } = $props();
+  let { api, store, onchart }: { api: Api; store: PortfolioStore; onchart: (s: Security) => void } = $props();
 
   // Assumptions live only here: nothing is stored until 저장, and a reload forgets them.
   let pending = $state.raw<Assigned[]>([]);
@@ -93,30 +94,21 @@
     {/if}
 
     <div aria-live="polite">
-      <div class="card mb-3 w-fit max-w-full overflow-x-auto">
-      <table class="grid-table">
-        <thead class="text-muted-foreground">
-          <tr class="text-right">
-            <th class="text-left">항목</th>
-            <th>기록</th>
-            {#if pending.length}<th>가정 적용</th>{/if}
-          </tr>
-        </thead>
-        <tbody>
-          {#each ROWS as r (r.id)}
-            <tr class="text-right">
-              <th class="text-left font-normal">{r.label}</th>
-              <td data-testid="recorded-{r.id}">{r.value(data)}</td>
+      <dl class="mb-3 grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2.5 tabular-nums">
+        {#each ROWS as r (r.id)}
+          <div class="card px-4 py-3">
+            <dt class="text-xs text-muted-foreground">{r.label}</dt>
+            <dd class="flex flex-wrap items-baseline gap-x-2">
+              <span class={pending.length ? 'text-muted-foreground' : 'text-lg font-semibold tracking-tight text-foreground'} data-testid="recorded-{r.id}">{r.value(data)}</span>
               {#if pending.length}
-                <td class="font-medium text-foreground" data-testid="assumed-{r.id}">
-                  {preview ? r.value(preview) : previewError ? '계산 못 함' : '계산 중…'}
-                </td>
+                <span class="text-muted-foreground" aria-hidden="true">→</span>
+                <span class="sr-only">가정 적용</span>
+                <span class="text-lg font-semibold tracking-tight text-foreground" data-testid="assumed-{r.id}">{preview ? r.value(preview) : previewError ? '계산 못 함' : '계산 중…'}</span>
               {/if}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      </div>
+            </dd>
+          </div>
+        {/each}
+      </dl>
     </div>
 
     {#if data.quality.notices.length}
@@ -146,7 +138,7 @@
           {const manual = $derived(data.manual.some((m) => same(m, h)))}
           <tr data-testid="classify-{h.code}">
             <td>
-              <span class="text-foreground">{h.name}</span>
+              <button class="link" title="차트 열기" onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button>
               {#if h.code !== h.name}<span class="ml-1 text-muted-foreground">{h.code}</span>{/if}
             </td>
             <td class="text-right" data-testid="qty">{qty(h.quantity)}</td>
@@ -154,7 +146,7 @@
             <td>
               <select
                 aria-label="{h.name} 분류"
-                class="field"
+                class="field w-54"
                 value={choiceKey(assumed ?? h)}
                 onchange={(e) => setPending(assume(pending, h, e.currentTarget.value))}
                 disabled={store.busy}

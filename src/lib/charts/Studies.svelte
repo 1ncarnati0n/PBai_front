@@ -17,6 +17,7 @@
 
   let dialog: HTMLDialogElement;
   let find = $state('');
+  let name = $state('');
   let problem = $state<{ key: string; text: string } | null>(null);
   const studies = $derived(store.settings.studies);
   const full = $derived(studies.length >= store.max);
@@ -28,11 +29,24 @@
     find = '';
     problem = null;
     store.loadCatalog();
+    store.loadPresets();
+    name = '';
     dialog.showModal();
     if (key) dialog.querySelector<HTMLElement>(`[data-key="${key}"] input, [data-key="${key}"] button`)?.focus();
   }
 
   const save = (next: Study[]) => store.set({ studies: next });
+
+  function keep(e: SubmitEvent) {
+    e.preventDefault();
+    const title = name.trim();
+    if (!title || !store.presets) return;
+    // Saving under a name in use replaces that set.
+    const next = { name: title, studies };
+    const at = store.presets.findIndex((p) => p.name === title);
+    store.savePresets(at < 0 ? [...store.presets, next] : store.presets.with(at, next));
+    name = '';
+  }
 
   function tune(study: Study, i: number, input: HTMLInputElement) {
     const def = defOf(store.catalog, study.key)!;
@@ -70,9 +84,9 @@
     <ul class="card mb-4" aria-label="차트에 있는 지표">
       {#each studies as s, at (at)}
         {const def = $derived(defOf(store.catalog, s.key))}
-        {const name = $derived(def?.name ?? s.key)}
+        {const title = $derived(def?.name ?? s.key)}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 last:border-b-0" data-key={s.key}>
-          <span class="min-w-28 flex-1 {s.hidden ? 'text-muted-foreground' : 'text-foreground'}">{name}</span>
+          <span class="min-w-28 flex-1 {s.hidden ? 'text-muted-foreground' : 'text-foreground'}">{title}</span>
           {#each def?.params ?? [] as p, i (p.label)}
             <label class="flex items-center gap-1.5 text-xs text-muted-foreground"
               >{p.label}
@@ -83,16 +97,16 @@
                 max={p.max}
                 step={p.step}
                 value={paramsOf(s.key)[i]}
-                aria-label="{name} {p.label}"
+                aria-label="{title} {p.label}"
                 onchange={(e) => tune(s, i, e.currentTarget)}
               /></label
             >
           {/each}
           <span class="flex">
-            <button class="btn px-1.5" aria-label="{name} {s.hidden ? '보이기' : '숨기기'}" title={s.hidden ? '보이기' : '숨기기'} onclick={() => save(studies.map((x) => (x === s ? { key: x.key, color: x.color, ...(!x.hidden && { hidden: true }) } : x)))}
+            <button class="btn px-1.5" aria-label="{title} {s.hidden ? '보이기' : '숨기기'}" title={s.hidden ? '보이기' : '숨기기'} onclick={() => save(studies.map((x) => (x === s ? { key: x.key, color: x.color, ...(!x.hidden && { hidden: true }) } : x)))}
               ><Icon name={s.hidden ? 'hidden' : 'eye'} size={15} /></button
             >
-            <button class="btn px-1.5" aria-label="{def ? label(def, s.key) : name} 빼기" title="빼기" onclick={() => save(studies.filter((x) => x !== s))}><Icon name="close" size={14} /></button>
+            <button class="btn px-1.5" aria-label="{def ? label(def, s.key) : title} 빼기" title="빼기" onclick={() => save(studies.filter((x) => x !== s))}><Icon name="close" size={14} /></button>
           </span>
           {#if problem?.key === s.key}<p role="alert" class="w-full text-xs text-danger">{problem.text}</p>{/if}
         </li>
@@ -100,6 +114,23 @@
         <li class="px-3 py-3 text-muted-foreground">아직 없습니다. 아래에서 더하세요.</li>
       {/each}
     </ul>
+
+    <h4 class="mb-1 font-medium text-foreground">저장한 조합</h4>
+    {#if store.presetError}<p role="alert" class="mb-1 text-danger">조합을 처리하지 못했습니다: {store.presetError}</p>{/if}
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <ul class="contents" aria-label="저장한 조합">
+        {#each store.presets ?? [] as p (p.name)}
+          <li class="flex items-center rounded-lg border border-border">
+            <button class="btn" title="이 조합으로 바꾸기" onclick={() => save(p.studies)}>{p.name} <span class="font-normal text-muted-foreground">{p.studies.length}</span></button>
+            <button class="btn px-1.5" aria-label="{p.name} 조합 지우기" title="지우기" onclick={() => store.savePresets((store.presets ?? []).filter((x) => x !== p))}><Icon name="close" size={12} /></button>
+          </li>
+        {/each}
+      </ul>
+      <form class="flex items-center gap-1.5" onsubmit={keep}>
+        <input class="field w-40" bind:value={name} maxlength="30" aria-label="조합 이름" placeholder="지금 지표에 이름 붙이기" autocomplete="off" />
+        <button class="btn btn-outline" disabled={!name.trim() || !store.presets}>{store.presets?.some((p) => p.name === name.trim()) ? '바꿔 저장' : '저장'}</button>
+      </form>
+    </div>
 
     <label class="field mb-2 flex min-h-9 items-center gap-2 rounded-[10px] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
       <Icon name="search" size={14} class="text-muted-foreground" />

@@ -24,7 +24,7 @@
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
-    dv.getPanel('watchlist')?.api.setSize({ width: Math.min(340, host.clientWidth * 0.4) });
+    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(260, Math.min(340, host.clientWidth * 0.26)) });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
     dv.getPanel('chart')?.api.setActive();
@@ -52,8 +52,13 @@
       scheduleSave();
     };
     chart.onsettings = remember;
+    const toggleMaximized = () => {
+      const panel = dv.getPanel('chart');
+      if (panel?.api.isMaximized()) panel.api.exitMaximized();
+      else panel?.api.maximize();
+    };
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
-    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart }) });
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart, toggleMaximized }) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;
@@ -74,7 +79,9 @@
       timer = setTimeout(save, 500);
     }
     const look = () => (visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id));
-    const subs = [dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
+    const subs = [
+      dv.onDidMaximizedGroupChange(() => (chart.maximized = !!dv.getPanel('chart')?.api.isMaximized())),
+      dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
     show = open;
 
     (async () => {
