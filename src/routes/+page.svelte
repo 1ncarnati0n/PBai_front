@@ -115,12 +115,13 @@
 
 {#if api && health}
   <div class="flex h-full flex-col">
-    <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px]">
+    <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px] max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2">
       <span class="text-[15px] font-semibold tracking-tight">PBai</span>
       <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"
         ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
       <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      <span class="w-full sm:hidden" aria-hidden="true"></span><!-- a phone gets the buttons on a second line -->
       {#if !editing && principles?.version !== 0}<button class="btn btn-outline" onclick={edit}>클라이언트 관리</button>{/if}
       <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
       <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
