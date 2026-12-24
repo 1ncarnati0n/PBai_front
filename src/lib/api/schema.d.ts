@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deposits, dividends, costs and trades since the account was opened, read from the provider and not stored */
+        get: operations["getAccountLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/snapshots": {
         parameters: {
             query?: never;
@@ -585,6 +602,13 @@ export interface components {
         ClassificationsOutputBody: {
             classifications: components["schemas"]["AssignedClassification"][];
         };
+        Commission: {
+            /** @enum {string} */
+            market: "KR" | "US";
+            ratePct: string;
+            /** @description Last day it applies; empty when open-ended */
+            until: string;
+        };
         Concentration: {
             /** @description Largest exposure first */
             breaches: components["schemas"]["Breach"][];
@@ -675,6 +699,17 @@ export interface components {
              */
             type: string;
         };
+        Gain: {
+            /**
+             * Format: date-time
+             * @description The snapshot whose total was used
+             */
+            asOf?: string;
+            decision: components["schemas"]["Decision"];
+            /** @description Null when withheld */
+            gainKrw: string | null;
+            totalKrw: string | null;
+        };
         Gates: {
             /** @description Rebalancing plans that spend cash */
             cashPlans: components["schemas"]["Decision"];
@@ -760,6 +795,8 @@ export interface components {
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            dailyProfitLossKrw: string | null;
+            dailyProfitLossRatePct: string | null;
             evaluationKrw: string;
             evaluationNative: string;
             /** @description leverage x value as a share of total assets */
@@ -780,6 +817,70 @@ export interface components {
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
             trackWeightPct: string;
+        };
+        LedgerEntry: {
+            /** @description Reverses a row that is no longer listed */
+            cancelled: boolean;
+            /** @description Empty for cash and bonds */
+            code: string;
+            commission: string;
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            /** @description Settlement day in Korea; expected when not settled */
+            date: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description The code or ISIN when the name is not known */
+            name: string;
+            /** @description After commission and tax, without a sign; null for securities moved in or out */
+            net: string | null;
+            price: string | null;
+            quantity: string | null;
+            settled: boolean;
+            tax: string;
+            /** @enum {string} */
+            type: "buy" | "sell" | "security_in" | "security_out" | "deposit" | "withdrawal" | "exchange_in" | "exchange_out" | "dividend" | "interest" | "fee" | "other";
+        };
+        LedgerSum: {
+            /** @description Commissions, fees and taxes, dividend tax included */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            netPaidInKrw: string;
+            /** @description Deposits from outside; bond redemptions are not counted */
+            paidInKrw: string;
+            withdrawnKrw: string;
+        };
+        LedgerView: {
+            /** @description Not yet settled first, then newest first */
+            entries: components["schemas"]["LedgerEntry"][];
+            /** @description The account's own trading fees; empty when they could not be read */
+            fees: components["schemas"]["Commission"][];
+            gain: components["schemas"]["Gain"];
+            /** @description What the sums leave out */
+            notices: string[];
+            /** Format: date-time */
+            readAt: string;
+            total: components["schemas"]["LedgerSum"];
+            /** @description The record is too long to read whole; the oldest rows are missing from every sum */
+            truncated: boolean;
+            /** @description Newest first, by settlement day */
+            years: components["schemas"]["LedgerYear"][];
+        };
+        LedgerYear: {
+            /** @description Commissions, fees and taxes, dividend tax included */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            netPaidInKrw: string;
+            /** @description Deposits from outside; bond redemptions are not counted */
+            paidInKrw: string;
+            withdrawnKrw: string;
+            year: string;
         };
         MarketExposure: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
@@ -828,6 +929,9 @@ export interface components {
             /** @description Underlyings over the limits the user set */
             concentration: components["schemas"]["Concentration"];
             currencyExposure: components["schemas"]["CurrencyExposure"];
+            /** @description The latest trading day's profit, dollars at today's rate */
+            dailyProfitLossKrw: string | null;
+            dailyProfitLossRatePct: string | null;
             /** @description Rate actually used; see quality.fxSource */
             fxUsdKrw: string;
             gates: components["schemas"]["Gates"];
@@ -837,6 +941,8 @@ export interface components {
             /** @description Saved classifications that decided a holding here */
             manual: components["schemas"]["AssignedClassification"][];
             marketExposure: components["schemas"]["MarketExposure"];
+            /** @description Profit left after the commission and tax of selling everything now */
+            profitLossAfterCostKrw: string | null;
             profitLossKrw: string;
             profitLossRatePct: string;
             quality: components["schemas"]["DataQuality"];
@@ -1209,6 +1315,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAccountLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerView"];
                 };
             };
             /** @description Error */

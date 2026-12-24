@@ -10,6 +10,7 @@
   import Stat from '#lib/ui/Stat.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
+  import Ledger from './Ledger.svelte';
   import Trend from './Trend.svelte';
   import Underlyings from './Underlyings.svelte';
 
@@ -49,12 +50,13 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'change' | 'trend'>('holdings');
+  let view = $state<'holdings' | 'underlyings' | 'change' | 'trend' | 'ledger'>('holdings');
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
     { id: 'change', label: '변화' },
-    { id: 'trend', label: '추이' }
+    { id: 'trend', label: '추이' },
+    { id: 'ledger', label: '거래' }
   ] as const;
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
@@ -118,6 +120,14 @@
           <span class="sr-only">손익</span>
           <span class="badge {signClass(data.profitLossKrw)}">{krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}</span>
         </p>
+        {#if data.dailyProfitLossKrw != null}
+          <p class="text-xs text-muted-foreground tabular-nums" data-testid="daily-profit">
+            일간 <span class={signClass(data.dailyProfitLossKrw)}>{krw(data.dailyProfitLossKrw, true)}원 · {pct(data.dailyProfitLossRatePct, true)}</span>
+          </p>
+        {/if}
+        {#if data.profitLossAfterCostKrw != null}
+          <p class="text-xs text-muted-foreground tabular-nums">지금 다 팔면 비용을 빼고 {krw(data.profitLossAfterCostKrw, true)}원</p>
+        {/if}
       </Stat>
       {#if exposure}
         <Stat label="시장 노출{exposure.leveraged ? ' (배수 반영)' : ''}">
@@ -178,6 +188,8 @@
       <Change {store} {data} {onchart} />
     {:else if view === 'trend'}
       <Trend {store} {data} />
+    {:else if view === 'ledger'}
+      <Ledger {store} {data} />
     {:else}
     <div class="card overflow-x-auto">
     <table class="grid-table">
@@ -191,6 +203,7 @@
           <th>평가(원)</th>
           <th>손익(원)</th>
           <th>수익률</th>
+          <th>일간</th>
           <th>비중</th>
         </tr>
       </thead>
@@ -215,6 +228,7 @@
             <td>{krw(h.evaluationKrw)}</td>
             <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}</td>
             <td class={signClass(h.profitLossRatePct)}>{pct(h.profitLossRatePct, true)}</td>
+            <td class={signClass(h.dailyProfitLossRatePct)}>{pct(h.dailyProfitLossRatePct, true)}</td>
             <td>
               {pct(h.portfolioWeightPct)}
               {#if h.leverage != null && h.leverage !== '1'}<span class="block whitespace-nowrap text-muted-foreground">노출 {pct(h.exposurePct)}</span>{/if}

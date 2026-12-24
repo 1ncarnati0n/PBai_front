@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -110,6 +110,16 @@ export class PortfolioStore {
   async history(account: string): Promise<{ view: History | null; error: string }> {
     try {
       const { data, error, response } = await this.#api.GET('/api/v1/accounts/{account}/history', { params: { path: { account } } });
+      return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
+    } catch {
+      return { view: null, error: OFFLINE };
+    }
+  }
+
+  /** What went in and out since the account was opened. The backend asks the broker, so it can be slow; it does not wait for `busy`. */
+  async ledger(account: string): Promise<{ view: LedgerView | null; error: string }> {
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/accounts/{account}/ledger', { params: { path: { account } } });
       return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
     } catch {
       return { view: null, error: OFFLINE };

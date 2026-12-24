@@ -640,3 +640,36 @@ test('the trend draws one measure at a time over the stored days', async ({ page
   await expect(rows.nth(3)).toHaveText('2026-12-190.00%'); // not held is 0
   await page.screenshot({ path: 'test-results/trend.png' });
 });
+
+test('the ledger says what was put in, what came of it, and lists the transactions', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('daily-profit')).toHaveText('일간 +118,100원 · +0.37%');
+  await page.getByRole('button', { name: '거래', exact: true }).click();
+  await expect(page.getByTestId('net-paid-in')).toHaveText('34,673,660원');
+  await expect(page.getByTestId('gain')).toHaveText('+4,209,440원');
+  await expect(page.getByTestId('ledger-notices')).toHaveCount(0);
+  await expect(page.getByRole('table', { name: '해마다 합계' }).getByRole('row')).toHaveCount(3);
+  const rows = page.getByRole('table', { name: '거래내역' }).getByRole('row');
+  await expect(rows).toHaveCount(18);
+  await page.screenshot({ path: 'test-results/ledger.png' });
+  await page.getByLabel('거래 종류').selectOption({ label: '배당 · 이자' });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('Vanguard S&P 500 ETF');
+  await expect(rows.nth(1)).toContainText('23.25 달러');
+
+  // What cannot be known is said, not shown as zero.
+  await page.route('**/ledger', async (route) => {
+    const body = await (await route.fetch()).json();
+    body.gain = { decision: { state: 'withheld', reason: '채권을 갖고 있어 총자산을 모릅니다' }, totalKrw: null, gainKrw: null };
+    await route.fulfill({ json: body });
+  });
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByTestId('gain')).toHaveText('계산 안 함');
+  await expect(page.getByTestId('ledger-notices')).toContainText('채권을 갖고 있어');
+  await page.unroute('**/ledger');
+  await page.route('**/ledger', (route) => route.abort());
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '거래내역을 읽지 못했습니다' })).toBeVisible();
+});
