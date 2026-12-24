@@ -47,6 +47,11 @@
   const b = $derived(view?.benchmark?.code === code ? view.benchmark : undefined);
 </script>
 
+{#snippet result(won: string | null | undefined, rate: string | undefined)}
+  <td>{krw(won)}<span class="block text-xs @md:hidden {signClass(rate)}">{pct(rate, true)}</span></td>
+  <td class="hidden @md:table-cell {signClass(rate)}">{pct(rate, true)}</td>
+{/snippet}
+
 {#if failed}
   <p role="alert" class="mb-2 text-danger">성과를 읽지 못했습니다: {failed}</p>
   <button class="btn btn-outline" onclick={() => retries++}>다시 시도</button>
@@ -94,11 +99,11 @@
           <p role="status" class="notice">견주지 않았습니다. {b.reason}</p>
         {:else}
           <table class="grid-table" aria-label="단순한 대안과 비교" data-testid="benchmark">
-            <thead class="text-muted-foreground"><tr class="text-right"><th class="text-left"></th><th>지금 금액(원)</th><th>수익률</th></tr></thead>
+            <thead class="text-muted-foreground"><tr class="text-right"><th class="text-left"></th><th>지금 금액(원)</th><th class="hidden @md:table-cell">수익률</th></tr></thead>
             <tbody>
-              <tr class="text-right"><td class="text-left">내 계좌</td><td>{krw(view.totalKrw)}</td><td class={signClass(view.return.periodPct)}>{pct(view.return.periodPct, true)}</td></tr>
-              <tr class="text-right"><td class="text-left">{b.name}</td><td>{krw(b.valueKrw)}</td><td class={signClass(b.return?.periodPct)}>{pct(b.return?.periodPct, true)}</td></tr>
-              <tr class="text-right font-medium text-foreground"><td class="text-left">차이</td><td class={signClass(b.aheadKrw)}>{krw(b.aheadKrw, true)}</td><td></td></tr>
+              <tr class="text-right"><td class="text-left">내 계좌</td>{@render result(view.totalKrw, view.return.periodPct)}</tr>
+              <tr class="text-right"><td class="text-left">{b.name}</td>{@render result(b.valueKrw, b.return?.periodPct)}</tr>
+              <tr class="text-right font-medium text-foreground"><td class="text-left">차이</td><td class={signClass(b.aheadKrw)}>{krw(b.aheadKrw, true)}</td><td class="hidden @md:table-cell"></td></tr>
             </tbody>
           </table>
           <p class="mt-2 text-xs text-muted-foreground">
