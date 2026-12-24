@@ -10,7 +10,6 @@
   import Stat from '#lib/ui/Stat.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
-  import Ledger from './Ledger.svelte';
   import Trend from './Trend.svelte';
   import Underlyings from './Underlyings.svelte';
 
@@ -50,13 +49,12 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'change' | 'trend' | 'ledger'>('holdings');
+  let view = $state<'holdings' | 'underlyings' | 'change' | 'trend'>('holdings');
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
     { id: 'change', label: '변화' },
-    { id: 'trend', label: '추이' },
-    { id: 'ledger', label: '거래' }
+    { id: 'trend', label: '추이' }
   ] as const;
 
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
@@ -188,8 +186,6 @@
       <Change {store} {data} {onchart} />
     {:else if view === 'trend'}
       <Trend {store} {data} />
-    {:else if view === 'ledger'}
-      <Ledger {store} {data} />
     {:else}
     <div class="card overflow-x-auto">
     <table class="grid-table">

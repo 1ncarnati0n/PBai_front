@@ -296,6 +296,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the user says about themselves; empty before the first save */
+        get: operations["getProfile"];
+        /** Save a new version of the profile. 409 when another version was saved first */
+        put: operations["putProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities": {
         parameters: {
             query?: never;
@@ -1014,6 +1032,39 @@ export interface components {
              */
             version: number;
         };
+        Profile: {
+            /**
+             * Format: int64
+             * @description Null when not given
+             */
+            birthYear: number | null;
+            /**
+             * @description Yearly gross pay: low is up to 55 million won, which raises the pension tax credit
+             * @enum {string}
+             */
+            incomeBand: "unknown" | "low" | "high";
+            /** @description How to address the user; may be empty */
+            name: string;
+        };
+        ProfileView: {
+            /** @description When the tax rules were checked against the law */
+            checkedOn: string;
+            /** @description Tax credit on pension payments, local tax included */
+            pensionCreditPct: string | null;
+            /**
+             * Format: int64
+             * @description The year the user reaches the age a pension account can be drawn from
+             */
+            pensionYear: number | null;
+            profile: components["schemas"]["Profile"];
+            /** Format: date-time */
+            savedAt: string | null;
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet
+             */
+            version: number;
+        };
         PutClassificationInputBody: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
@@ -1035,6 +1086,14 @@ export interface components {
             /** @description The user agreed to raise the risk cap */
             confirmed: boolean;
             principles: components["schemas"]["Principles"];
+        };
+        PutProfileInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            profile: components["schemas"]["Profile"];
         };
         PutUnderlyingInputBody: {
             /** @description An id from underlyings.choices, or a security such as US:RGTI */
@@ -1845,6 +1904,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Assessment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfileInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
                 };
             };
             /** @description Error */

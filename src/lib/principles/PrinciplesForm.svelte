@@ -10,7 +10,7 @@
   import NumberField from './NumberField.svelte';
 
   // `view` as last read; version 0 is the first run, with suggested values.
-  let { api, view, onsaved, onclose }: { api: Api; view: PrinciplesView; onsaved: (v: PrinciplesView) => void; onclose: () => void } = $props();
+  let { api, view, onsaved, ondirty }: { api: Api; view: PrinciplesView; onsaved: (v: PrinciplesView) => void; ondirty?: (d: boolean) => void } = $props();
 
   const NAMES = { isa: 'ISA', pension_savings: '연금저축', irp: 'IRP', other: '은행 예금 등' };
   const HELD = [{ id: 'unknown', label: '아직 모름' }, { id: 'none', label: '없음' }, { id: 'yes', label: '있음' }] as const;
@@ -35,6 +35,8 @@
   // svelte-ignore state_referenced_locally
   const opened = JSON.stringify(toPrinciples(toDraft(view.principles)));
   const dirty = $derived(JSON.stringify(body) !== opened);
+
+  $effect(() => ondirty?.(dirty));
 
   let asked = 0;
   $effect(() => {
@@ -193,8 +195,7 @@
         {#if failed}<p role="alert" class="text-danger">{failed}{#if conflict} 닫았다가 다시 열면 새 값이 보입니다.{/if}</p>{/if}
         <div class="flex gap-2">
           <button class="btn btn-primary min-h-9 flex-1" disabled={busy || (!first && !dirty)}>{busy ? '저장 중…' : first ? '저장하고 시작' : '저장'}</button>
-          {#if !first}<button type="button" class="btn btn-outline min-h-9" onclick={onclose}>{dirty ? '고친 것 버리고 닫기' : '닫기'}</button>
-          {:else if !dirty}<button type="submit" class="btn btn-outline min-h-9">나중에 하기</button>{/if}
+          {#if first && !dirty}<button type="submit" class="btn btn-outline min-h-9">나중에 하기</button>{/if}
         </div>
         {#if first && !dirty}<p class="text-xs text-muted-foreground">나중에 하면 추천값만 저장하고 금액은 빈칸으로 둡니다.</p>{/if}
       </div>

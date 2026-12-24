@@ -8,6 +8,11 @@ async function connect(page: Page, token: string) {
   await page.getByRole('button', { name: '연결' }).click();
 }
 
+async function openClient(page: Page, tab: string) {
+  await page.getByRole('button', { name: '클라이언트 관리' }).click();
+  await page.getByRole('group', { name: '클라이언트 정보' }).getByRole('button', { name: tab }).click();
+}
+
 const layoutSaved = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && r.ok());
 
@@ -50,28 +55,64 @@ test('the first run asks for the principles, computes the cap, and keeps every v
   await page.getByRole('button', { name: '저장하고 시작' }).click();
   await expect(page.getByTestId('layout-status')).toHaveText('기본 레이아웃');
 
-  // Not asked again; opened from the workspace it holds what was saved.
+  // Not asked again; client management holds what was saved.
   await page.reload();
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
-  await page.getByRole('button', { name: '투자 원칙' }).click();
+  await openClient(page, '투자 원칙');
   await expect(cap).toHaveText('40.00%');
   await expect(page.getByLabel('감당할 손실액')).toHaveValue('10,000,000');
-  const save = page.getByRole('button', { name: '저장', exact: true });
+  const form = page.getByTestId('principles');
+  const save = form.getByRole('button', { name: '저장', exact: true });
   await expect(save).toBeDisabled();
 
-  // Raising the cap asks first; editing again withdraws the question.
+  // Raising the cap asks first.
   await page.getByLabel('감당할 손실액').fill('12000000');
   await save.click();
   await expect(page.getByRole('alert').filter({ hasText: '40%에서 48%로 올라갑니다' })).toBeVisible();
   await page.getByRole('button', { name: '확인했고 저장' }).click();
-  await expect(page.getByTestId('principles')).toHaveCount(0);
-  await page.getByRole('button', { name: '투자 원칙' }).click();
+  await expect(page.getByTestId('client-note')).toHaveText('투자 원칙을 저장했습니다');
   await expect(cap).toHaveText('48.00%');
   await page.getByText('바꾼 이력 2건').click();
-  await expect(page.getByRole('row').nth(1)).toContainText('12,000,000원');
-  await expect(page.getByRole('row').nth(2)).toContainText('10,000,000원');
+  await expect(form.getByRole('row').nth(1)).toContainText('12,000,000원');
+  await expect(form.getByRole('row').nth(2)).toContainText('10,000,000원');
   await page.getByRole('button', { name: '닫기' }).click();
+  await expect(page.getByTestId('client-page')).toHaveCount(0);
   await expect(page.getByTestId('workspace')).toBeVisible();
+});
+
+test('user information can be edited in client management, and typed values survive a change of tab', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await openClient(page, '유저 정보');
+  const form = page.getByTestId('profile');
+  const save = form.getByRole('button', { name: '저장' });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('이름').fill('민지');
+  await page.getByLabel('출생연도').fill('90');
+  await expect(form.getByText('네 자리 숫자로')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.getByLabel('출생연도').fill('1990');
+  await form.getByRole('button', { name: '5,500만 원 이하' }).click();
+
+  const tabs = page.getByRole('group', { name: '클라이언트 정보' });
+  await tabs.getByRole('button', { name: '투자 원칙' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('button', { name: '고친 것 버리고 닫기' })).toBeVisible();
+  await tabs.getByRole('button', { name: '유저 정보' }).click();
+  await expect(page.getByLabel('이름')).toHaveValue('민지');
+  await save.click();
+  await expect(form.getByText('2045년에 55세가 됩니다')).toBeVisible();
+  await expect(form.getByText('세액공제율은 16.5%')).toBeVisible();
+  await page.screenshot({ path: 'test-results/profile.png' });
+
+  await page.reload();
+  await openClient(page, '유저 정보');
+  await expect(page.getByRole('heading', { name: '클라이언트 관리 · 민지' })).toBeVisible();
+  await expect(page.getByLabel('출생연도')).toHaveValue('1990');
+  // An answer can be taken back.
+  await page.getByLabel('출생연도').fill('');
+  await save.click();
+  await expect(page.getByTestId('client-note')).toHaveText('유저 정보를 저장했습니다');
+  await expect(form.getByText('55세가 됩니다')).toHaveCount(0);
 });
 
 test('the layout is saved to the backend and restored after a reload', async ({ page }) => {
@@ -646,7 +687,8 @@ test('the ledger says what was put in, what came of it, and lists the transactio
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   await expect(page.getByTestId('daily-profit')).toHaveText('일간 +118,100원 · +0.37%');
-  await page.getByRole('button', { name: '거래', exact: true }).click();
+  await openClient(page, '계좌와 거래');
+  const client = page.getByTestId('client-page');
   await expect(page.getByTestId('net-paid-in')).toHaveText('34,673,660원');
   await expect(page.getByTestId('gain')).toHaveText('+4,209,440원');
   await expect(page.getByTestId('ledger-notices')).toHaveCount(0);
@@ -665,11 +707,11 @@ test('the ledger says what was put in, what came of it, and lists the transactio
     body.gain = { decision: { state: 'withheld', reason: '채권을 갖고 있어 총자산을 모릅니다' }, totalKrw: null, gainKrw: null };
     await route.fulfill({ json: body });
   });
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await client.getByRole('button', { name: '새로고침' }).click();
   await expect(page.getByTestId('gain')).toHaveText('계산 안 함');
   await expect(page.getByTestId('ledger-notices')).toContainText('채권을 갖고 있어');
   await page.unroute('**/ledger');
   await page.route('**/ledger', (route) => route.abort());
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await client.getByRole('button', { name: '새로고침' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '거래내역을 읽지 못했습니다' })).toBeVisible();
 });

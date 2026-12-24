@@ -2,7 +2,7 @@
   import type { LedgerView, Portfolio } from '#lib/api/client.ts';
   import { krw, native, qty, signClass } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
-  import type { PortfolioStore } from './store.svelte.ts';
+  import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
 
   type Entry = LedgerView['entries'][number];
 
