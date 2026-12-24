@@ -36,6 +36,8 @@ export const native = (v: Decimal, currency: 'KRW' | 'USD', signed = false) =>
   currency === 'KRW' ? krw(v, signed) : usd(v, signed);
 /** Quantities can be fractional (US shares). */
 export const qty = (v: Decimal) => fmt(v, 0, 6);
+/** A plain number, such as an indicator without a unit. */
+export const num = (v: Decimal) => fmt(v, 2, 2);
 /** 12.5 → 12.50% */
 export const pct = (v: Decimal, signed = false) => (v == null || v === '' ? DASH : `${fmt(v, 2, 2, signed)}%`);
 

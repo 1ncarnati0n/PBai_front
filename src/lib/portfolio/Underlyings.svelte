@@ -56,14 +56,14 @@
   </p>
 </div>
 
-<ul aria-label="자산별 묶음" class="space-y-2.5">
+<ul aria-label="자산별 묶음" class="grid items-start gap-2.5 @5xl:grid-cols-2">
   {#each data.underlyings.groups as g (g.id)}
     {const special = $derived(ownLimit(g.id))}
     {const limit = $derived(special ?? data.concentration.defaultLimitPct)}
     {const over = $derived(data.concentration.breaches.some((b) => b.underlying === g.id))}
     <li class="card px-4 py-3" data-testid="group-{g.id}">
       <div class="flex items-baseline gap-3 tabular-nums">
-        <h3 class="flex-1 text-sm font-medium text-foreground">{g.label}</h3>
+        <h3 class="flex-1 font-medium text-foreground">{g.label}</h3>
         <span class="text-muted-foreground">비중 {pct(g.weightPct)}</span>
         <span class="text-foreground">
           노출 {g.grossPct == null ? '배수 모름' : pct(g.grossPct)}{g.netPct !== g.grossPct ? ` · 순 ${pct(g.netPct)}` : ''}

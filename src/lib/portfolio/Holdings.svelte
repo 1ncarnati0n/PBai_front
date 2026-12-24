@@ -57,6 +57,43 @@
     { id: 'trend', label: '추이' }
   ] as const;
 
+  type Row = Portfolio['holdings'][number];
+  type Column = { id: string; label: string; of: (h: Row) => string; left?: boolean; wide?: boolean };
+  // A narrow panel drops the wide columns; what they hold moves under a neighbour, except the track.
+  const COLUMNS: Column[] = [
+    { id: 'name', label: '종목', of: (h) => h.name, left: true },
+    { id: 'track', label: '트랙', of: (h) => TRACK[h.track], left: true, wide: true },
+    { id: 'quantity', label: '수량', of: (h) => h.quantity },
+    { id: 'avg', label: '평균가', of: (h) => h.avgPrice, wide: true },
+    { id: 'last', label: '현재가', of: (h) => h.lastPrice },
+    { id: 'value', label: '평가(원)', of: (h) => h.evaluationKrw },
+    { id: 'pl', label: '손익(원)', of: (h) => h.profitLossKrw },
+    { id: 'rate', label: '수익률', of: (h) => h.profitLossRatePct ?? '', wide: true },
+    { id: 'daily', label: '일간', of: (h) => h.dailyProfitLossRatePct ?? '', wide: true },
+    { id: 'weight', label: '비중', of: (h) => h.portfolioWeightPct ?? '' }
+  ];
+  // Prices and quantities of two currencies do not compare.
+  const SORTABLE = new Set(['name', 'value', 'pl', 'rate', 'daily', 'weight']);
+  let sort = $state<{ id: string; up: boolean } | null>(null); // null: as the server sends them, by weight
+  const holdings = $derived.by(() => {
+    const all = data?.holdings ?? [];
+    const column = COLUMNS.find((c) => c.id === sort?.id);
+    if (!column || !sort) return all;
+    const sign = sort.up ? 1 : -1;
+    // Numbers only decide the order; an unknown one stays last either way.
+    return all.toSorted((a, b) => {
+      const [x, y] = [column.of(a), column.of(b)];
+      if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1;
+      return sign * (column.left ? x.localeCompare(y, 'ko') : +x - +y);
+    });
+  });
+  function sortBy(c: Column) {
+    const first = !!c.left; // names from the top, numbers from the largest
+    if (sort?.id !== c.id) sort = { id: c.id, up: first };
+    else if (sort.up === first) sort = { id: c.id, up: !first };
+    else sort = null;
+  }
+
   // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
   onMount(() => store.open());
 </script>
@@ -93,6 +130,7 @@
 
   {#if data}
     <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={view} /></span>
       <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
       {#if daily}
         <p data-testid="daily-capture">
@@ -110,7 +148,7 @@
       >
     </div>
 
-    <div class="mb-3 grid gap-2.5 @lg:grid-cols-2 @2xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @2xl:[&>:first-child]:col-span-1">
+    <div class="mb-3 grid gap-2.5 @lg:grid-cols-2 @xl:grid-cols-[1.2fr_0.8fr_1.1fr] @5xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @xl:[&>:first-child]:col-span-1">
       <Stat label="총평가">
         {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-warn">부분 합계</span>{/if}{/snippet}
         <p class="text-2xl font-semibold tracking-tight whitespace-nowrap text-foreground tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
@@ -161,10 +199,12 @@
       </ul>
     {/if}
 
-    <div class="mb-3 flex flex-wrap gap-2.5">
-      {@render track(data.trackA)}
-      {@render track(data.trackB)}
-    </div>
+    {#if view === 'holdings'}
+      <div class="mb-3 flex flex-wrap gap-2.5">
+        {@render track(data.trackA)}
+        {@render track(data.trackB)}
+      </div>
+    {/if}
 
     {#if exposure?.unknown.length}
       <p role="status" class="notice mb-3">
@@ -178,8 +218,6 @@
 
     <Breaches {data} />
 
-    <div class="mb-2.5"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={view} /></div>
-
     {#if view === 'underlyings'}
       <Underlyings {store} {data} {onchart} />
     {:else if view === 'change'}
@@ -191,22 +229,21 @@
     <table class="grid-table">
       <thead class="text-muted-foreground">
         <tr class="text-right">
-          <th class="text-left">종목</th>
-          <th class="text-left">트랙</th>
-          <th>수량</th>
-          <th>평균가</th>
-          <th>현재가</th>
-          <th>평가(원)</th>
-          <th>손익(원)</th>
-          <th>수익률</th>
-          <th>일간</th>
-          <th>비중</th>
+          {#each COLUMNS as c (c.id)}
+            <th class="{c.left ? 'text-left' : ''} {c.wide ? 'hidden @3xl:table-cell' : ''}" aria-sort={sort?.id === c.id ? (sort.up ? 'ascending' : 'descending') : undefined}>
+              {#if SORTABLE.has(c.id)}
+                <button class="relative min-h-6 rounded hover:text-foreground {sort?.id === c.id ? 'text-foreground' : ''}" onclick={() => sortBy(c)}
+                  >{c.label}<span class="absolute top-1/2 -translate-y-1/2 {c.left ? 'left-full ml-0.5' : 'right-full mr-0.5'}" aria-hidden="true">{sort?.id === c.id ? (sort.up ? '↑' : '↓') : ''}</span></button
+                >
+              {:else}{c.label}{/if}
+            </th>
+          {/each}
         </tr>
       </thead>
       <tbody>
-        {#each data.holdings as h (h.market + h.code)}
+        {#each holdings as h (h.market + h.code)}
           <tr class="text-right">
-            <td class="text-left whitespace-nowrap">
+            <td class="text-left">
               <button
                 class="link"
                 title="차트 열기"
@@ -217,14 +254,14 @@
                 <span class="ml-1 badge text-foreground">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
               {/if}
             </td>
-            <td class="text-left whitespace-nowrap text-muted-foreground">{TRACK[h.track]}</td>
+            <td class="hidden text-left whitespace-nowrap text-muted-foreground @3xl:table-cell">{TRACK[h.track]}</td>
             <td>{qty(h.quantity)}</td>
-            <td>{native(h.avgPrice, h.currency)}</td>
-            <td>{native(h.lastPrice, h.currency)}</td>
-            <td>{krw(h.evaluationKrw)}</td>
-            <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}</td>
-            <td class={signClass(h.profitLossRatePct)}>{pct(h.profitLossRatePct, true)}</td>
-            <td class={signClass(h.dailyProfitLossRatePct)}>{pct(h.dailyProfitLossRatePct, true)}</td>
+            <td class="hidden @3xl:table-cell">{native(h.avgPrice, h.currency)}</td>
+            <td>{native(h.lastPrice, h.currency)}<span class="block text-xs text-muted-foreground @3xl:hidden">평균 {native(h.avgPrice, h.currency)}</span></td>
+            <td>{krw(h.evaluationKrw)}{#if h.dailyProfitLossRatePct != null}<span class="block text-xs whitespace-nowrap @3xl:hidden {signClass(h.dailyProfitLossRatePct)}">일간 {pct(h.dailyProfitLossRatePct, true)}</span>{/if}</td>
+            <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}<span class="block text-xs @3xl:hidden">{pct(h.profitLossRatePct, true)}</span></td>
+            <td class="hidden @3xl:table-cell {signClass(h.profitLossRatePct)}">{pct(h.profitLossRatePct, true)}</td>
+            <td class="hidden @3xl:table-cell {signClass(h.dailyProfitLossRatePct)}">{pct(h.dailyProfitLossRatePct, true)}</td>
             <td>
               {pct(h.portfolioWeightPct)}
               {#if h.leverage != null && h.leverage !== '1'}<span class="block whitespace-nowrap text-muted-foreground">노출 {pct(h.exposurePct)}</span>{/if}

@@ -1,12 +1,13 @@
 import type { Theme } from '#lib/theme.svelte.ts';
 
 // The chart paints on a canvas, which cannot read the CSS tokens.
-// Red up and blue down in both themes; `averages` go with a dash of their own.
-export const COLORS: Record<Theme, { up: string; down: string; averages: string[]; volume: string; line: string; text: string; grid: string; edge: string }> = {
+// Red up and blue down in both themes; The six indicator colours are
+// checked for colour blindness next to each other, and each has a dash as well (studies.ts).
+export const COLORS: Record<Theme, { up: string; down: string; lines: string[]; volume: string; line: string; text: string; grid: string; edge: string }> = {
   dark: {
     up: '#f87171',
     down: '#60a5fa',
-    averages: ['#fbbf24', '#34d399', '#c4b5fd'],
+    lines: ['#c98500', '#199e70', '#9085e9', '#d55181', '#0891b2', '#7a9a01'],
     volume: '#71717a',
     line: '#e4e4e7',
     text: '#a1a1a1',
@@ -16,7 +17,7 @@ export const COLORS: Record<Theme, { up: string; down: string; averages: string[
   light: {
     up: '#dc2626',
     down: '#2563eb',
-    averages: ['#b45309', '#047857', '#7c3aed'],
+    lines: ['#b45309', '#059669', '#7c3aed', '#be185d', '#0284b0', '#4d7c0f'],
     volume: '#8a8a92',
     line: '#27272a',
     text: '#666666',

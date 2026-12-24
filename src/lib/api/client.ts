@@ -11,6 +11,7 @@ export type History = components['schemas']['HistoryView'];
 export type ProfileView = components['schemas']['ProfileView'];
 export type LedgerView = components['schemas']['LedgerView'];
 export type Chart = components['schemas']['ChartView'];
+export type Indicator = components['schemas']['Definition'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type Quote = components['schemas']['QuoteView'];
 export type WatchItem = components['schemas']['WatchItemBody'];

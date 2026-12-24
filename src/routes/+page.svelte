@@ -27,6 +27,7 @@
   let health = $state<Health | null>(null);
   let formError = $state('');
   let busy = $state(false);
+  let restoring = $state(!!loadConnection()); // a saved connection is being tried: no form to flash by
   let layoutStatus = $state('');
   /** null: could not be read, so the workspace opens without them. */
   let principles = $state.raw<PrinciplesView | null>(null);
@@ -104,6 +105,7 @@
     if (saved) {
       baseUrl = saved.baseUrl;
       await connect(saved);
+      restoring = false;
       if (api) return;
       token = saved.token; // the address may have moved; do not ask for the token again
     }
@@ -115,10 +117,9 @@
   <div class="flex h-full flex-col">
     <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px]">
       <span class="text-[15px] font-semibold tracking-tight">PBai</span>
-      <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title={health.source === 'live' ? '실제 계좌 자료' : '모의 자료'}
+      <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"
         ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
-      <span class="text-xs text-muted-foreground max-sm:hidden">서버 {health.version} · 스키마 {health.schemaVersion}</span>
       <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
       {#if !editing && principles?.version !== 0}<button class="btn btn-outline" onclick={edit}>클라이언트 관리</button>{/if}
       <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
@@ -138,6 +139,8 @@
       {/if}
     </main>
   </div>
+{:else if restoring}
+  <main class="flex h-full items-center justify-center text-[13px] text-muted-foreground"><p role="status">서버에 연결하는 중…</p></main>
 {:else}
   <main class="flex h-full items-center justify-center p-6">
     <form class="card flex w-full max-w-sm flex-col gap-4 rounded-2xl p-6" onsubmit={submit}>
