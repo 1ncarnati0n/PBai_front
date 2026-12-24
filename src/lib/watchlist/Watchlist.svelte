@@ -100,7 +100,7 @@
       {store.result.total > store.result.matches.length ? `앞의 ${store.result.matches.length}개만 보입니다. 더 길게 입력해 보세요.` : ''}
     {/if}
   </p>
-  {#if store.searchError}<p role="alert" class="mb-2 text-red-300">검색하지 못했습니다: {store.searchError}</p>{/if}
+  {#if store.searchError}<p role="alert" class="mb-2 text-danger">검색하지 못했습니다: {store.searchError}</p>{/if}
 
   {#if store.result?.matches.length}
     <ul class="card mb-4 overflow-hidden" aria-label="검색 결과">
@@ -115,7 +115,7 @@
     </ul>
   {/if}
 
-  {#if store.error}<p role="alert" class="mb-2 text-red-300">관심종목을 처리하지 못했습니다: {store.error}</p>{/if}
+  {#if store.error}<p role="alert" class="mb-2 text-danger">관심종목을 처리하지 못했습니다: {store.error}</p>{/if}
   <p role="status">
     {#if store.removed}
       <span class="card mb-2 flex items-center gap-2 px-3 py-1.5">
@@ -133,7 +133,7 @@
       <button class={button} onclick={() => store.refreshQuotes()} disabled={store.quoting}>현재가 새로 받기</button>
     </div>
     {#if store.quoteError}
-      <p role="alert" class="mb-1 text-red-300">현재가를 받지 못했습니다{store.quotesAsOf ? '. 아래는 이전 값입니다' : ''}: {store.quoteError}</p>
+      <p role="alert" class="mb-1 text-danger">현재가를 받지 못했습니다{store.quotesAsOf ? '. 아래는 이전 값입니다' : ''}: {store.quoteError}</p>
     {/if}
     <ul aria-label="관심종목">
       {#each store.items as w (w.market + w.code)}

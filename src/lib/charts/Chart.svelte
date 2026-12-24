@@ -11,19 +11,20 @@
   } from 'lightweight-charts';
   import type { Chart } from '#lib/api/client.ts';
   import { native, qty } from '#lib/format.ts';
+  import { theme } from '#lib/theme.svelte.ts';
+  import { COLORS, frame } from './colors.ts';
   import type { ChartStore } from './store.svelte.ts';
 
   let { store, onpick }: { store: ChartStore; onpick: () => void } = $props();
 
   // Direction and lines never rest on colour alone: rising candles are hollow,
   // and each average has its own dash.
-  const UP = '#f87171';
-  const DOWN = '#60a5fa';
   const LINES = [
-    { color: '#fbbf24', style: LineStyle.Solid, dash: '' },
-    { color: '#34d399', style: LineStyle.Dashed, dash: '6 4' },
-    { color: '#c4b5fd', style: LineStyle.Dotted, dash: '2 2' }
+    { style: LineStyle.Solid, dash: '' },
+    { style: LineStyle.Dashed, dash: '6 4' },
+    { style: LineStyle.Dotted, dash: '2 2' }
   ];
+  const colors = $derived(COLORS[theme.now]);
   const PROVIDER: Record<string, string> = { toss: '토스증권', kis: '한국투자증권', mock: '모의 자료' };
   const VISIBLE_BARS = 130; // about six months
 
@@ -50,24 +51,13 @@
   onMount(() => {
     chart = createChart(host, {
       autoSize: true,
-      layout: { background: { color: 'transparent' }, textColor: '#a1a1a1', attributionLogo: true, panes: { separatorColor: 'rgba(255,255,255,0.1)' } },
-      grid: { vertLines: { color: 'rgba(255,255,255,0.06)' }, horzLines: { color: 'rgba(255,255,255,0.06)' } },
-      rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
-      timeScale: { borderColor: 'rgba(255,255,255,0.1)' },
+      layout: { background: { color: 'transparent' }, attributionLogo: true },
       crosshair: { mode: 0 },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
-    candles = chart.addSeries(CandlestickSeries, {
-      upColor: 'transparent',
-      borderUpColor: UP,
-      wickUpColor: UP,
-      downColor: DOWN,
-      borderDownColor: DOWN,
-      wickDownColor: DOWN
-    });
+    candles = chart.addSeries(CandlestickSeries, { upColor: 'transparent' });
     averages = LINES.map((l) =>
       chart!.addSeries(LineSeries, {
-        color: l.color,
         lineStyle: l.style,
         lineWidth: 2,
         priceLineVisible: false,
@@ -75,7 +65,7 @@
         crosshairMarkerVisible: false
       })
     );
-    volume = chart.addSeries(HistogramSeries, { color: '#71717a', priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
+    volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 1));
     chart.subscribeCrosshairMove((e) => {
       if (e.sourceEvent && !moved) {
@@ -105,9 +95,7 @@
     moved = false;
     const bars = d?.bars ?? [];
     const currency = d?.currency ?? 'KRW';
-    // A hollow candle has no fill to lend the price line, so its colour is set here.
-    const last = bars.at(-1);
-    candles.applyOptions({ priceLineColor: last && +last.close < +last.open ? DOWN : UP, priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
+    candles.applyOptions({ priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
     candles.setData(bars.map((b) => ({ time: b.date, open: +b.open, high: +b.high, low: +b.low, close: +b.close })));
     volume.setData(bars.map((b) => ({ time: b.date, value: +b.volume })));
     averages.forEach((line, i) => {
@@ -116,6 +104,17 @@
     });
     rangeDue = bars.length > 0;
     showRecent();
+  }
+
+  // Apart from draw(), so that changing the theme leaves the dates in view alone.
+  function paint() {
+    const { up, down, averages: lines, volume: bars } = colors;
+    chart!.applyOptions(frame(theme.now));
+    // A hollow candle has no fill to lend the price line, so its colour is set here.
+    const last = data?.bars.at(-1);
+    candles.applyOptions({ borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor: last && +last.close < +last.open ? down : up });
+    averages.forEach((line, i) => line.applyOptions({ color: lines[i] }));
+    volume.applyOptions({ color: bars });
   }
 
   function showRecent() {
@@ -131,6 +130,9 @@
 
   $effect(() => {
     if (ready) draw(data);
+  });
+  $effect(() => {
+    if (ready) paint();
   });
 
   function step(e: KeyboardEvent) {
@@ -175,7 +177,7 @@
     </header>
   {/if}
   {#if store.error}
-    <p role="alert" class="px-4 pt-1 text-red-300">일봉을 읽지 못했습니다: {store.error}</p>
+    <p role="alert" class="px-4 pt-1 text-danger">일봉을 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if data && bar}
@@ -183,7 +185,7 @@
       <div>
         <dt class="sr-only">거래일</dt>
         <dd data-testid="chart-date">{bar.date}</dd>
-        {#if !bar.finished}<dd class="badge text-amber-300!">미완성 봉</dd>{/if}
+        {#if !bar.finished}<dd class="badge text-warn!">미완성 봉</dd>{/if}
       </div>
       <div><dt>시</dt><dd>{price(bar.open)}</dd></div>
       <div><dt>고</dt><dd>{price(bar.high)}</dd></div>
@@ -193,7 +195,7 @@
       {#each data.sma as line, i (line.window)}
         <div class="items-center">
           <svg width="20" height="4" aria-hidden="true"
-            ><line x1="0" y1="2" x2="20" y2="2" stroke={LINES[i]?.color} stroke-width="2" stroke-dasharray={LINES[i]?.dash} /></svg
+            ><line x1="0" y1="2" x2="20" y2="2" stroke={colors.averages[i]} stroke-width="2" stroke-dasharray={LINES[i]?.dash} /></svg
           >
           <dt>{line.window}일 평균{averageAt < index ? '(전일)' : ''}</dt>
           <dd data-testid="sma-{line.window}">{price(line.values[averageAt])}</dd>

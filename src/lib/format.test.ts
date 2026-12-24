@@ -24,6 +24,6 @@ describe('format', () => {
   });
   it('colours by sign only, and leaves zero and unknown plain', () => {
     expect(['0', '-0.00', null, ''].map(signClass)).toEqual(['', '', '', '']);
-    expect(['0.01', '-0.01'].map(signClass)).toEqual(['text-red-400', 'text-blue-400']);
+    expect(['0.01', '-0.01'].map(signClass)).toEqual(['text-up', 'text-down']);
   });
 });

@@ -8,7 +8,9 @@
     refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9L13.5 5.7M13.5 2.5v3.2h-3.2',
     search: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.7 10.7L14 14',
     close: 'M4 4l8 8M12 4l-8 8',
-    alert: 'M8 2.2l6.2 11H1.8zM8 6.5v3M8 11.4v0'
+    system: 'M2 3h12v8H2zM6 14h4M8 11v3',
+    light: 'M8 5.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM8 1.5v1.2M8 13.3v1.2M1.5 8h1.2M13.3 8h1.2M3.4 3.4l.8.8M11.8 11.8l.8.8M12.6 3.4l-.8.8M4.2 11.8l-.8.8',
+    dark: 'M13.5 9.5A5.8 5.8 0 0 1 6.5 2.5a5.8 5.8 0 1 0 7 7z'
   } as const;
   export type IconName = keyof typeof PATHS;
 </script>

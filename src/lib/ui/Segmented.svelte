@@ -1,6 +1,8 @@
 <script lang="ts" generics="Id extends string">
-  // One choice out of a few, with a thumb that slides to it.
-  let { options, label, value = $bindable() }: { options: readonly { id: Id; label: string }[]; label: string; value: Id } = $props();
+  import Icon, { type IconName } from './Icon.svelte';
+
+  // One choice out of a few, with a thumb that slides to it. With an icon, the label is its name and tooltip.
+  let { options, label, value = $bindable() }: { options: readonly { id: Id; label: string; icon?: IconName }[]; label: string; value: Id } = $props();
   const at = $derived(options.findIndex((o) => o.id === value));
 </script>
 
@@ -13,9 +15,12 @@
   ></span>
   {#each options as o (o.id)}
     <button
-      class="relative min-h-7 rounded-lg px-3 font-medium whitespace-nowrap transition-colors duration-[120ms] {o.id === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
+      class="relative min-h-7 rounded-lg {o.icon ? 'px-2' : 'px-3'} font-medium whitespace-nowrap transition-colors duration-[120ms] {o.id === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}"
       aria-pressed={o.id === value}
-      onclick={() => (value = o.id)}>{o.label}</button
+      aria-label={o.icon && o.label}
+      title={o.icon && o.label}
+      onclick={() => (value = o.id)}
+      >{#if o.icon}<Icon name={o.icon} size={14} />{:else}{o.label}{/if}</button
     >
   {/each}
 </div>

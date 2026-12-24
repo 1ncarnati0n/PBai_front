@@ -88,7 +88,7 @@
 
 <div class="@container h-full overflow-auto p-3 text-[13px] text-foreground/85">
   {#if store.error}
-    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {store.error}</p>
+    <p role="alert" class="mb-2 text-danger">포트폴리오를 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if data}
@@ -98,7 +98,7 @@
         <p data-testid="daily-capture">
           {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
           {#if daily.last && daily.last.state !== 'ok'}
-            <span class="block text-amber-200">
+            <span class="block text-warn">
               {DAILY[daily.last.state]} ({new Date(daily.last.at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}, {daily.last
                 .attempts}번 시도): {daily.last.detail}
             </span>
@@ -112,7 +112,7 @@
 
     <div class="mb-3 grid gap-2.5 @lg:grid-cols-2 @2xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @2xl:[&>:first-child]:col-span-1">
       <Stat label="총평가">
-        {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-amber-300">부분 합계</span>{/if}{/snippet}
+        {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-warn">부분 합계</span>{/if}{/snippet}
         <p class="text-2xl font-semibold tracking-tight whitespace-nowrap text-foreground tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
         <p class="tabular-nums">
           <span class="sr-only">손익</span>
@@ -142,7 +142,7 @@
         </div>
         <p class="mt-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           USD/KRW <span class="text-foreground/85">{usd(data.fxUsdKrw)}</span> ({FX_SOURCE[data.quality.fxSource]})
-          {#if data.quality.fxEstimated}<span class="badge text-amber-300">추정</span>{/if}
+          {#if data.quality.fxEstimated}<span class="badge text-warn">추정</span>{/if}
         </p>
       </Stat>
     </div>

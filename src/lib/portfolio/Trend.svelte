@@ -3,6 +3,8 @@
   import { createChart, LineSeries, type IChartApi, type ISeriesApi } from 'lightweight-charts';
   import type { History, Portfolio } from '#lib/api/client.ts';
   import { krw, pct, usd } from '#lib/format.ts';
+  import { COLORS, frame } from '#lib/charts/colors.ts';
+  import { theme } from '#lib/theme.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
 
   type Point = History['points'][number];
@@ -11,7 +13,6 @@
 
   let { store, data }: { store: PortfolioStore; data: Portfolio } = $props();
 
-  const LINE = '#e4e4e7'; // neutral: red, blue and amber already mean up, down and warning here
   const FIXED: Measure[] = [
     { id: 'total', label: '총자산', unit: 'krw', of: (p) => p.totalKrw },
     { id: 'gross', label: '시장 노출 (배수 반영)', unit: 'pct', of: (p) => p.grossPct },
@@ -70,10 +71,7 @@
   onMount(() => {
     chart = createChart(host!, {
       autoSize: true,
-      layout: { background: { color: 'transparent' }, textColor: '#a1a1a1', attributionLogo: true },
-      grid: { vertLines: { color: 'rgba(255,255,255,0.06)' }, horzLines: { color: 'rgba(255,255,255,0.06)' } },
-      rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
-      timeScale: { borderColor: 'rgba(255,255,255,0.1)' },
+      layout: { background: { color: 'transparent' }, attributionLogo: true },
       crosshair: { mode: 0 },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
@@ -90,6 +88,8 @@
   $effect(() => {
     if (!ready || !days) return;
     const m = measure;
+    chart!.applyOptions(frame(theme.now));
+    const color = COLORS[theme.now].line; // neutral: red, blue and amber already mean up, down and warning here
     hovered = null;
     for (const old of runs) chart!.removeSeries(old);
     runs = [];
@@ -103,7 +103,7 @@
     const close = () => {
       if (!run.length) return;
       const series = chart!.addSeries(LineSeries, {
-        color: LINE,
+        color,
         lineWidth: 2,
         pointMarkersVisible: true,
         priceLineVisible: false,
@@ -146,7 +146,7 @@
 
 <div class="card p-4">
 {#if failed}
-  <p role="alert" class="mb-2 text-red-300">추이를 읽지 못했습니다: {failed}</p>
+  <p role="alert" class="mb-2 text-danger">추이를 읽지 못했습니다: {failed}</p>
   <button class="btn" onclick={() => retries++}>다시 시도</button>
 {:else if !history}
   <p class="text-muted-foreground">불러오는 중…</p>

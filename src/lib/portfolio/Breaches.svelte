@@ -15,7 +15,7 @@
   <div role="status" class="notice mb-3" data-testid="concentration">
     {#if c.breaches.length}
       <p class="font-medium">
-        정해 둔 한도를 넘은 자산 {c.breaches.length}개 {#if gate.state === 'estimated'}<span class="badge text-amber-300">추정</span>{/if}
+        정해 둔 한도를 넘은 자산 {c.breaches.length}개 {#if gate.state === 'estimated'}<span class="badge text-warn">추정</span>{/if}
       </p>
       <ul class="mt-1 list-disc pl-4 tabular-nums">
         {#each c.breaches as b (b.underlying)}

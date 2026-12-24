@@ -32,7 +32,7 @@
 </script>
 
 {#if failed}
-  <p role="alert" class="mb-2 text-red-300">변화를 읽지 못했습니다: {failed}</p>
+  <p role="alert" class="mb-2 text-danger">변화를 읽지 못했습니다: {failed}</p>
   <button class="btn" onclick={() => retries++}>다시 시도</button>
 {:else if !view}
   <p class="text-muted-foreground">불러오는 중…</p>

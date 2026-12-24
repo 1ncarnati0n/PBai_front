@@ -73,7 +73,7 @@
 
 <div class="h-full overflow-auto p-3 text-[13px] text-foreground/85">
   {#if store.error}
-    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {store.error}</p>
+    <p role="alert" class="mb-2 text-danger">포트폴리오를 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if store.data}
@@ -86,7 +86,7 @@
       {/if}
     </div>
     {#if previewError}
-      <p role="alert" class="mb-2 text-red-300">
+      <p role="alert" class="mb-2 text-danger">
         가정을 계산하지 못했습니다: {previewError}
         <button class={button} onclick={runPreview}>다시 계산</button>
       </p>
@@ -125,7 +125,7 @@
       </ul>
     {/if}
     {#if saveError}
-      <p role="alert" class="mb-2 text-red-300">분류를 바꾸지 못했습니다: {saveError}</p>
+      <p role="alert" class="mb-2 text-danger">분류를 바꾸지 못했습니다: {saveError}</p>
     {/if}
 
     <div class="card overflow-x-auto">

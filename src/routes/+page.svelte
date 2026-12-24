@@ -11,7 +11,15 @@
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
+  import { theme } from '#lib/theme.svelte.ts';
+  import Segmented from '#lib/ui/Segmented.svelte';
   import Workspace from '#lib/workspace/Workspace.svelte';
+
+  const THEMES = [
+    { id: 'system', label: '시스템 설정 따르기', icon: 'system' },
+    { id: 'light', label: '라이트 모드', icon: 'light' },
+    { id: 'dark', label: '다크 모드', icon: 'dark' }
+  ] as const;
 
   let api = $state<Api | null>(null);
   let health = $state<Health | null>(null);
@@ -81,11 +89,12 @@
   <div class="flex h-full flex-col">
     <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px]">
       <span class="text-[15px] font-semibold tracking-tight">PBai</span>
-      <span class="badge {health.source === 'live' ? 'text-red-300' : 'text-amber-300'}" title={health.source === 'live' ? '실제 계좌 자료' : '모의 자료'}
+      <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title={health.source === 'live' ? '실제 계좌 자료' : '모의 자료'}
         ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
       <span class="text-xs text-muted-foreground max-sm:hidden">서버 {health.version} · 스키마 {health.schemaVersion}</span>
       <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
       <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
     </header>
     <main class="min-h-0 flex-1">
@@ -116,7 +125,7 @@
           class="field min-h-9 px-3"
         />
       </label>
-      {#if formError}<p role="alert" class="text-sm text-red-300">{formError}</p>{/if}
+      {#if formError}<p role="alert" class="text-sm text-danger">{formError}</p>{/if}
       <button
         type="submit"
         disabled={busy}

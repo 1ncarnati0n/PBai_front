@@ -119,7 +119,9 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await connect(page, E2E_TOKEN);
   const tab = page.locator('.dv-tab', { hasText: '분류 · 가정' });
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
-  const saved = layoutSaved(page);
+  await tab.click(); // only the front tab shows its close button
+  // Not just any save: restoring a layout saves it once more, and that one still has the panel.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && !r.request().postDataJSON().layout.panels.classification);
   await tab.locator('.dv-default-tab-action').click();
   await saved;
   await page.reload();
@@ -158,20 +160,23 @@ test('a closed panel comes back from the side buttons, and a reload keeps the wi
 });
 
 // The candles are really drawn: count hollow-red and solid-blue pixels.
-const painted = (page: Page) =>
-  page.getByTestId('chart').evaluate((el) => {
+const DARK = [0xf87171, 0x60a5fa];
+const LIGHT = [0xdc2626, 0x2563eb];
+const painted = (page: Page, colors = DARK) =>
+  page.getByTestId('chart').evaluate((el, [red, blue]) => {
     let up = 0;
     let down = 0;
     for (const c of el.querySelectorAll('canvas')) {
       if (!c.width || !c.height) continue;
       const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       for (let i = 0; i < px.length; i += 4) {
-        if (px[i] === 0xf8 && px[i + 1] === 0x71 && px[i + 2] === 0x71) up++;
-        if (px[i] === 0x60 && px[i + 1] === 0xa5 && px[i + 2] === 0xfa) down++;
+        const rgb = (px[i]! << 16) | (px[i + 1]! << 8) | px[i + 2]!;
+        if (rgb === red) up++;
+        if (rgb === blue) down++;
       }
     }
     return up > 200 && down > 200;
-  });
+  }, colors);
 
 test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
@@ -221,6 +226,32 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.screenshot({ path: 'test-results/chart-restored.png' });
   expect(posts).toEqual([]); // stored bars; the provider is not asked again
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('the theme follows the system until one is chosen, and the chart follows with it', async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await expect.poll(background).toBe('rgb(244, 244, 244)');
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('total-krw')).toBeVisible();
+  await page.screenshot({ path: 'test-results/light-holdings.png' });
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await expect.poll(() => painted(page, LIGHT)).toBe(true);
+  await page.screenshot({ path: 'test-results/light-chart.png' });
+
+  await page.emulateMedia({ colorScheme: 'dark' }); // the system changes while the page is open
+  await expect.poll(background).toBe('rgb(10, 10, 10)');
+  await expect.poll(() => painted(page)).toBe(true);
+
+  await page.getByRole('button', { name: '라이트 모드' }).click();
+  await expect.poll(background).toBe('rgb(244, 244, 244)');
+  await page.reload(); // a choice outlives the page, whatever the system says
+  await expect(page.getByRole('button', { name: '라이트 모드' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await background()).toBe('rgb(244, 244, 244)');
+  await page.getByRole('button', { name: '시스템 설정 따르기' }).click();
+  await expect.poll(background).toBe('rgb(10, 10, 10)');
 });
 
 test('a security is found, watched, charted and removed', async ({ page }) => {

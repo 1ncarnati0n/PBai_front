@@ -46,5 +46,5 @@ export const pct = (v: Decimal, signed = false) => (v == null || v === '' ? DASH
  */
 export function signClass(v: Decimal): string {
   if (v == null || !/[1-9]/.test(v)) return '';
-  return v.startsWith('-') ? 'text-blue-400' : 'text-red-400';
+  return v.startsWith('-') ? 'text-down' : 'text-up';
 }

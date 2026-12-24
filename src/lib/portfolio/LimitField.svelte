@@ -42,5 +42,5 @@
   </span>
   <button class={button} disabled={store.busy}>저장</button>
   {#if saved !== null}<button type="button" class={button} aria-label="{label} 없애기" onclick={remove} disabled={store.busy}>없애기</button>{/if}
-  {#if failed}<p id="{id}-error" role="alert" class="w-full text-red-300">{failed}</p>{/if}
+  {#if failed}<p id="{id}-error" role="alert" class="w-full text-danger">{failed}</p>{/if}
 </form>

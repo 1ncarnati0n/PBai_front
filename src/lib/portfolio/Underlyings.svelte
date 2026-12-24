@@ -44,7 +44,7 @@
   }
 </script>
 
-{#if failed}<p role="alert" class="mb-2 text-red-300">묶음을 바꾸지 못했습니다: {failed}</p>{/if}
+{#if failed}<p role="alert" class="mb-2 text-danger">묶음을 바꾸지 못했습니다: {failed}</p>{/if}
 <p role="status" class="text-muted-foreground">{done}</p>
 
 <div class="card mb-2.5 px-4 py-3">
@@ -71,8 +71,8 @@
       </div>
       {#if g.grossPct != null}
         <div class="relative mt-2 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <div class="h-full {over ? 'bg-amber-400' : 'bg-primary'}" style:width="{g.grossPct}%"></div>
-          {#if limit !== null}<div class="absolute inset-y-0 w-0.5 bg-part-2" style:left="{limit}%"></div>{/if}
+          <div class="h-full {over ? 'bg-warn-fill' : 'bg-primary'}" style:width="{g.grossPct}%"></div>
+          {#if limit !== null}<div class="absolute inset-y-0 w-0.5 bg-foreground ring-2 ring-card" style:left="{limit}%"></div>{/if}
         </div>
       {/if}
       <div class="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-muted-foreground">
@@ -80,7 +80,7 @@
           <LimitField {store} underlying={g.id} label="{g.label} 한도" saved={special} ondone={closeEditor} />
           <button class="btn" onclick={closeEditor}>닫기</button>
         {:else}
-          {#if over}<span class="badge text-amber-300">한도 초과</span>{/if}
+          {#if over}<span class="badge text-warn">한도 초과</span>{/if}
           <span class="tabular-nums">{limit === null ? '한도 없음' : `한도 ${pct(limit)}${special === null ? '' : ' (이 자산만)'}`}</span>
           <button class="link" id="limit-edit-{g.id}" aria-label="{g.label} 한도 따로 정하기" onclick={() => (editing = g.id)}
             >{special === null ? '따로 정하기' : '바꾸기'}</button

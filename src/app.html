@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="ko" class="dark">
+<html lang="ko">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      // Before the first paint; src/lib/theme.svelte.ts takes over with the same key and rule.
+      (() => {
+        let v = null;
+        try {
+          v = localStorage.getItem('pbai.theme');
+        } catch {}
+        if (v !== 'light' && v !== 'dark') v = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        document.documentElement.dataset.theme = v;
+        document.documentElement.style.colorScheme = v;
+      })();
+    </script>
     <title>PBai</title>
     %sveltekit.head%
   </head>

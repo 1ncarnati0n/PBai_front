@@ -15,7 +15,7 @@ export const E2E_TOKEN = 'e2e-token';
 
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: WEB },
+  use: { baseURL: WEB, colorScheme: 'dark' },
   webServer: [
     {
       // The backend is a sibling checkout of PBai_backEnd (override with PBAI_BACKEND_DIR).
