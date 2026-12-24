@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -123,6 +123,34 @@ export class PortfolioStore {
       return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
     } catch {
       return { view: null, error: OFFLINE };
+    }
+  }
+
+  /** The account's target weights and its drift from them. These three do not touch `data`, so none waits for `busy`. */
+  targets(account: string) {
+    return this.#ask<TargetsView>(() => this.#api.GET('/api/v1/accounts/{account}/targets', { params: { path: { account } } }));
+  }
+
+  /** Saves a new version on top of `base`. Status 428: above the cap on risky assets, so ask the user and send `confirmed`. */
+  saveTargets(account: string, base: number, targets: Targets, confirmed: boolean) {
+    return this.#ask<TargetsView>(() =>
+      this.#api.PUT('/api/v1/accounts/{account}/targets', { params: { path: { account } }, body: { baseVersion: base, confirmed, targets } })
+    );
+  }
+
+  /** How to split an amount over what is short of its target. Saves nothing. */
+  contribution(account: string, amountKrw: string, source: ContributionView['source']) {
+    return this.#ask<ContributionView>(() =>
+      this.#api.GET('/api/v1/accounts/{account}/targets/contribution', { params: { path: { account }, query: { amountKrw, source } } })
+    );
+  }
+
+  async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {
+    try {
+      const { data, error, response } = await request();
+      return { view: data ?? null, error: data ? '' : problemText(error, response), status: response.status };
+    } catch {
+      return { view: null, error: OFFLINE, status: 0 };
     }
   }
 

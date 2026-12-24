@@ -89,6 +89,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's target weights and how far it is from them */
+        get: operations["getTargets"];
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when targets above the risk cap need confirmed */
+        put: operations["putTargets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/targets/contribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How to split money over what is short of its target, without selling; saves and orders nothing */
+        get: operations["getContribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bar-sets/{id}/chart": {
         parameters: {
             query?: never;
@@ -598,6 +633,15 @@ export interface components {
             overPct: string;
             underlying: string;
         };
+        Buy: {
+            /** @description Share once bought, prices unchanged and before costs */
+            afterPct: string;
+            amountKrw: string;
+            beforePct: string;
+            id: string;
+            label: string;
+            targetPct: string;
+        };
         CaptureRun: {
             /** Format: date-time */
             at: string;
@@ -800,6 +844,30 @@ export interface components {
             /** @description Has a limit, but a holding's leverage is unknown */
             unchecked: components["schemas"]["UncheckedLimit"][];
         };
+        Contribution: {
+            /** @description Largest first; empty when everything stays in cash */
+            buys: components["schemas"]["Buy"][];
+            /** @description What stays in cash: its own shortfall, heldBackKrw and the odd won */
+            cashKrw: string;
+            /** @description Part of cashKrw that buying would have put above the cap on risky assets */
+            heldBackKrw: string;
+        };
+        ContributionView: {
+            amountKrw: string;
+            /**
+             * Format: date-time
+             * @description When the account was read
+             */
+            asOf: string;
+            /** @description withheld: the split was not held to the cap on risky assets, because it is not known */
+            capDecision: components["schemas"]["Decision"];
+            /** @description Absent when withheld */
+            contribution?: components["schemas"]["Contribution"];
+            /** @description withheld: contribution is absent */
+            decision: components["schemas"]["Decision"];
+            /** @enum {string} */
+            source: "deposit" | "cash";
+        };
         CurrencyExposure: {
             krwEffectivePct: string;
             /** @description Unhedged KR-listed global ETFs count as USD */
@@ -854,6 +922,25 @@ export interface components {
             short: string;
             /** @description What it shows and how it is calculated here */
             summary: string;
+        };
+        DriftLine: {
+            currentPct: string;
+            /** @description currentPct - targetPct, in percentage points */
+            driftPct: string;
+            /** @description The same with leverage counted; differs from currentPct with leveraged funds. Null when a factor is unknown */
+            grossPct: string | null;
+            id: string;
+            /** @description Empty for cash */
+            label: string;
+            /**
+             * @description Exactly at the band is within
+             * @enum {string}
+             */
+            state: "within" | "over" | "under";
+            targetPct: string;
+            /** @description False for what is held but not in the targets */
+            targeted: boolean;
+            valueKrw: string;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -1344,6 +1431,16 @@ export interface components {
             baseVersion: number;
             profile: components["schemas"]["Profile"];
         };
+        PutTargetsInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            /** @description The user agreed to targets above the cap on risky assets */
+            confirmed: boolean;
+            targets: components["schemas"]["Targets"];
+        };
         PutUnderlyingInputBody: {
             /** @description An id from underlyings.choices, or a security such as US:RGTI */
             underlying: string;
@@ -1426,6 +1523,47 @@ export interface components {
             market: "KR" | "US";
             name: string;
         };
+        TargetCap: {
+            /** @description Largest share of all financial assets that may be risky */
+            capPct: string | null;
+            /** @description withheld: the cap is not known, so nothing was checked */
+            decision: components["schemas"]["Decision"];
+            over: boolean;
+            /** @description That share once this account is at its targets, other accounts as they are */
+            targetRiskyPct: string | null;
+        };
+        TargetLine: {
+            /** @description cash, or an underlying's id as in underlyings.groups */
+            id: string;
+            /** @description Share of the account's total by value, not multiplied by leverage */
+            pct: string;
+        };
+        Targets: {
+            /** @description How far a share may drift, in percentage points, before it is reported */
+            bandPct: string;
+            lines: components["schemas"]["TargetLine"][];
+        };
+        TargetsView: {
+            accountId: string;
+            /**
+             * Format: date-time
+             * @description When the account was read
+             */
+            asOf: string;
+            cap: components["schemas"]["TargetCap"];
+            /** @description withheld: lines is empty and reason says what is missing */
+            decision: components["schemas"]["Decision"];
+            lines: components["schemas"]["DriftLine"][];
+            /** Format: date-time */
+            savedAt: string | null;
+            /** @description Absent before the first save */
+            targets?: components["schemas"]["Targets"];
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet
+             */
+            version: number;
+        };
         TaxRoom: {
             /** @description When the limit was checked against the law */
             checkedOn: string;
@@ -1474,6 +1612,7 @@ export interface components {
             members: components["schemas"]["UnderlyingMember"][];
             /** @description As grossPct, with inverse funds subtracted */
             netPct: string | null;
+            valueKrw: string;
             /** @description Value as a share of total assets, each holding counted once */
             weightPct: string;
         };
@@ -1692,6 +1831,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTargetsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getContribution: {
+        parameters: {
+            query: {
+                amountKrw: string;
+                /** @description deposit: new money the account does not hold yet; cash: already in the account */
+                source?: "deposit" | "cash";
+            };
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionView"];
                 };
             };
             /** @description Error */

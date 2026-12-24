@@ -812,6 +812,66 @@ test('the trend draws one measure at a time over the stored days', async ({ page
   await page.screenshot({ path: 'test-results/trend.png' });
 });
 
+test('targets are set per asset, drift is shown, and new money goes where it is short without passing the cap', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '목표', exact: true }).click();
+  const form = page.getByTestId('targets-form');
+  const save = form.getByRole('button', { name: '저장', exact: true });
+  const left = page.getByTestId('targets-left');
+  await expect(left).toHaveText('100% 남음');
+  await form.getByLabel('S&P 500 목표 비중').fill('50');
+  await form.getByLabel('갖고 있지 않은 자산 더하기').selectOption({ label: '금' });
+  await form.getByLabel('금 목표 비중', { exact: true }).fill('5.5');
+  await form.getByLabel('현금 목표 비중').fill('삼십');
+  await expect(left).toHaveText(/숫자가 아닌 칸/);
+  await form.getByLabel('현금 목표 비중').fill('54.5');
+  await expect(left).toHaveText('10% 넘음');
+  await expect(save).toBeDisabled();
+  await form.getByLabel('현금 목표 비중').fill('44.5');
+  await expect(left).toHaveText('합 100%');
+
+  // The principles saved by the first test cap risky assets at 48%: 55.5% of this account is 43.16% of everything.
+  await save.click();
+  await expect(page.getByTestId('targets')).toBeVisible();
+  await expect(page.getByTestId('target-sp500')).toContainText('36.53%');
+  await expect(page.getByTestId('target-sp500')).toContainText('-13.47%p');
+  await expect(page.getByTestId('target-gold')).toContainText('모자람');
+  await expect(page.getByTestId('target-US:NVDA')).toContainText('목표에 없음');
+
+  // Risky assets are already above the cap, so nothing is bought.
+  const split = page.getByTestId('contribution');
+  await split.getByLabel('금액').fill('1000000');
+  await expect(page.getByTestId('contribution-cash')).toHaveText('1,000,000원');
+  await expect(split.getByText('상한을 넘어서 현금으로')).toBeVisible();
+  await split.getByLabel('금액').fill('99000000');
+  await split.getByRole('button', { name: '계좌에 있는 현금' }).click();
+  await expect(split.getByText('계좌의 현금 6580000원보다 많습니다')).toBeVisible();
+  await page.screenshot({ path: 'test-results/targets.png' });
+  // A phone shows every column that is left without scrolling sideways.
+  await split.getByRole('button', { name: '새로 넣을 돈' }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByTestId('contribution-cash')).toBeVisible();
+  const wide = page.getByTestId('targets').locator('table');
+  await expect.poll(() => wide.evaluateAll((all) => all.map((t) => t.scrollWidth <= t.parentElement!.clientWidth))).toEqual([true, true]);
+  await page.getByTestId('targets').evaluate((e) => e.scrollIntoView());
+  await page.screenshot({ path: 'test-results/targets-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Above the cap: asked first. A reload keeps what was confirmed.
+  await page.getByRole('button', { name: '목표 고치기' }).click();
+  await form.getByLabel('S&P 500 목표 비중').fill('94.5');
+  await form.getByLabel('현금 목표 비중').fill('0');
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('상한 48%를 넘습니다');
+  await form.getByRole('button', { name: '확인했고 저장' }).click();
+  await expect(page.getByTestId('targets')).toContainText('넘습니다');
+  await page.reload();
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '목표', exact: true }).click();
+  await expect(page.getByTestId('target-sp500')).toContainText('94.50%');
+});
+
 test('the ledger says what was put in, what came of it, and lists the transactions', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
