@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createDockview, themeDark, type DockviewApi, type SerializedDockview } from 'dockview-core';
+  import { createDockview, themeAbyssSpaced, type DockviewApi, type SerializedDockview } from 'dockview-core';
   // dockview-core 8.11.1 ships no stylesheet; the same-version `dockview` package does.
   // Keep both pinned to one version.
   import 'dockview/dist/styles/dockview.css';
   import type { Api } from '#lib/api/client.ts';
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import Icon from '#lib/ui/Icon.svelte';
   import { createPanel, PANELS, type PanelName } from './panels';
 
   // Bump when the saved layout shape changes; the backend refuses other versions.
@@ -15,11 +16,15 @@
 
   let { api, onstatus }: { api: Api; onstatus: (s: string) => void } = $props();
   let host: HTMLDivElement;
+  let show = $state<(name: PanelName) => void>();
+  let visible = $state.raw<string[]>([]); // panels not behind another tab
+  const NAMES = Object.keys(PANELS) as PanelName[];
 
   function defaultLayout(dv: DockviewApi) {
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
+    dv.getPanel('watchlist')?.api.setSize({ width: Math.min(340, host.clientWidth * 0.4) });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
     dv.getPanel('chart')?.api.setActive();
@@ -30,7 +35,9 @@
     const chart = new ChartStore(api);
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
-      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title });
+      const panel =
+        dv.getPanel(name) ??
+        dv.addPanel({ id: name, component: name, title: PANELS[name].title, ...(name === 'watchlist' && { position: { direction: 'left' as const }, initialWidth: 340 }) });
       panel.api.setActive();
       return panel;
     };
@@ -39,7 +46,8 @@
       open('chart').api.updateParameters(s); // saved with the layout
       scheduleSave();
     };
-    const dv: DockviewApi = createDockview(host, { theme: themeDark, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart }) });
+    // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart }) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;
@@ -59,7 +67,9 @@
       clearTimeout(timer);
       timer = setTimeout(save, 500);
     }
-    const sub = dv.onDidLayoutChange(scheduleSave);
+    const look = () => (visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id));
+    const subs = [dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
+    show = open;
 
     (async () => {
       try {
@@ -84,10 +94,25 @@
 
     return () => {
       clearTimeout(timer);
-      sub.dispose();
+      for (const s of subs) s.dispose();
       dv.dispose();
     };
   });
 </script>
 
-<div bind:this={host} class="h-full w-full" data-testid="workspace"></div>
+<div class="flex h-full max-sm:flex-col-reverse">
+  <!-- Opens a panel or brings it forward; the only way back to one whose tab was closed. -->
+  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 px-2 max-sm:w-full max-sm:flex-row max-sm:justify-center max-sm:py-1">
+    {#each NAMES as name (name)}
+      {const on = $derived(visible.includes(name))}
+      <button
+        class="flex min-h-13 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:flex-1 {on
+          ? 'bg-muted text-foreground'
+          : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+        aria-current={on ? 'true' : undefined}
+        onclick={() => show?.(name)}><Icon name={name} size={18} />{PANELS[name].title.split(' ')[0]}</button
+      >
+    {/each}
+  </nav>
+  <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pr-1 pb-1" data-testid="workspace"></div>
+</div>

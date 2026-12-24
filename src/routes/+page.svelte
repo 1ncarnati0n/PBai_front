@@ -79,17 +79,14 @@
 
 {#if api && health}
   <div class="flex h-full flex-col">
-    <header class="flex h-9 shrink-0 items-center gap-3 border-b border-zinc-800 px-3 text-xs">
-      <span class="font-semibold text-zinc-100">PBai</span>
-      <span
-        data-testid="source"
-        class="rounded px-1.5 py-0.5 font-semibold {health.source === 'live'
-          ? 'bg-red-500/20 text-red-300'
-          : 'bg-amber-500/20 text-amber-200'}">{health.source.toUpperCase()}</span
+    <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px]">
+      <span class="text-[15px] font-semibold tracking-tight">PBai</span>
+      <span class="badge {health.source === 'live' ? 'text-red-300' : 'text-amber-300'}" title={health.source === 'live' ? '실제 계좌 자료' : '모의 자료'}
+        ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
-      <span class="text-zinc-400">서버 {health.version} · 스키마 {health.schemaVersion}</span>
-      <span class="ml-auto text-zinc-400" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
-      <button class="rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800" onclick={disconnect}>연결 해제</button>
+      <span class="text-xs text-muted-foreground max-sm:hidden">서버 {health.version} · 스키마 {health.schemaVersion}</span>
+      <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
     </header>
     <main class="min-h-0 flex-1">
       <Workspace {api} onstatus={(s: string) => (layoutStatus = s)} />
@@ -97,33 +94,33 @@
   </div>
 {:else}
   <main class="flex h-full items-center justify-center p-6">
-    <form class="flex w-full max-w-sm flex-col gap-4" onsubmit={submit}>
-      <h1 class="text-lg font-semibold text-zinc-100">PBai 서버 연결</h1>
+    <form class="card flex w-full max-w-sm flex-col gap-4 rounded-2xl p-6" onsubmit={submit}>
+      <h1 class="text-lg font-semibold tracking-tight">PBai 서버 연결</h1>
       <label class="flex flex-col gap-1 text-sm">
-        <span class="text-zinc-300">서버 주소</span>
+        <span class="text-foreground/85">서버 주소</span>
         <input
           name="baseUrl"
           bind:value={baseUrl}
           required
-          class="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-zinc-400 focus:outline-none"
+          class="field min-h-9 px-3"
         />
       </label>
       <label class="flex flex-col gap-1 text-sm">
-        <span class="text-zinc-300">API 토큰 (서버의 PBAI_API_TOKEN)</span>
+        <span class="text-foreground/85">API 토큰 (서버의 PBAI_API_TOKEN)</span>
         <input
           name="token"
           type="password"
           autocomplete="off"
           bind:value={token}
           required
-          class="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-zinc-400 focus:outline-none"
+          class="field min-h-9 px-3"
         />
       </label>
       {#if formError}<p role="alert" class="text-sm text-red-300">{formError}</p>{/if}
       <button
         type="submit"
         disabled={busy}
-        class="rounded bg-zinc-100 px-3 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+        class="btn btn-primary min-h-9 text-sm"
         >{busy ? '연결 중…' : '연결'}</button
       >
     </form>

@@ -22,6 +22,7 @@ PBai의 프론트엔드입니다. PBai는 국내 트랙과 미국 트랙을 한 
   - TS 7은 아직 쓰지 않습니다. openapi-typescript가 쓰는 TS JS API가 TS 7에는 없습니다.
 - Tailwind 4, dockview-core 8.11
   - 스타일시트는 같은 버전의 `dockview` 패키지에서 가져옵니다.
+- 화면 부품은 `src/lib/ui`, 색과 크기 토큰은 `src/app.css`에 있습니다. Knowns UI 무료 공개본(MIT)을 참고했습니다([고지](THIRD_PARTY_NOTICES.md)).
 - openapi-fetch, Vitest, Playwright
 - adapter-static으로 정적 SPA를 빌드합니다. 서버 렌더링은 없습니다.
 - Kit 3 규칙을 따릅니다.

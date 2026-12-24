@@ -50,10 +50,10 @@
   onMount(() => {
     chart = createChart(host, {
       autoSize: true,
-      layout: { background: { color: 'transparent' }, textColor: '#a1a1aa', attributionLogo: true, panes: { separatorColor: '#3f3f46' } },
-      grid: { vertLines: { color: '#27272a' }, horzLines: { color: '#27272a' } },
-      rightPriceScale: { borderColor: '#3f3f46' },
-      timeScale: { borderColor: '#3f3f46' },
+      layout: { background: { color: 'transparent' }, textColor: '#a1a1a1', attributionLogo: true, panes: { separatorColor: 'rgba(255,255,255,0.1)' } },
+      grid: { vertLines: { color: 'rgba(255,255,255,0.06)' }, horzLines: { color: 'rgba(255,255,255,0.06)' } },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.1)' },
+      timeScale: { borderColor: 'rgba(255,255,255,0.1)' },
       crosshair: { mode: 0 },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
@@ -156,34 +156,34 @@
   }
 </script>
 
-<div class="flex h-full flex-col text-xs text-zinc-300">
+<div class="flex h-full flex-col text-[13px] text-foreground/85">
   {#if store.security}
-    <header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 pt-2">
-      <h3 class="text-sm font-medium text-zinc-100" data-testid="chart-title">
-        {store.security.name} <span class="text-xs font-normal text-zinc-400">{store.security.code} · 일봉</span>
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
+      <h3 class="text-[15px] font-semibold tracking-tight text-foreground" data-testid="chart-title">
+        {store.security.name} <span class="text-xs font-normal text-muted-foreground">{store.security.code} · 일봉</span>
       </h3>
       {#if data}
-        <span class="text-zinc-400">
+        <span class="text-xs text-muted-foreground">
           {PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {new Date(data.asOf).toLocaleString('ko-KR')} 받음
         </span>
       {/if}
       <button
-        class="ml-auto min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700 disabled:opacity-50"
+        class="btn btn-outline ml-auto"
         onclick={() => store.refresh()}
         disabled={store.busy}>{store.busy ? '받는 중…' : '일봉 새로 받기'}</button
       >
     </header>
   {/if}
   {#if store.error}
-    <p role="alert" class="px-3 pt-1 text-red-300">일봉을 읽지 못했습니다: {store.error}</p>
+    <p role="alert" class="px-4 pt-1 text-red-300">일봉을 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if data && bar}
-    <dl class="flex flex-wrap gap-x-3 gap-y-0.5 px-3 py-1 tabular-nums [&_dd]:text-zinc-100 [&_dt]:text-zinc-400 [&>div]:flex [&>div]:gap-1" data-testid="chart-values">
+    <dl class="flex flex-wrap gap-x-3.5 gap-y-1 px-4 py-2 text-xs tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-1" data-testid="chart-values">
       <div>
         <dt class="sr-only">거래일</dt>
         <dd data-testid="chart-date">{bar.date}</dd>
-        {#if !bar.finished}<dd class="rounded bg-amber-500/20 px-1 text-amber-200!">미완성 봉</dd>{/if}
+        {#if !bar.finished}<dd class="badge text-amber-300!">미완성 봉</dd>{/if}
       </div>
       <div><dt>시</dt><dd>{price(bar.open)}</dd></div>
       <div><dt>고</dt><dd>{price(bar.high)}</dd></div>
@@ -206,7 +206,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={host}
-      class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-300 {data ? '' : 'invisible'}"
+      class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'invisible'}"
       role="group"
       aria-label="{store.security?.name ?? ''} 일봉 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
@@ -217,24 +217,24 @@
       data-testid="chart"
     ></div>
     {#if !data}
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-zinc-400">
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
         {#if store.busy}
           <p>일봉을 불러오는 중…</p>
         {:else if store.security}
-          <button class="min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700" onclick={() => store.refresh()}>다시 받기</button>
+          <button class="btn btn-outline" onclick={() => store.refresh()}>다시 받기</button>
         {:else}
           <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
-          <button class="min-h-6 rounded px-2 text-zinc-200 underline underline-offset-2 hover:text-zinc-100" onclick={onpick}>보유 종목 보기</button>
+          <button class="btn btn-outline" onclick={onpick}>보유 종목 보기</button>
         {/if}
       </div>
     {/if}
   </div>
 
   {#if data}
-    <footer class="flex flex-wrap justify-between gap-x-4 px-3 py-1 text-zinc-400">
+    <footer class="flex flex-wrap justify-between gap-x-4 px-4 py-2 text-xs text-muted-foreground">
       <span>상승 빈 봉(빨강) · 하락 찬 봉(파랑)</span>
       <!-- Licence notice; keep it visible (docs/research/stack-versions.md). -->
-      <a class="hover:text-zinc-200" href="https://www.tradingview.com/" target="_blank" rel="noreferrer"
+      <a class="hover:text-foreground/85" href="https://www.tradingview.com/" target="_blank" rel="noreferrer"
         >TradingView Lightweight Charts™, Copyright (с) 2025 TradingView, Inc.</a
       >
     </footer>

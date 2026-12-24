@@ -1,19 +1,186 @@
 @import 'tailwindcss';
 
+/* Look: after Knowns UI's free (MIT) dark tokens, see THIRD_PARTY_NOTICES.md.
+   Red, blue and amber are taken: up, down and warning. */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
+
+  --color-background: #0a0a0a;
+  --color-surface: #0e0e0e; /* a docked group, between the page and its cards */
+  --color-card: #131313;
+  --color-popover: #171717;
+  --color-muted: #262626;
+  --color-foreground: #fafafa;
+  --color-muted-foreground: #a1a1a1;
+  --color-border: rgb(255 255 255 / 0.1);
+  --color-input: #6b6b6b; /* Knowns uses white 15%; a field's edge needs 3:1 */
+  --color-ring: #a1a1a1;
+  --color-primary: #e5e5e5;
+  --color-primary-foreground: #171717;
+
+  /* Parts of a whole. Checked for colour blindness and contrast on the card. */
+  --color-part-1: #199e70;
+  --color-part-2: #9085e9;
+  --color-part-rest: #71717a;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html,
 body {
   height: 100%;
   margin: 0;
-  background: #0b0b0e;
-  color: #e4e4e7;
+  background: var(--color-background);
+  color: var(--color-foreground);
   color-scheme: dark;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
-/* The theme's #626262 is 2.26:1 on the tab; this is the other group's 4.66:1. */
-.dockview-theme-dark {
-  --dv-inactivegroup-hiddenpanel-tab-color: #969696 !important;
+:where(button, a, select, input, summary):focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: 2px;
+}
+:where(button:not(:disabled), select:not(:disabled), summary) {
+  cursor: pointer;
+}
+
+@utility card {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+}
+@utility btn {
+  display: inline-flex;
+  min-height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding-inline: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-foreground);
+  transition: background-color 120ms var(--ease-out);
+  &:hover:not(:disabled) {
+    background: var(--color-muted);
+  }
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+@utility btn-outline {
+  border-color: var(--color-border);
+  background: var(--color-popover);
+}
+@utility btn-primary {
+  background: var(--color-primary);
+  color: var(--color-primary-foreground);
+  &:hover:not(:disabled) {
+    background: #fff;
+  }
+}
+@utility field {
+  min-height: 28px;
+  border: 1px solid var(--color-input);
+  border-radius: 8px;
+  background: var(--color-popover);
+  padding-inline: 8px;
+  color: var(--color-foreground);
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+/* The tone is the text colour; the fill is a tint of it. */
+@utility badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  padding: 1px 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@utility notice {
+  border: 1px solid rgb(251 191 36 / 0.25);
+  border-radius: 12px;
+  background: rgb(251 191 36 / 0.07);
+  padding: 10px 14px;
+  color: var(--color-amber-100);
+}
+/* A name that opens something. */
+@utility link {
+  min-height: 24px;
+  border-radius: 4px;
+  text-align: left;
+  color: var(--color-foreground);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.25);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+@utility grid-table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  & th {
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    color: var(--color-muted-foreground);
+  }
+  & td {
+    padding: 6px 10px;
+  }
+  & tbody tr {
+    border-top: 1px solid var(--color-border);
+    transition: background-color 120ms var(--ease-out);
+  }
+  & tbody tr:hover {
+    background: rgb(255 255 255 / 0.03);
+  }
+}
+
+/* The dock: dockview's own spaced theme for the shape, these colours on top. */
+.dock .dockview-theme-abyss-spaced {
+  --dv-spacing-padding: 0px;
+  --dv-border-radius: 14px;
+  --dv-tab-font-size: 13px;
+  --dv-tabs-and-actions-container-height: 42px;
+  --dv-group-view-background-color: var(--color-surface);
+  --dv-tabs-and-actions-container-background-color: var(--color-surface);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-muted);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--color-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-foreground);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-muted-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-muted-foreground);
+  --dv-separator-border: transparent;
+  --dv-active-sash-color: var(--color-input);
+  --dv-paneview-active-outline-color: var(--color-ring);
+  background: var(--color-background);
+}
+.dock .dockview-theme-abyss-spaced .dv-groupview {
+  border: 1px solid var(--color-border);
+}
+.dock .dv-view:has(> .dv-groupview) {
+  box-sizing: border-box;
+  padding: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
 }

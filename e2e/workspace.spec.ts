@@ -131,6 +131,32 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await expect(page.getByTestId('recorded-usd')).toHaveText('70.58%');
 });
 
+test('a closed panel comes back from the side buttons, and a reload keeps the widths', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const tab = page.locator('.dv-tab', { hasText: '관심종목' });
+  const side = page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '관심종목' });
+  const groupWidth = async () => (await page.locator('.dv-groupview', { has: tab }).boundingBox())!.width;
+  await expect(side).toHaveAttribute('aria-current', 'true');
+  await tab.locator('.dv-default-tab-action').click();
+  await expect(tab).toHaveCount(0);
+  await expect(side).not.toHaveAttribute('aria-current', 'true');
+  const saved = layoutSaved(page);
+  await side.click();
+  await expect(tab).toBeVisible();
+  await expect(side).toHaveAttribute('aria-current', 'true');
+  await saved;
+  const width = await groupWidth();
+  expect(width).toBeLessThan(400);
+  for (let i = 0; i < 3; i++) {
+    const again = layoutSaved(page).catch(() => {}); // restoring may save too
+    await page.reload();
+    await expect(tab).toBeVisible();
+    await Promise.race([again, page.waitForTimeout(900)]);
+  }
+  expect(Math.abs((await groupWidth()) - width)).toBeLessThan(1);
+});
+
 // The candles are really drawn: count hollow-red and solid-blue pixels.
 const painted = (page: Page) =>
   page.getByTestId('chart').evaluate((el) => {
@@ -248,6 +274,7 @@ test('a chart opened under a resting mouse shows the latest day, and the mouse t
   const date = page.getByTestId('chart-values').locator('div').first();
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   const name = page.getByRole('button', { name: 'Vanguard S&P 500 ETF' });
+  await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await name.boundingBox())!;
   await name.click();
   await expect.poll(() => painted(page)).toBe(true);

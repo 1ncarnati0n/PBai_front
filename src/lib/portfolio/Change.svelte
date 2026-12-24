@@ -33,63 +33,64 @@
 
 {#if failed}
   <p role="alert" class="mb-2 text-red-300">변화를 읽지 못했습니다: {failed}</p>
-  <button class="min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700" onclick={() => retries++}>다시 시도</button>
+  <button class="btn" onclick={() => retries++}>다시 시도</button>
 {:else if !view}
-  <p class="text-zinc-400">불러오는 중…</p>
+  <p class="text-muted-foreground">불러오는 중…</p>
 {:else}
   {#if view.baselines.length}
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <label for="change-from">비교할 기록</label>
       <select
         id="change-from"
-        class="min-h-6 rounded border border-zinc-500 bg-zinc-900 px-1 text-zinc-100"
+        class="field"
         value={view.from?.snapshotId ?? ''}
         onchange={(e) => (from = e.currentTarget.value)}
       >
         {#each view.baselines as b (b.snapshotId)}<option value={b.snapshotId}>{when(b.capturedAt)}</option>{/each}
       </select>
-      <span class="text-zinc-400">→ {when(view.to.capturedAt)}</span>
+      <span class="text-muted-foreground">→ {when(view.to.capturedAt)}</span>
     </div>
   {/if}
 
   {#if view.state === 'withheld'}
-    <p role="status" class="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 whitespace-pre-line text-amber-100">
+    <p role="status" class="notice mb-3 whitespace-pre-line">
       자료가 빠져 변화를 계산하지 않았습니다. {view.reason}
     </p>
   {:else if view.state === 'no_baseline'}
-    <p class="text-zinc-400">아직 비교할 기록이 없습니다. 새로고침할 때마다 기록이 하나씩 쌓이고, 다음 기록부터 비교할 수 있습니다.</p>
+    <p class="text-muted-foreground">아직 비교할 기록이 없습니다. 새로고침할 때마다 기록이 하나씩 쌓이고, 다음 기록부터 비교할 수 있습니다.</p>
   {/if}
 
   {#if c}
-    <dl class="mb-1 flex flex-wrap gap-x-6 gap-y-2 tabular-nums" data-testid="change-total">
+    <dl class="mb-2 grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2.5 tabular-nums [&>div]:card [&>div]:px-4 [&>div]:py-3 [&_dt]:text-xs" data-testid="change-total">
       <div>
-        <dt class="text-zinc-400">총자산 변화</dt>
-        <dd class="text-xl font-semibold {signClass(c.totalKrw)}">{krw(c.totalKrw, true)}원</dd>
-        <dd class="text-zinc-400">{krw(c.fromTotalKrw)} → {krw(c.toTotalKrw)}</dd>
+        <dt class="text-muted-foreground">총자산 변화</dt>
+        <dd class="text-xl font-semibold tracking-tight {signClass(c.totalKrw)}">{krw(c.totalKrw, true)}원</dd>
+        <dd class="text-xs text-muted-foreground">{krw(c.fromTotalKrw)} → {krw(c.toTotalKrw)}</dd>
       </div>
       <div>
-        <dt class="text-zinc-400">가격</dt>
-        <dd class="text-sm {signClass(c.priceKrw)}">{krw(c.priceKrw, true)}원</dd>
+        <dt class="text-muted-foreground">가격</dt>
+        <dd class="text-lg font-semibold tracking-tight {signClass(c.priceKrw)}">{krw(c.priceKrw, true)}원</dd>
       </div>
       <div>
-        <dt class="text-zinc-400">환율</dt>
-        <dd class="text-sm {signClass(c.fxKrw)}">{krw(c.fxKrw, true)}원</dd>
-        <dd class="text-zinc-400">{usd(c.fromFxUsdKrw)} → {usd(c.toFxUsdKrw)}</dd>
+        <dt class="text-muted-foreground">환율</dt>
+        <dd class="text-lg font-semibold tracking-tight {signClass(c.fxKrw)}">{krw(c.fxKrw, true)}원</dd>
+        <dd class="text-xs text-muted-foreground">{usd(c.fromFxUsdKrw)} → {usd(c.toFxUsdKrw)}</dd>
       </div>
       <div>
-        <dt class="text-zinc-400">입출금 등 나머지</dt>
-        <dd class="text-sm {signClass(c.otherKrw)}">{krw(c.otherKrw, true)}원</dd>
+        <dt class="text-muted-foreground">입출금 등 나머지</dt>
+        <dd class="text-lg font-semibold tracking-tight {signClass(c.otherKrw)}">{krw(c.otherKrw, true)}원</dd>
       </div>
     </dl>
-    <p class="mb-3 text-zinc-400">
+    <p class="mb-4 text-xs text-muted-foreground">
       나머지에는 입출금, 배당, 세금·수수료, 새로 산 뒤나 모두 팔기 전의 가격 변화가 섞여 있습니다. 국내 상장 해외 ETF의 환율 영향은 가격에 들어 있습니다.
     </p>
 
-    <h3 class="text-sm font-medium text-zinc-100">종목</h3>
+    <h3 class="font-medium text-foreground">종목</h3>
     {#if c.holdings.length}
-      <table class="mb-4 w-full tabular-nums" aria-label="종목별 변화">
-        <thead class="text-zinc-400">
-          <tr class="border-b border-zinc-800 text-right [&>th]:px-2 [&>th]:py-1 [&>th]:font-normal">
+      <div class="card mt-2 mb-4 overflow-x-auto">
+      <table class="grid-table" aria-label="종목별 변화">
+        <thead class="text-muted-foreground">
+          <tr class="text-right">
             <th class="text-left">종목</th>
             <th>수량</th>
             <th>평가 변화(원)</th>
@@ -100,14 +101,14 @@
         </thead>
         <tbody>
           {#each c.holdings as h (h.market + h.code)}
-            <tr class="border-b border-zinc-900 text-right [&>td]:px-2 [&>td]:py-1">
+            <tr class="text-right">
               <td class="text-left">
                 <button
-                  class="min-h-6 rounded text-left text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:decoration-zinc-100"
+                  class="link"
                   title="차트 열기"
                   onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
                 >
-                {#if STATUS[h.status]}<span class="ml-1 rounded bg-zinc-700 px-1 whitespace-nowrap text-zinc-100">{STATUS[h.status]}</span>{/if}
+                {#if STATUS[h.status]}<span class="ml-1 badge text-foreground">{STATUS[h.status]}</span>{/if}
               </td>
               <td>{h.fromQuantity === h.toQuantity ? qty(h.toQuantity) : `${qty(h.fromQuantity)} → ${qty(h.toQuantity)}`}</td>
               <td class={signClass(h.changeKrw)}>{krw(h.changeKrw, true)}</td>
@@ -118,27 +119,28 @@
           {/each}
         </tbody>
       </table>
+      </div>
     {:else}
-      <p class="mb-4 text-zinc-400">달라진 종목이 없습니다.</p>
+      <p class="mb-4 text-muted-foreground">달라진 종목이 없습니다.</p>
     {/if}
 
-    <h3 class="text-sm font-medium text-zinc-100">현금</h3>
+    <h3 class="mb-1 font-medium text-foreground">현금</h3>
     <ul class="mb-4 tabular-nums">
       {#each c.cash as m (m.currency)}
         <li>{m.currency === 'KRW' ? '원화' : '달러'} {native(m.from, m.currency)} → {native(m.to, m.currency)}</li>
       {/each}
     </ul>
 
-    <h3 class="text-sm font-medium text-zinc-100">자산별 노출 (배수 반영)</h3>
+    <h3 class="mb-1 font-medium text-foreground">자산별 노출 (배수 반영)</h3>
     <ul class="tabular-nums" aria-label="자산별 노출 변화">
       {#each c.underlyings as u (u.id)}
         <li class="flex max-w-md gap-3 py-0.5">
           <span class="flex-1">{u.label}</span>
-          <span class="text-zinc-400">{u.fromPct == null ? '배수 모름' : pct(u.fromPct)} → {u.toPct == null ? '배수 모름' : pct(u.toPct)}</span>
-          <span class="w-20 text-right text-zinc-100">{u.changePct == null ? '모름' : `${pct(u.changePct, true)}p`}</span>
+          <span class="text-muted-foreground">{u.fromPct == null ? '배수 모름' : pct(u.fromPct)} → {u.toPct == null ? '배수 모름' : pct(u.toPct)}</span>
+          <span class="w-20 text-right text-foreground">{u.changePct == null ? '모름' : `${pct(u.changePct, true)}p`}</span>
         </li>
       {/each}
     </ul>
   {/if}
-  {#if view.skipped}<p class="mt-3 text-zinc-400">현금이나 환율이 빠진 이전 기록 {view.skipped}개는 비교 목록에서 뺐습니다.</p>{/if}
+  {#if view.skipped}<p class="mt-3 text-muted-foreground">현금이나 환율이 빠진 이전 기록 {view.skipped}개는 비교 목록에서 뺐습니다.</p>{/if}
 {/if}
