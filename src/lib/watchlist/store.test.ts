@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import type { Api } from '#lib/api/client.ts';
-import { usableQuery, WatchlistStore } from './store.svelte.ts';
+import type { Api, Quote, WatchItem } from '#lib/api/client.ts';
+import { arrange, usableQuery, WatchlistStore, type Order } from './store.svelte.ts';
 
 it('leaves off a syllable still being typed', () => {
   expect(['삼ㅅ', '삼성', 'ㅅ', ' voo ', '미국 s'].map(usableQuery)).toEqual(['삼', '삼성', '', 'voo', '미국 s']);
@@ -76,4 +76,11 @@ it('keeps old prices when a read fails, and reads again for an item added meanwh
   release();
   await failed;
   expect([s.quote(item)?.last, s.quotesAsOf, s.quoteError, s.quoting]).toEqual(['1', 'then', 'down', false]);
+});
+
+it('arranges by change with unknown ones last, either way', () => {
+  const items = ['A', 'B', 'C', 'D'].map((code) => ({ market: 'US', code, name: code })) as WatchItem[];
+  const rates: Record<string, string | null> = { A: '-1.5', B: null, C: '10.2', D: '9.8' };
+  const codes = (o: Order) => arrange(items, o, (w) => ({ changeRatePct: rates[w.code] }) as Quote).map((w) => w.code).join('');
+  expect([codes('mine'), codes('up'), codes('down')]).toEqual(['ABCD', 'CDAB', 'ADCB']);
 });

@@ -11,12 +11,31 @@ export const sameSecurity = (a: Key | null | undefined, b: Key | null | undefine
  */
 export const usableQuery = (typed: string) => typed.replace(/[\u3131-\u318e]+$/, '').trim();
 
+export type Order = 'mine' | 'name' | 'up' | 'down';
+
+/** The items in the order to show. Numbers only decide the order; an unknown change goes last. */
+export function arrange(items: WatchItem[], order: Order, quote: (w: WatchItem) => Quote | undefined): WatchItem[] {
+  if (order === 'mine') return items;
+  if (order === 'name') return items.toSorted((a, b) => a.name.localeCompare(b.name, 'ko'));
+  const rate = (w: WatchItem) => {
+    const v = quote(w)?.changeRatePct;
+    return v == null ? null : +v;
+  };
+  return items.toSorted((a, b) => {
+    const [x, y] = [rate(a), rate(b)];
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return order === 'up' ? y - x : x - y;
+  });
+}
+
 export class WatchlistStore {
   items = $state.raw<WatchItem[] | null>(null);
   error = $state('');
   busy = $state(false);
   /** The item just removed, offered for undo. */
   removed = $state.raw<WatchItem | null>(null);
+
+  #removedFrom = 0;
 
   /** Prices of the last good read, kept when a later read fails. */
   quotes = $state.raw<Quote[]>([]);
@@ -74,8 +93,28 @@ export class WatchlistStore {
 
   async remove(item: WatchItem) {
     const { market, code } = item;
+    const at = this.items?.findIndex((i) => sameSecurity(i, item)) ?? 0;
     const done = await this.#run(() => this.#api.DELETE('/api/v1/watchlist/{market}/{code}', { params: { path: { market, code } } }));
-    if (done) this.removed = item;
+    if (done) [this.removed, this.#removedFrom] = [item, at];
+  }
+
+  /** Puts the item just removed back where it was. */
+  async undo() {
+    const item = this.removed;
+    if (!item) return;
+    await this.add(item);
+    if (!this.removed) await this.move(item, this.#removedFrom);
+  }
+
+  /** Moves an item to a place in the user's own order, at once here and then on the server. */
+  async move(item: Key, to: number) {
+    const before = this.items;
+    const from = before?.findIndex((i) => sameSecurity(i, item)) ?? -1;
+    if (!before || this.busy || from < 0 || to < 0 || to >= before.length || to === from) return;
+    const items = before.toSpliced(from, 1).toSpliced(to, 0, before[from]!);
+    this.items = items;
+    const body = { items: items.map(({ market, code }) => ({ market, code })) };
+    if (!(await this.#run(() => this.#api.PUT('/api/v1/watchlist', { body })))) this.items = before;
   }
 
   /** Searches; only the newest query's answer is kept. An empty query clears. */

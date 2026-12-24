@@ -9,6 +9,7 @@ export type ChangeView = components['schemas']['ChangeView'];
 export type DailyCapture = components['schemas']['DailyCaptureStatus'];
 export type History = components['schemas']['HistoryView'];
 export type Chart = components['schemas']['ChartView'];
+export type Indicator = components['schemas']['Definition'];
 export type SearchResult = components['schemas']['SearchResult'];
 export type Quote = components['schemas']['QuoteView'];
 export type WatchItem = components['schemas']['WatchItemBody'];

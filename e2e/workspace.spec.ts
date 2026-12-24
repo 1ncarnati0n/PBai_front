@@ -191,7 +191,7 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await expect(tab('차트')).toHaveClass(/dv-active-tab/);
   await expect(page.getByTestId('chart-title')).toContainText('KODEX 미국나스닥100(H)');
   await expect(page.getByTestId('chart-close')).toHaveText('16,100');
-  await expect(page.getByTestId('sma-120')).toHaveText('—'); // 90 bars: the long average stays unknown, not 0
+  await expect(page.getByTestId('study-sma:120')).toContainText('자료가 모자랍니다'); // 90 bars: the long average stays unknown, not 0
   await expect(page.getByRole('link', { name: /TradingView Lightweight Charts/ })).toBeVisible();
   expect(posts).toEqual(['/api/v1/charts/KR/379810/bar-sets']); // first view downloads once
 
@@ -211,7 +211,8 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
   await page.mouse.move(5, 5); // left where it clicked, the mouse would read the bar under it
   await expect(page.getByTestId('chart-close')).toHaveText('542.50');
-  await expect(page.getByTestId('sma-120')).not.toHaveText('—');
+  await expect(page.getByTestId('study-sma:120')).toHaveText(/MA 120\s+\d/);
+  await expect(page.getByTestId('average-price')).toHaveText('480.00'); // held, so its cost is on the chart
   await expect.poll(() => painted(page)).toBe(true);
   await page.mouse.move(700, 300);
   await page.screenshot({ path: 'test-results/chart.png' });
@@ -296,6 +297,84 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
   await page.reload(); // the list lives on the server
   await expect(watched).toHaveCount(2);
   await expect(page.getByRole('button', { name: '되돌리기' })).toHaveCount(0);
+
+  // The undone one is back in its place; the order can be changed by key or by drag, and stays.
+  await expect(watched.first()).toContainText('NAVER');
+  await page.getByRole('button', { name: /^NAVER 순서 바꾸기/ }).press('ArrowDown');
+  await expect(watched.nth(1)).toContainText('NAVER');
+  await expect(page.getByRole('button', { name: /^NAVER 순서 바꾸기/ })).toBeFocused();
+  await page.getByRole('button', { name: /^NAVER 순서 바꾸기/ }).dragTo(watched.first());
+  await expect(watched.first()).toContainText('NAVER');
+  await page.getByRole('button', { name: /^SPDR S&P 500 ETF 순서 바꾸기/ }).press('ArrowUp');
+  await expect(watched.first()).toContainText('SPDR');
+  await page.reload();
+  await expect(watched.first()).toContainText('SPDR');
+  await page.getByLabel('정렬').selectOption('이름순');
+  await expect(watched.first()).toContainText('NAVER');
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('indicators are added, tuned, hidden and removed, on daily or weekly bars, and a reload keeps them', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  const study = (key: string) => page.getByTestId(`study-${key}`);
+  const window = page.getByRole('dialog', { name: '지표' });
+  await expect(study('sma:20')).toBeVisible();
+
+  await page.getByRole('button', { name: '지표', exact: true }).click();
+  await window.getByLabel('지표 찾기').fill('볼린저');
+  await window.getByRole('button', { name: '볼린저밴드 추가', exact: true }).click();
+  await window.getByLabel('지표 찾기').fill('');
+  for (const name of ['RSI', 'MACD', '일목균형표', '거래량 이동평균']) await window.getByRole('button', { name: `${name} 추가`, exact: true }).click();
+  const period = window.getByLabel('RSI 기간');
+  await period.fill('9');
+  await period.press('Enter');
+  await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d+\.\d\d/);
+  await period.fill('0');
+  await period.press('Enter');
+  await expect(window.getByRole('alert')).toContainText('1부터 400까지의 정수');
+  await page.screenshot({ path: 'test-results/indicators.png' });
+  await page.keyboard.press('Escape');
+  await expect(window).toBeHidden();
+  await expect(study('bb:20:2')).toHaveText(/상단\s+[\d.]+\s+중심\s+[\d.]+\s+하단\s+[\d.]+/);
+  await expect(study('macd:12:26:9')).toHaveText(/차이.+MACD.+신호/s);
+
+  await page.screenshot({ path: 'test-results/chart-studies.png' });
+  // Each pane's name lies in its own pane, under the prices and the volume.
+  const y = async (key: string) => (await study(key).boundingBox())!.y;
+  const chart = (await page.getByTestId('chart').boundingBox())!;
+  await expect.poll(async () => (await y('rsi:9')) > chart.y + chart.height * 0.4 && (await y('macd:12:26:9')) > (await y('rsi:9')) + 30).toBe(true);
+
+  await page.getByRole('button', { name: '주', exact: true }).click();
+  await expect(page.getByTestId('chart-title')).toContainText('주봉');
+  const saved = layoutSaved(page);
+  await page.getByRole('button', { name: '로그 눈금' }).click();
+  await saved;
+  await page.screenshot({ path: 'test-results/chart-weekly.png' });
+  await page.reload();
+  await expect(page.getByTestId('chart-title')).toContainText('주봉');
+  await expect(page.getByRole('button', { name: '로그 눈금' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d/);
+
+  await study('rsi:9').getByRole('button').click();
+  await expect(window.getByLabel('RSI 기간')).toBeFocused();
+  await window.getByRole('button', { name: 'RSI 숨기기' }).click();
+  await expect(study('rsi:9')).toHaveCount(0);
+  await window.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
+  await expect(study('macd:12:26:9')).toHaveCount(0);
+
+  // Back to how a chart starts; the tests share one saved layout.
+  await window.getByRole('button', { name: '기본으로' }).click();
+  await expect(study('bb:20:2')).toHaveCount(0);
+  await expect(study('sma:60')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '로그 눈금' }).click();
+  const reset = layoutSaved(page);
+  await page.getByRole('button', { name: '일', exact: true }).click();
+  await reset;
+  await expect(page.getByTestId('chart-title')).toContainText('일봉');
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });
 

@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daily chart from one stored bar set */
+        /** Chart from one stored bar set */
         get: operations["getBarSetChart"];
         put?: never;
         post?: never;
@@ -113,7 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daily chart from the newest stored bar set; 404 until one is captured */
+        /** Chart from the newest stored bar set; 404 until one is captured */
         get: operations["getLatestChart"];
         put?: never;
         post?: never;
@@ -185,6 +185,23 @@ export interface paths {
         };
         /** Server version, data source and schema version */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every indicator a chart can ask for, with its parameters and lines */
+        get: operations["listIndicators"];
         put?: never;
         post?: never;
         delete?: never;
@@ -306,7 +323,8 @@ export interface paths {
         };
         /** The watchlist */
         get: operations["getWatchlist"];
-        put?: never;
+        /** Put the watchlist in a new order; 409 when it does not name exactly the current items */
+        put: operations["reorderWatchlist"];
         post?: never;
         delete?: never;
         options?: never;
@@ -488,14 +506,19 @@ export interface components {
             close: string;
             /**
              * Format: date
-             * @description Trading date in the market's own time zone
+             * @description Trading date in the market's own time zone; the first one of a week or month
              */
             date: string;
-            /** @description False when the trading day was not over at asOf; indicators skip such a bar */
+            /** @description False when the day, week or month was not over at asOf; indicators skip such a bar */
             finished: boolean;
             high: string;
             low: string;
             open: string;
+            /**
+             * Format: date
+             * @description Last trading date in the bar; the same as date for a daily bar
+             */
+            through: string;
             /** @description 0 on a halted day */
             volume: string;
         };
@@ -508,12 +531,18 @@ export interface components {
              */
             asOf: string;
             barSetId: string;
-            /** @description Oldest first */
+            /** @description Oldest first. The first week or month may be partial, when the download began inside it */
             bars: components["schemas"]["ChartBar"][];
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            /** @description Dates after the last bar for lines drawn ahead: weekdays, so holidays are not left out */
+            futureDates: string[];
             indicatorVersion: string;
+            /** @description The requested indicators, in the requested order */
+            indicators: components["schemas"]["IndicatorView"][];
+            /** @enum {string} */
+            interval: "day" | "week" | "month";
             /** @enum {string} */
             market: "KR" | "US";
             /** @description Who supplied and adjusted the prices: mock, toss or kis */
@@ -573,6 +602,27 @@ export interface components {
             reason: string;
             /** @enum {string} */
             state: "allowed" | "estimated" | "withheld";
+        };
+        Definition: {
+            /** @description Two line ids whose gap is shaded, or empty */
+            fill: string[];
+            /** @enum {string} */
+            group: "trend" | "band" | "momentum" | "volatility" | "volume";
+            id: string;
+            /** @description Customary reference levels, not advice */
+            levels: number[];
+            lines: components["schemas"]["LineDef"][];
+            name: string;
+            /**
+             * @description Drawn over the prices, over the volume, or in a pane of its own
+             * @enum {string}
+             */
+            pane: "price" | "volume" | "own";
+            params: components["schemas"]["Parameter"][];
+            /** @description Name for a chart legend */
+            short: string;
+            /** @description What it shows and how it is calculated here */
+            summary: string;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -721,6 +771,39 @@ export interface components {
             track: "krw_track" | "usd_direct_track";
             trackWeightPct: string;
         };
+        IndicatorLine: {
+            id: string;
+            /**
+             * Format: int64
+             * @description Draw value i at bar i+offset
+             */
+            offset: number;
+            /** @description One per bar; null when unknown: warm-up, undefined, or an unfinished bar */
+            values: (string | null)[];
+        };
+        IndicatorView: {
+            id: string;
+            /** @description The indicator with every parameter written out, such as bb:20:2 */
+            key: string;
+            lines: components["schemas"]["IndicatorLine"][];
+            params: number[];
+        };
+        IndicatorsOutputBody: {
+            indicators: components["schemas"]["Definition"][];
+            /**
+             * Format: int64
+             * @description How many one chart may ask for
+             */
+            max: number;
+            /** @description Changes when a formula changes any result */
+            version: string;
+        };
+        LineDef: {
+            id: string;
+            /** @enum {string} */
+            kind: "line" | "histogram" | "dots";
+            label: string;
+        };
         MarketExposure: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
             grossPct: string | null;
@@ -736,9 +819,27 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        OrderInputBody: {
+            /** @description Every item of the watchlist once, in the new order */
+            items: components["schemas"]["WatchKeyBody"][];
+        };
         OwnLimit: {
             maxPct: string;
             underlying: string;
+        };
+        Parameter: {
+            /** Format: double */
+            default: number;
+            label: string;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            min: number;
+            /**
+             * Format: double
+             * @description 1 for whole numbers
+             */
+            step: number;
         };
         PortfolioView: {
             accountId: string;
@@ -827,7 +928,7 @@ export interface components {
             values: (string | null)[];
             /**
              * Format: int64
-             * @description Trading days averaged
+             * @description Bars averaged
              */
             window: number;
         };
@@ -918,8 +1019,13 @@ export interface components {
             market: "KR" | "US";
             name: string;
         };
+        WatchKeyBody: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+        };
         WatchlistOutputBody: {
-            /** @description In the order they were added */
+            /** @description In the user's order; a new item goes last */
             items: components["schemas"]["WatchItemBody"][];
         };
         WorkspaceBody: {
@@ -1083,7 +1189,12 @@ export interface operations {
     };
     getBarSetChart: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 /** @description Bar set id */
@@ -1115,7 +1226,12 @@ export interface operations {
     };
     captureBars: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 market: "KR" | "US";
@@ -1148,7 +1264,12 @@ export interface operations {
     };
     getLatestChart: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 market: "KR" | "US";
@@ -1352,6 +1473,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listIndicators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorsOutputBody"];
                 };
             };
             /** @description Error */
@@ -1634,6 +1784,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    reorderWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

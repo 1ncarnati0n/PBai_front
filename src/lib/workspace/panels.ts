@@ -2,6 +2,7 @@ import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
 import Chart from '#lib/charts/Chart.svelte';
+import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
@@ -46,8 +47,11 @@ export function createPanel(name: string, { api, store, chart, open, showChart }
       }
       if (name === 'chart') {
         const saved = securityFrom(params); // the layout remembers what was on the chart
-        if (saved && !chart.security) chart.select(saved);
-        instance = mount(Chart, { target: element, props: { store: chart, onpick: () => open('holdings') } });
+        if (saved && !chart.security) {
+          chart.settings = settingsFrom(params);
+          chart.select(saved);
+        }
+        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings') } });
         return;
       }
       if (name === 'classification') {

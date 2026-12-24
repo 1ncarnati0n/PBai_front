@@ -43,9 +43,15 @@
     };
     const showChart = (s: Security) => {
       chart.select(s);
-      open('chart').api.updateParameters(s); // saved with the layout
+      open('chart');
+      remember();
+    };
+    // What is on the chart, and how, is saved with the layout.
+    const remember = () => {
+      dv.getPanel('chart')?.api.updateParameters({ ...chart.security, settings: chart.settings });
       scheduleSave();
     };
+    chart.onsettings = remember;
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
     const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart }) });
     // Never save before the saved layout has been read: a failed load must not
