@@ -175,6 +175,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns, drawdowns and volatility of stored daily closes over the days all of them traded; one security measures a span of its own */
+        get: operations["compareSecurities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/concentration-limits": {
         parameters: {
             query?: never;
@@ -659,6 +676,64 @@ export interface components {
             ratePct: string;
             /** @description Last day it applies; empty when open-ended */
             until: string;
+        };
+        CompareItem: {
+            adjusted: boolean;
+            /**
+             * Format: date-time
+             * @description When the bars were downloaded
+             */
+            asOf: string;
+            barSetId: string;
+            code: string;
+            /**
+             * @description Returns are in this currency; exchange rates are not applied
+             * @enum {string}
+             */
+            currency: "KRW" | "USD";
+            /**
+             * Format: int64
+             * @description Trading days after the first close
+             */
+            days: number;
+            endClose: string;
+            /** @description First stored date */
+            firstDate: string;
+            /** @description Last stored date with a finished bar */
+            lastDate: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description Largest fall from an earlier close within the period; 0 when it never fell */
+            maxDrawdownPct: string;
+            /** @description Where that fall began; empty when it never fell */
+            peakDate: string;
+            provider: string;
+            /** @description Last close over the first, less one, in percent. Price only: dividends are not added */
+            returnPct: string;
+            startClose: string;
+            /** @description Where it ended; empty when it never fell */
+            troughDate: string;
+            /** @description Return since from in percent, one per date; null on a day it did not trade */
+            values: (string | null)[];
+            /** @description Sample standard deviation of daily log returns, over 252 days a year, as the hv indicator; null under 20 returns */
+            volatilityPct: string | null;
+        };
+        CompareView: {
+            /** @description Every date from from to to on which any of them traded */
+            dates: string[];
+            /** @description First compared date; empty while missing is not */
+            from: string;
+            /** @description In the requested order */
+            items: components["schemas"]["CompareItem"][];
+            /** @description Securities without a stored bar set. When any, nothing is compared: capture them and ask again */
+            missing: components["schemas"]["ComparedKey"][];
+            /** @description Last compared date */
+            to: string;
+        };
+        ComparedKey: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
         };
         Concentration: {
             /** @description Largest exposure first */
@@ -1759,6 +1834,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    compareSecurities: {
+        parameters: {
+            query: {
+                /** @description Repeat for each one: market and code, such as KR:005930 */
+                security: string[];
+                /** @description Compare from this date on; the first shared one when empty */
+                from?: string;
+                /** @description Compare up to this date; the last shared one when empty */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareView"];
+                };
             };
             /** @description Error */
             default: {

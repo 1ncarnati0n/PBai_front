@@ -4,6 +4,8 @@ import type { Api } from '#lib/api/client.ts';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
+import Compare from '#lib/compare/Compare.svelte';
+import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
@@ -16,6 +18,7 @@ import Placeholder from './Placeholder.svelte';
 export const PANELS = {
   watchlist: { title: '관심종목', note: '' },
   chart: { title: '차트', note: '' },
+  compare: { title: '비교', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' }
 } as const;
@@ -26,12 +29,13 @@ export type PanelContext = {
   api: Api;
   store: PortfolioStore;
   chart: ChartStore;
+  compare: CompareStore;
   open: (name: PanelName) => void;
   showChart: (s: Security) => void;
   toggleMaximized: () => void;
 };
 
-export function createPanel(name: string, { api, store, chart, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, compare, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
@@ -52,7 +56,16 @@ export function createPanel(name: string, { api, store, chart, open, showChart, 
           chart.settings = settingsFrom(params);
           chart.select(saved);
         }
-        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), onmaximize: toggleMaximized } });
+        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
+        return;
+      }
+      if (name === 'compare') {
+        const saved = choiceFrom(params);
+        if (saved.items.length && !compare.choice.items.length) {
+          compare.choice = saved;
+          compare.load();
+        }
+        instance = mount(Compare, { target: element, props: { store: compare, portfolio: store, lists: new WatchlistStore(api), onchart: showChart } });
         return;
       }
       if (name === 'classification') {

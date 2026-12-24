@@ -15,27 +15,31 @@
     type LogicalRange,
     type SeriesType
   } from 'lightweight-charts';
-  import type { Chart } from '#lib/api/client.ts';
+  import type { Chart, Comparison } from '#lib/api/client.ts';
+  import type { CompareStore } from '#lib/compare/store.svelte.ts';
   import { DASH, krw, native, num, pct, qty, signClass } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
-  import { COLORS, frame } from './colors.ts';
+  import { COLORS, DASHES, frame } from './colors.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
   import { defOf, label, lineLook, type Interval, type Study } from './studies.ts';
+  import { SpanMark } from './span.ts';
   import Studies from './Studies.svelte';
 
-  let { store, portfolio, onpick, onmaximize }: { store: ChartStore; portfolio: PortfolioStore; onpick: () => void; onmaximize: () => void } = $props();
+  let {
+    store,
+    portfolio,
+    compare,
+    oncompare,
+    onpick,
+    onmaximize
+  }: { store: ChartStore; portfolio: PortfolioStore; compare: CompareStore; oncompare: () => void; onpick: () => void; onmaximize: () => void } = $props();
 
   // Direction and lines never rest on colour alone: rising candles are hollow,
   // and each indicator line has a dash.
-  const DASHES = [
-    { style: LineStyle.Solid, dash: '' },
-    { style: LineStyle.Dashed, dash: '6 4' },
-    { style: LineStyle.Dotted, dash: '2 2' }
-  ] as const;
   const INTERVALS = [
     { id: 'day', label: '일' },
     { id: 'week', label: '주' },
@@ -69,6 +73,12 @@
   let moved = false;
   // Behind another tab the chart has no width, and a range set then is lost.
   let rangeDue = false;
+
+  // Measuring: two bars chosen on the chart, and what the backend says happened between them.
+  let measuring = $state(false);
+  let ends = $state.raw<number[]>([]);
+  let measured = $state.raw<{ view: Comparison | null; error: string } | null>(null);
+  const mark = new SpanMark();
 
   const data = $derived(store.data);
   const index = $derived(data ? Math.min(hovered ?? Infinity, data.bars.length - 1) : -1);
@@ -109,6 +119,7 @@
     chart.timeScale().subscribeVisibleLogicalRangeChange(markExtremes);
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
+    candles.attachPrimitive(mark);
     chart.subscribeCrosshairMove((e) => {
       if (e.sourceEvent && !moved) {
         chart!.clearCrosshairPosition();
@@ -136,7 +147,8 @@
   // Numbers here only place pixels. Every figure shown as text below comes from
   // the backend's decimal strings.
   function draw(d: Chart | null) {
-    hovered = null;
+    hovered = measured = null;
+    ends = [];
     moved = false;
     const bars = d?.bars ?? [];
     const currency = d?.currency ?? 'KRW';
@@ -291,7 +303,44 @@
     averageLine = held ? candles.createPriceLine({ price: +held.avgPrice, color: colors.line, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: '평균단가' }) : undefined;
   });
 
+  /** Takes one end of the span to measure; a third choice starts over. */
+  async function pick(i: number) {
+    const [bars, security] = [data?.bars, store.security];
+    if (!bars || !security || i < 0 || i >= bars.length || (ends.length === 1 && i === ends[0])) return;
+    measured = null;
+    if (ends.length !== 1) return void (ends = [i]);
+    const mine = (ends = [ends[0]!, i].sort((a, b) => a - b));
+    // A week or month closes on its last day.
+    const answer = await store.measure(security, bars[mine[0]!]!.through, bars[mine[1]!]!.through);
+    if (mine === ends) measured = answer;
+  }
+  // Not the library's click: it takes a second one within half a second for a double click and drops it.
+  let pressed = { x: 0, y: 0 };
+  function clicked(e: MouseEvent) {
+    const x = e.clientX - host.getBoundingClientRect().left;
+    const dragged = Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4;
+    if (!measuring || dragged || x > chart!.timeScale().width()) return;
+    const i = chart!.timeScale().coordinateToLogical(x);
+    if (i !== null) pick(i);
+  }
+  function toggleMeasure() {
+    measuring = !measuring;
+    ends = [];
+    measured = null;
+  }
+  $effect(() => {
+    if (!ready) return;
+    const [a, b = hovered ?? a] = ends;
+    mark.set(measuring && a !== undefined ? [a, b!] : null, colors.line);
+  });
+
   function step(e: KeyboardEvent) {
+    if (measuring && (e.key === 'Enter' || e.key === 'Escape')) {
+      e.preventDefault();
+      if (e.key === 'Enter') pick(index);
+      else toggleMeasure();
+      return;
+    }
     const last = (data?.bars.length ?? 0) - 1;
     if (!data || last < 0) return;
     const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last }[e.key];
@@ -372,10 +421,20 @@
         {#each SPANS[data.interval] as [name, count] (name)}<button class="btn px-2" onclick={() => view(count)}>{name}</button>{/each}
       </span>
       <button class="btn px-2 {store.settings.log ? 'bg-muted' : 'text-muted-foreground'}" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
-      <button class="btn btn-outline ml-auto" onclick={() => studies.open()}><Icon name="study" size={14} />지표</button>
+      <span class="ml-auto flex gap-1.5">
+      <button class="btn btn-outline {measuring ? 'bg-muted!' : ''}" aria-pressed={measuring} title="두 봉 사이의 수익률, 최대 낙폭, 변동성을 잽니다" onclick={toggleMeasure}><Icon name="measure" size={14} />구간 재기</button>
+      <button
+        class="btn btn-outline"
+        title="이 종목을 비교에 넣고 비교 화면을 엽니다"
+        onclick={() => {
+          oncompare();
+          if (store.security) compare.add(store.security);
+        }}><Icon name="compare" size={14} />비교</button
+      >
+      <button class="btn btn-outline" onclick={() => studies.open()}><Icon name="study" size={14} />지표</button>
       <button class="btn btn-outline px-2" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}
         ><Icon name={store.maximized ? 'shrink' : 'expand'} size={14} /></button
-      >
+      ></span>
     </div>
   {/if}
   <Studies bind:this={studies} {store} />
@@ -410,6 +469,28 @@
     {/if}
   {/if}
 
+  {#if data && measuring}
+    <div class="mx-4 mb-2 flex min-h-9 items-center gap-3 rounded-[10px] bg-muted/60 py-1 pr-1 pl-3 text-xs" role="status" data-testid="measure">
+      {#if measured?.error}
+        <span class="flex-1 text-danger">재지 못했습니다: {measured.error}</span>
+      {:else if measured?.view}
+        {const { from, to } = $derived(measured.view)}
+        {const m = $derived(measured.view.items[0]!)}
+        <dl class="flex flex-1 flex-wrap gap-x-4 gap-y-1 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-1.5">
+          <div><dt class="sr-only">기간</dt><dd>{from} ~ {to}</dd><dd class="text-muted-foreground!">{m.days}거래일{data.bars[ends[1]!]?.finished === false ? ' · 미완성 봉 제외' : ''}</dd></div>
+          <div><dt>수익률</dt><dd><span class="font-medium {signClass(m.returnPct)}">{pct(m.returnPct, true)}</span></dd><dd class="text-muted-foreground!">{price(m.startClose)} → {price(m.endClose)}</dd></div>
+          <div><dt>최대 낙폭</dt><dd>{pct(m.maxDrawdownPct)}</dd>{#if m.peakDate}<dd class="text-muted-foreground!">{m.peakDate.slice(5)} → {m.troughDate.slice(5)}</dd>{/if}</div>
+          <div><dt>변동성(연)</dt><dd>{m.volatilityPct == null ? '20거래일 미만' : pct(m.volatilityPct)}</dd></div>
+        </dl>
+      {:else}
+        <span class="flex-1 text-muted-foreground">
+          {#if ends.length === 2}재는 중…{:else if ends.length}<span class="text-foreground">{data.bars[ends[0]!]?.through}</span> 종가부터입니다. 끝 봉을 누르세요.{:else}차트에서 시작 봉을 누르세요. 키보드는 화살표로 옮기고 Enter를 누릅니다.{/if}
+        </span>
+      {/if}
+      <button class="btn px-2" aria-label="구간 재기 끝내기" title="끝내기" onclick={toggleMeasure}><Icon name="close" size={14} /></button>
+    </div>
+  {/if}
+
   <div class="relative min-h-0 flex-1">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
@@ -419,7 +500,8 @@
       aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
       onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
-      onpointerdowncapture={() => (moved = true)}
+      onpointerdowncapture={(e) => ((moved = true), (pressed = { x: e.clientX, y: e.clientY }))}
+      onclick={clicked}
       onkeydown={step}
       onblur={leave}
       data-testid="chart"

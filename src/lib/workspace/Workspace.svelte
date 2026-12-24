@@ -6,6 +6,7 @@
   import 'dockview/dist/styles/dockview.css';
   import type { Api } from '#lib/api/client.ts';
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
+  import { CompareStore } from '#lib/compare/store.svelte.ts';
   import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import { createPanel, PANELS, type PanelName } from './panels';
@@ -25,6 +26,7 @@
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
     dv.getPanel('watchlist')?.api.setSize({ width: Math.max(260, Math.min(340, host.clientWidth * 0.26)) });
+    dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
     dv.getPanel('chart')?.api.setActive();
@@ -33,11 +35,16 @@
   onMount(() => {
     const store = new PortfolioStore(api);
     const chart = new ChartStore(api);
+    const compare = new CompareStore(api);
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
-      const panel =
-        dv.getPanel(name) ??
-        dv.addPanel({ id: name, component: name, title: PANELS[name].title, ...(name === 'watchlist' && { position: { direction: 'left' as const }, initialWidth: 340 }) });
+      // It joins the wide panels as a tab; the watchlist is a column of its own.
+      const beside = NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
+      const place =
+        name === 'watchlist'
+          ? { position: { direction: 'left' as const }, initialWidth: 340 }
+          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const } };
+      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title, ...place });
       panel.api.setActive();
       return panel;
     };
@@ -52,13 +59,17 @@
       scheduleSave();
     };
     chart.onsettings = remember;
+    compare.onchange = () => {
+      dv.getPanel('compare')?.api.updateParameters({ ...compare.choice });
+      scheduleSave();
+    };
     const toggleMaximized = () => {
       const panel = dv.getPanel('chart');
       if (panel?.api.isMaximized()) panel.api.exitMaximized();
       else panel?.api.maximize();
     };
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
-    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, open, showChart, toggleMaximized }) });
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, compare, open, showChart, toggleMaximized }) });
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;

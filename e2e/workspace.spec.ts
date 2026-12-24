@@ -844,3 +844,69 @@ test('the ledger says what was put in, what came of it, and lists the transactio
   await client.getByRole('button', { name: '새로고침' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '거래내역을 읽지 못했습니다' })).toBeVisible();
 });
+
+test('securities are compared over the days they share, and a reload keeps the choice', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  // From the chart, into a comparison.
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await page.getByRole('toolbar', { name: '차트 도구' }).getByRole('button', { name: '비교' }).click();
+  await expect(page.locator('.dv-tab', { hasText: '비교' })).toHaveClass(/dv-active-tab/);
+  const rows = page.getByRole('table', { name: '비교 결과' }).locator('tbody tr');
+  await expect(rows).toHaveCount(1);
+
+  await page.getByRole('button', { name: '종목 추가' }).click();
+  const window = page.getByRole('dialog', { name: '비교할 종목' });
+  await window.getByRole('button', { name: 'KODEX 미국나스닥100(H) 비교에 추가' }).first().click();
+  await window.getByLabel('비교할 종목 찾기').fill('naver');
+  await window.getByRole('button', { name: 'NAVER 비교에 추가' }).click();
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(3);
+  await page.getByRole('toolbar', { name: '비교 도구' }).getByText('1년').click();
+  // 90 bars of one hold all of them to its first day.
+  await expect(page.getByText(/KODEX 미국나스닥100\(H\) 자료가 .* 모두 그날부터 견줍니다/)).toBeVisible();
+  await expect(rows.first()).toContainText(/[+-]\d+\.\d\d%/);
+
+  // Everything starts at nought on the first shared day.
+  await page.getByTestId('compare-chart').focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('compare-values').getByText(/^\s*0\.00%\s*$/)).toHaveCount(3);
+  await page.keyboard.press('End');
+  await page.screenshot({ path: 'test-results/compare.png' });
+
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && r.request().postDataJSON().layout.panels?.compare?.params?.items?.length === 2);
+  await page.getByRole('button', { name: 'NAVER 비교에서 빼기' }).click();
+  await saved;
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('a span of the chart is measured between two bars', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('total-krw')).toBeVisible(); // the comparison before it lists the same names
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await expect(page.getByTestId('chart-close')).toHaveText('542.50');
+  await page.getByRole('button', { name: '구간 재기', exact: true }).click();
+  const strip = page.getByTestId('measure');
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  const at = (x: number) => page.mouse.click(box.x + box.width * x, box.y + box.height * 0.3);
+  await page.mouse.move(box.x + 50, box.y + 60);
+  await at(0.3);
+  await expect(strip).toContainText('끝 봉을 누르세요');
+  await at(0.7);
+  await expect(strip).toContainText(/수익률\s*[+-]?\d+\.\d\d%/);
+  await expect(strip).toContainText(/변동성\(연\)\s*\d+\.\d\d%/);
+  await page.screenshot({ path: 'test-results/measure.png' });
+
+  // The same by keyboard, over one day: too short for a yearly volatility.
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'ArrowLeft', 'ArrowLeft', 'Enter', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
+  await expect(strip).toContainText('1거래일');
+  await expect(strip).toContainText('20거래일 미만');
+  await page.keyboard.press('Escape');
+  await expect(strip).toHaveCount(0);
+});

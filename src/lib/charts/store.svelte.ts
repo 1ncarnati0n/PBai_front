@@ -1,4 +1,4 @@
-import type { Api, Chart, Indicator } from '#lib/api/client.ts';
+import type { Api, Chart, Comparison, Indicator } from '#lib/api/client.ts';
 import { DEFAULTS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
@@ -53,6 +53,16 @@ export class ChartStore {
       else this.catalogError = problemText(error, response);
     } catch {
       this.catalogError = OFFLINE;
+    }
+  }
+
+  /** What the price did between two dates, from the stored daily bars. */
+  async measure({ market, code }: Security, from: string, to: string): Promise<{ view: Comparison | null; error: string }> {
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/compare', { params: { query: { security: [`${market}:${code}`], from, to } } });
+      return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
+    } catch {
+      return { view: null, error: OFFLINE };
     }
   }
 

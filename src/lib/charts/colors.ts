@@ -1,3 +1,4 @@
+import { LineStyle } from 'lightweight-charts';
 import type { Theme } from '#lib/theme.svelte.ts';
 
 // The chart paints on a canvas, which cannot read the CSS tokens.
@@ -25,6 +26,13 @@ export const COLORS: Record<Theme, { up: string; down: string; lines: string[]; 
     edge: 'rgba(0,0,0,0.14)'
   }
 };
+
+/** Lines never rest on colour alone. */
+export const DASHES = [
+  { style: LineStyle.Solid, dash: '' },
+  { style: LineStyle.Dashed, dash: '6 4' },
+  { style: LineStyle.Dotted, dash: '2 2' }
+] as const;
 
 /** Chart options that depend on the theme, for createChart and applyOptions. */
 export const frame = (theme: Theme) => {

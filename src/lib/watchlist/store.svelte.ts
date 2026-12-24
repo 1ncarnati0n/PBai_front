@@ -80,8 +80,11 @@ export class WatchlistStore {
     }
   }
 
+  /** Reads the list alone, without prices. */
+  read = () => this.#run(() => this.#api.GET('/api/v1/watchlist'));
+
   async open() {
-    if (!this.items && !(await this.#run(() => this.#api.GET('/api/v1/watchlist')))) return;
+    if (!this.items && !(await this.read())) return;
     await this.refreshQuotes();
   }
 
