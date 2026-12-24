@@ -62,9 +62,9 @@
       </p>
       <p class="text-xs text-muted-foreground">가격, 환율, 배당, 비용을 모두 합친 결과</p>
     </Stat>
-    <Stat label="받은 배당 · 이자 (세후)">
+    <Stat label="받은 배당 (세후)">
       <p class="text-lg font-semibold tracking-tight text-foreground tabular-nums">{krw(view.total.dividendsKrw)}원</p>
-      <p class="text-xs text-muted-foreground tabular-nums">이자 {krw(view.total.interestKrw)}원</p>
+      <p class="text-xs text-muted-foreground tabular-nums">이자는 따로 {krw(view.total.interestKrw)}원</p>
     </Stat>
     <Stat label="낸 수수료 · 세금">
       <p class="text-lg font-semibold tracking-tight text-foreground tabular-nums">{krw(view.total.costsKrw)}원</p>
