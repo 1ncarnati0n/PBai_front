@@ -32,7 +32,7 @@ export function toSpec(d: Draft): BacktestSpec | null {
   };
 }
 
-const SHORT: Record<AssetId, string> = { us_stock: '미국 주식', exus_stock: '선진국 주식', us_bond: '10년 국채', us_bill: '단기국채' };
+export const SHORT: Record<AssetId, string> = { us_stock: '미국 주식', exus_stock: '선진국 주식', us_bond: '10년 국채', us_bill: '단기국채' };
 const RESTORE = { none: '', monthly: ' · 달마다 되돌림', yearly: ' · 해마다 되돌림' } as const;
 /** One line that tells attempts apart. */
 export const describe = (s: BacktestSpec) =>

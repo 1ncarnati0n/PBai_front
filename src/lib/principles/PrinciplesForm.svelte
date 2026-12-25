@@ -172,8 +172,7 @@
         </section>
 
         <section class="card p-4">
-          {@render heading('전략 갱신', '책과 새 연구로 전략을 고칠 때, 시스템이 어디까지 스스로 할지 정합니다.')}
-          {#if !view.strategyUpdatesRun}<p class="notice mb-3">이 기능은 아직 작동하지 않습니다. 고른 값만 저장해 둡니다.</p>{/if}
+          {@render heading('전략 갱신', '전략 화면에 새 전략을 적었을 때, 시스템이 어디까지 스스로 할지 정합니다.')}
           <div class="flex flex-col gap-3">
             <div class="flex flex-wrap items-center gap-2"><span class="w-32">스스로 할 단계</span><Segmented label="스스로 할 단계" options={STEPS} bind:value={draft.strategyAutomation} /></div>
             <div class="flex flex-wrap items-center gap-2">

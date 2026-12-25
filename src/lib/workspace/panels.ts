@@ -10,6 +10,7 @@ import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+import Strategies from '#lib/strategies/Strategies.svelte';
 import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
 import Watchlist from '#lib/watchlist/Watchlist.svelte';
 import Placeholder from './Placeholder.svelte';
@@ -22,7 +23,8 @@ export const PANELS = {
   compare: { title: '비교', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' },
-  backtest: { title: '백테스트', note: '' }
+  backtest: { title: '백테스트', note: '' },
+  strategies: { title: '전략', note: '' }
 } as const;
 
 export type PanelName = keyof typeof PANELS;
@@ -76,6 +78,10 @@ export function createPanel(name: string, { api, store, chart, compare, open, sh
       }
       if (name === 'backtest') {
         instance = mount(Backtest, { target: element, props: { api } });
+        return;
+      }
+      if (name === 'strategies') {
+        instance = mount(Strategies, { target: element, props: { api, onbacktest: () => open('backtest') } });
         return;
       }
       // A layout saved by a newer build may name a panel this build lacks.

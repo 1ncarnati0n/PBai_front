@@ -642,6 +642,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every registered strategy, where it stands, and which is in use */
+        get: operations["listStrategies"];
+        put?: never;
+        /** Write a strategy down before it is judged; the principles decide how far it then goes by itself */
+        post: operations["registerStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Go back to the strategy in use before this one, or to none */
+        post: operations["revertStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put it in use for a share of the accounts. 428 says what that means until confirmed. Orders nothing */
+        post: operations["approveStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give up on one that is not in use; its record stays */
+        post: operations["dropStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start following it on real prices, without money */
+        post: operations["startStrategyPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the backtest its card describes and hold it to the card's conditions */
+        post: operations["testStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/underlyings/{market}/{code}": {
         parameters: {
             query?: never;
@@ -762,7 +865,7 @@ export interface components {
             closedAt: string | null;
             id: string;
             /** @enum {string} */
-            kind: "drawdown" | "risk_cap" | "concentration" | "drift" | "capture";
+            kind: "drawdown" | "risk_cap" | "concentration" | "drift" | "capture" | "strategy";
             /** @description The figures as they were when it opened */
             message: string;
             /** Format: date-time */
@@ -777,6 +880,16 @@ export interface components {
             alerts: components["schemas"]["Alert"][];
             /** Format: int64 */
             unread: number;
+        };
+        ApproveInput: {
+            /** @description The user has read what a first request was refused with (428) */
+            confirmed: boolean;
+            /** @description The strategy in use as the caller saw it; empty for none */
+            current: string;
+            /** @description Why */
+            note: string;
+            /** @description Of the brokerage accounts */
+            sharePct: string;
         };
         ArrangeInputBody: {
             /** @description Every group in the new order; one left out is gone. None when absent */
@@ -1510,6 +1623,14 @@ export interface components {
             /** @description Changes when a formula changes any result */
             version: string;
         };
+        Instrument: {
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+        };
         LedgerEntry: {
             /** @description Reverses a row that is no longer listed */
             cancelled: boolean;
@@ -1641,6 +1762,51 @@ export interface components {
         OwnLimit: {
             maxPct: string;
             underlying: string;
+        };
+        PaperCheck: {
+            detail: string;
+            /** @enum {string} */
+            id: "time" | "decisions" | "replay" | "data" | "revised" | "official";
+            label: string;
+            /**
+             * @description wait and bad stand in the way of approval; note does not
+             * @enum {string}
+             */
+            state: "ok" | "wait" | "bad" | "note";
+        };
+        PaperDecision: {
+            /** @description Different from the month before */
+            changed: boolean;
+            /** @description The month end it was made on */
+            date: string;
+            /** @description Recorded after the day it should have been traded */
+            late: boolean;
+            /** @description Time to restore the weights */
+            rebalance: boolean;
+            /** Format: date-time */
+            recordedAt: string;
+            weights: components["schemas"]["BacktestWeight"][];
+        };
+        PaperView: {
+            changePct: string;
+            checks: components["schemas"]["PaperCheck"][];
+            dates: string[];
+            /** @description Newest first */
+            decisions: components["schemas"]["PaperDecision"][];
+            /** @description Below its highest close now */
+            drawdownPct: string;
+            /** @description Its first close, where it is worth 100 */
+            from: string;
+            holding: components["schemas"]["BacktestWeight"][];
+            /** @description The month end whose decision holds now */
+            holdingFrom: string;
+            /** @description Follows invented prices */
+            mock: boolean;
+            /** @description It can be approved */
+            ready: boolean;
+            to: string;
+            /** @description In dollars after trading costs, without dividends */
+            values: string[];
         };
         Parameter: {
             /** Format: double */
@@ -1909,6 +2075,12 @@ export interface components {
             since: string;
             totalKrw: string | null;
         };
+        RevertStrategyInputBody: {
+            /** @description The strategy in use as the caller saw it */
+            current: string;
+            /** @description Why */
+            note: string;
+        };
         Risk: {
             /** @description Now against the highest point on record; 0 at the top, negative below it */
             drawdownPct: string;
@@ -1988,6 +2160,120 @@ export interface components {
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
+        };
+        StrategiesView: {
+            /**
+             * @description From the principles: the last step the system takes by itself
+             * @enum {string}
+             */
+            automation: "propose" | "backtest" | "paper";
+            /** @description Id of the strategy in use; empty for none */
+            current: string;
+            /** @description Newest first */
+            items: components["schemas"]["StrategyView"][];
+            /**
+             * Format: date-time
+             * @description Before this, only a defect is reason to approve another; null when it can be decided now
+             */
+            nextDecision: string | null;
+            /** @description Why a step was not taken by itself just now; empty otherwise */
+            notice: string;
+            /** @description Id of the one in use before it, to go back to; empty for none */
+            previous: string;
+            /** @description From the principles: the most a strategy with a trend rule may have */
+            satelliteMaxPct: string;
+        };
+        StrategyCard: {
+            /** @description Other reasons to drop it, judged by the user; may be empty */
+            dropWhen: string;
+            /** @description Where the idea comes from; may be empty. Nothing checks that a source exists */
+            evidence: string;
+            /** @description Why it should work, in the user's words */
+            hypothesis: string;
+            /** @description Dropped when the backtest fell further than this, after tax; in use it opens a review */
+            maxDrawdownPct: string;
+            /** @description Dropped when the backtest earned this much less a year, in percentage points after tax, than the same weights left alone */
+            maxLagPct: string;
+            name: string;
+            /**
+             * @description Why it is considered now. Only a defect may be decided before the next date
+             * @enum {string}
+             */
+            reason: "goal" | "cost" | "defect" | "performance";
+            spec: components["schemas"]["BacktestSpec"];
+        };
+        StrategyNote: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "tested" | "paper" | "approved" | "reverted" | "dropped";
+            /** @description In the user's words; may be empty */
+            note: string;
+            sharePct?: string;
+        };
+        StrategyNoteBody: {
+            /** @description Why */
+            note: string;
+        };
+        StrategyTest: {
+            /** Format: date-time */
+            at: string;
+            backtestId: string;
+            /** @description As in the backtest, judged by the attempts made since as well */
+            confidencePct: string | null;
+            /** @description Conditions of the card it did not meet */
+            failures: string[];
+            /** @description The same weights left alone, after tax; absent when that is the strategy */
+            leftAlone?: components["schemas"]["BacktestFigures"];
+            mock: boolean;
+            passed: boolean;
+            /** @description After tax */
+            strategy: components["schemas"]["BacktestFigures"];
+            /**
+             * Format: int64
+             * @description How long results would have to be watched to show the edge is real, if it is half the backtest's; null when there was none
+             */
+            yearsToTell: number | null;
+        };
+        StrategyUse: {
+            amountKrw: string | null;
+            /** @description withheld: amounts are null */
+            decision: components["schemas"]["Decision"];
+            lines: components["schemas"]["StrategyUseLine"][];
+            /** @description The principles now allow less */
+            over: boolean;
+            /** @description Of the brokerage accounts, as approved */
+            sharePct: string;
+        };
+        StrategyUseLine: {
+            amountKrw: string | null;
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            /** @description Of the brokerage accounts */
+            pct: string;
+        };
+        StrategyView: {
+            card: components["schemas"]["StrategyCard"];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** @description Whose prices the paper run follows */
+            instruments: components["schemas"]["Instrument"][];
+            /** @description What was decided about it, oldest first */
+            log: components["schemas"]["StrategyNote"][];
+            paper?: components["schemas"]["PaperView"];
+            /** @enum {string} */
+            state: "registered" | "failed" | "tested" | "paper" | "active" | "former" | "dropped";
+            test?: components["schemas"]["StrategyTest"];
+            /** @description The same rules had been backtested before the card was written */
+            triedBefore: boolean;
+            /**
+             * Format: int64
+             * @description Different specs run by then
+             */
+            tries: number;
+            /** @description Only for the one in use */
+            use?: components["schemas"]["StrategyUse"];
         };
         TargetCap: {
             /** @description Largest share of all financial assets that may be risky */
@@ -3642,6 +3928,233 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    registerStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyCard"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revertStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevertStrategyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    approveStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    dropStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyNoteBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startStrategyPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
                 };
             };
             /** @description Error */

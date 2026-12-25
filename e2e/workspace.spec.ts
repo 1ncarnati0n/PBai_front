@@ -30,7 +30,6 @@ test('the first run asks for the principles, computes the cap, and keeps every v
   await expect(page.getByLabel('가정하는 급락률')).toHaveValue('50');
   await expect(page.getByLabel('비상금')).toHaveValue('3');
   await expect(page.getByRole('button', { name: '나중에 하기' })).toBeVisible();
-  await expect(page.getByText('아직 작동하지 않습니다')).toBeVisible();
 
   // The agreed example: 50M won, 20M set aside, 10M bearable, 50% crash.
   await page.getByLabel('월 필수 생활비').fill('5000000');
@@ -1284,4 +1283,101 @@ test('a backtest is run, compared, kept, and judged by how many were tried', asy
   // Only the table may scroll sideways, inside its card.
   await expect.poll(() => result.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.parentElement!.scrollWidth <= e.parentElement!.parentElement!.clientWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/backtest-phone.png' });
+});
+
+test('a strategy is written down, tested, followed on paper, and given up with a reason', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  await expect(page.getByTestId('strategy-in-use')).toContainText('투자 원칙과 목표 비중만으로 운용합니다');
+  await page.getByRole('button', { name: '새 전략 적기' }).click();
+  const form = page.getByRole('form', { name: '새 전략 적기' });
+  await form.getByLabel('이름').fill('추세로 덜 떨어지기');
+  await form.getByLabel('왜 통할 것으로 보나').fill('크게 내리기 전에 빠져나온다');
+  await form.getByLabel(/추세 규칙/).check();
+  await expect(form.getByRole('button', { name: '적어 두기' })).toBeDisabled(); // no limit yet
+  await form.getByLabel('백테스트 낙폭이 이보다 깊으면').fill('99');
+  await form.getByLabel('그대로 둔 것보다 이만큼 넘게 뒤지면').fill('20');
+  await page.screenshot({ path: 'test-results/strategy-form.png' });
+  await form.getByRole('button', { name: '적어 두기' }).click();
+
+  // The principles let it go as far as the paper run by itself.
+  const card = page.getByRole('article', { name: '추세로 덜 떨어지기' });
+  await expect(card).toContainText('모의 운용 중');
+  await expect(card).toContainText('모의 자료');
+  await expect(card.getByRole('list', { name: '모의 운용 점검' }).getByRole('listitem')).toHaveCount(5);
+  await expect(card.getByRole('button', { name: '쓸지 정하기' })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/strategies.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => card.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/strategies-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await card.getByRole('button', { name: '버리기' }).click();
+  const why = card.getByRole('form', { name: '전략 버리기' });
+  await expect(why.getByRole('button', { name: '버리기' })).toBeDisabled();
+  await why.getByLabel(/까닭/).fill('시험이었다');
+  await why.getByRole('button', { name: '버리기' }).click();
+  await page.getByText('지난 전략 1').click();
+  await card.getByText('적어 둔 것과 기록').click();
+  await expect(card.getByRole('list', { name: '기록', exact: true })).toContainText('버림: 시험이었다');
+});
+
+test('approving a strategy says what it means first, and it can be taken back', async ({ page }) => {
+  // Three months of paper run cannot pass here, so the answers from the first one on are changed.
+  let use = false;
+  const sent: { confirmed: boolean; current: string }[] = [];
+  type View = { items: Record<string, unknown>[]; current: string };
+  let view: View;
+  const answer = () => {
+    const [first] = view.items as [{ id: string; paper: object }];
+    const changed = { ...first, state: use ? 'active' : 'paper', paper: { ...first.paper, ready: true } };
+    const share = { sharePct: '10', decision: { state: 'allowed', reason: '' }, amountKrw: '3888310', over: false, lines: [{ asset: 'us_stock', pct: '6', amountKrw: '2332986' }, { asset: 'us_bond', pct: '4', amountKrw: '1555324' }] };
+    return { ...view, current: use ? first.id : '', items: [use ? { ...changed, use: share } : changed] };
+  };
+  await page.route('**/api/v1/strategies', async (route) => {
+    const response = await route.fetch();
+    if (response.ok() && route.request().method() === 'GET') {
+      view = (await response.json()) as View;
+      return route.fulfill({ response, json: answer() });
+    }
+    return route.fulfill({ response });
+  });
+  await page.route('**/api/v1/strategies/*/approve', (route) => {
+    const body = route.request().postDataJSON() as { confirmed: boolean; current: string };
+    sent.push(body);
+    if (!body.confirmed) return route.fulfill({ status: 428, contentType: 'application/problem+json', body: JSON.stringify({ detail: '확인이 필요합니다: 지금 약 3,888,310원을 이 전략에 맡깁니다. 주문은 하지 않습니다.' }) });
+    use = true;
+    return route.fulfill({ json: answer() });
+  });
+  await page.route('**/api/v1/strategies/revert', (route) => {
+    use = false;
+    return route.fulfill({ json: answer() });
+  });
+
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  await page.getByRole('button', { name: '쓸지 정하기' }).click();
+  const form = page.getByRole('form', { name: '전략 승인' });
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('10');
+  await form.getByLabel(/까닭/).fill('적게 써 본다');
+  await form.getByRole('button', { name: '승인하면 어떻게 되는지 보기' }).click();
+  await expect(form.getByRole('status')).toHaveText('지금 약 3,888,310원을 이 전략에 맡깁니다. 주문은 하지 않습니다.');
+  // Another share is another decision.
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('12');
+  await expect(form.getByRole('status')).toHaveCount(0);
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('10');
+  await form.getByRole('button', { name: '승인하면 어떻게 되는지 보기' }).click();
+  await page.screenshot({ path: 'test-results/strategy-approve.png' });
+  await form.getByRole('button', { name: '읽었고, 승인합니다' }).click();
+  const now = page.getByTestId('strategy-in-use');
+  await expect(now).toContainText('증권 계좌의 10%');
+  await expect(now).toContainText('약 2,332,986원');
+  await expect(form).toHaveCount(0);
+  expect(sent.map((x) => x.confirmed)).toEqual([false, false, true]);
+  await page.screenshot({ path: 'test-results/strategy-use.png' });
+
+  await now.getByRole('button', { name: '되돌리기' }).click();
+  await now.getByLabel(/까닭/).fill('자료가 틀렸다');
+  await now.getByRole('button', { name: '되돌리기' }).click();
+  await expect(now).toContainText('투자 원칙과 목표 비중만으로 운용합니다');
 });

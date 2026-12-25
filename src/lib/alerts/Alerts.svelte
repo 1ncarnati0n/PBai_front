@@ -7,7 +7,7 @@
   // What the server noticed. It watches by itself; this only shows it.
   let { api }: { api: Api } = $props();
   const EVERY = 60_000;
-  const KIND: Record<Alert['kind'], string> = { drawdown: '낙폭', risk_cap: '위험 상한', concentration: '집중', drift: '목표에서 벗어남', capture: '자동 기록' };
+  const KIND: Record<Alert['kind'], string> = { drawdown: '낙폭', risk_cap: '위험 상한', concentration: '집중', drift: '목표에서 벗어남', capture: '자동 기록', strategy: '전략' };
 
   let view = $state.raw<AlertsView | null>(null);
   let failed = $state('');
