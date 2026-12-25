@@ -1214,7 +1214,7 @@ test('alerts show what goes on and what is over, and the trend shows the drawdow
   await page.route('**/api/v1/alerts/read', (route) => route.abort());
   await bell.click();
   await expect(box).toContainText('16.62%');
-  await expect(box).toContainText('7일 뒤에 저장합니다');
+  await expect(box).toContainText('7일 뒤에 다시 저장해야');
   await box.getByText('지난 것 1').click();
   await expect(box).toContainText('끝남');
   await page.screenshot({ path: 'test-results/alerts.png' });

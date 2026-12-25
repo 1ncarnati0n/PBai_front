@@ -128,7 +128,7 @@
           <div class="grid gap-4 sm:grid-cols-2">
             <MoneyField label="감당할 손실액" bind:value={draft.maxLossKrw} hint="이만큼 줄어도 생활과 계획이 그대로인 금액" />
             <NumberField label="가정하는 급락률" bind:value={draft.crashPct} unit="%" failed={percentError(draft.crashPct, 10)} hint="추천 50%. 몇 종목에 몰려 있으면 60%" />
-            <NumberField label="낙폭 알림 기준" bind:value={draft.drawdownAlertPct} unit="%" failed={percentError(draft.drawdownAlertPct, 3, 50)} hint="가장 높았던 때보다 이만큼 내리면 알립니다. 추천 10%(정해진 근거는 없습니다). 그동안 위험을 늘리는 변경은 7일 뒤에 저장됩니다." />
+            <NumberField label="낙폭 알림 기준" bind:value={draft.drawdownAlertPct} unit="%" failed={percentError(draft.drawdownAlertPct, 3, 50)} hint="가장 높았던 때보다 이만큼 내리면 알립니다. 추천 10%(정해진 근거는 없습니다). 그동안 위험을 늘리는 변경은 7일을 기다린 뒤 다시 저장해야 합니다." />
           </div>
           <label class="mt-3 flex min-h-7 items-center gap-2"><input type="checkbox" bind:checked={draft.confirmCapRaises} class="size-4" />상한을 올릴 때 한 번 더 묻기</label>
         </section>

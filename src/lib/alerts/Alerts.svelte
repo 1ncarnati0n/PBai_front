@@ -98,7 +98,7 @@
         {#if open.length}<ul class="divide-y divide-border">{#each open as a (a.id)}{@render item(a)}{/each}</ul>
         {:else}<p class="py-2 text-muted-foreground">지금 정해 둔 기준을 벗어난 것이 없습니다.</p>{/if}
         {#if open.some((a) => a.kind === 'drawdown')}
-          <p class="notice mb-2">크게 내린 동안에는 위험을 늘리는 변경(상한 올리기, 현금 목표 줄이기)을 7일 뒤에 저장합니다. 줄이는 변경은 바로 저장됩니다.</p>
+          <p class="notice mb-2">크게 내린 동안에는 위험을 늘리는 변경(상한 올리기, 현금 목표 줄이기)은 바로 저장되지 않습니다. 처음 저장을 누른 때부터 7일 뒤에 다시 저장해야 적용됩니다. 줄이는 변경은 바로 저장됩니다.</p>
         {/if}
         {#if past.length}
           <details class="mt-2">
