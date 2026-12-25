@@ -1347,7 +1347,7 @@ test('a candidate from papers is taken to the form with its sources, and one fro
   const made = research.getByRole('article', { name: '지어낸 후보: 없는 논문' });
   await expect(made).toContainText('그런 자료가 없습니다');
   await expect(made.getByRole('button')).toHaveCount(0);
-  await expect(research.getByRole('button', { name: '후보 찾기', exact: true })).toBeDisabled();
+  await expect(research.getByRole('button', { name: '새 자료 3개에서 후보 찾기' })).toBeEnabled(); // the invented agent read nothing for good
 
   const good = research.getByRole('article', { name: '지어낸 후보: 추세로 줄이기' });
   await expect(good.getByRole('link')).toHaveAttribute('href', /.+/);
