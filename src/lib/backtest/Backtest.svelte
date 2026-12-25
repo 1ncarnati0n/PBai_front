@@ -68,7 +68,7 @@
   {#if data && !data.assets.length}
     <section class="card mb-3 px-4 py-3">
       <h2 class="font-medium text-foreground">먼저 과거 자료를 내려받으세요</h2>
-      <p class="my-2 text-muted-foreground">미국 주식은 1926년, 원/달러 환율은 1981년부터입니다. 계정이 필요 없는 공개 자료이고, 보내는 정보는 없습니다.</p>
+      <p class="my-2 text-muted-foreground">미국 주식은 1926년, 원/달러 환율은 1981년부터입니다. 계정이 필요 없는 공개 자료이고, 계좌 정보는 보내지 않습니다.</p>
       <button class="btn btn-primary" disabled={!!busy} onclick={download}>{busy === 'download' ? '받는 중… 1분쯤 걸립니다' : '자료 내려받기'}</button>
     </section>
   {:else if data && draft}
