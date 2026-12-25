@@ -9,7 +9,7 @@
   let failed = $state('');
   let retries = $state(0);
 
-  // Again after 새로고침: `data` is replaced each time.
+  // Again after a new read of the account: `data` is replaced each time.
   $effect(() => {
     void retries;
     void data.snapshotId;

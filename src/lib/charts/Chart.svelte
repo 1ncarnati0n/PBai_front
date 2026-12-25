@@ -17,7 +17,7 @@
   } from 'lightweight-charts';
   import type { Chart, ChartLine, Comparison } from '#lib/api/client.ts';
   import type { CompareStore } from '#lib/compare/store.svelte.ts';
-  import { DASH, krw, native, num, pct, qty, signClass } from '#lib/format.ts';
+  import { DASH, krw, native, num, pct, qty, signClass, UNIT } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import { COLORS, DASHES, frame } from './colors.ts';
@@ -127,7 +127,10 @@
     });
     candles = chart.addSeries(CandlestickSeries, { upColor: 'transparent' });
     extremes = createSeriesMarkers(candles, []) as unknown as ISeriesMarkersPluginApi<string>;
-    chart.timeScale().subscribeVisibleLogicalRangeChange(markExtremes);
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      markExtremes(range);
+      leaveSpan(range);
+    });
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
     candles.attachPrimitive(mark);
@@ -275,7 +278,25 @@
     requestAnimationFrame(watch);
   }
 
-  function view(count: number) {
+  // The span last asked for, until the user moves the chart away from it.
+  let span = $state('');
+  let settled: LogicalRange | null = null; // where that span put the chart
+  let width = 0; // of the chart then
+  function leaveSpan(range: LogicalRange | null) {
+    if (!range || !settled || !data) return;
+    // A new width, as in the full view, shows more or fewer bars by itself: show the span again.
+    const again = host.clientWidth !== width && SPANS[data.interval].find(([name]) => name === span);
+    if (again) return view(again);
+    const slack = Math.max(1, (settled.to - settled.from) * 0.03); // a wider price scale moves it a little
+    if (Math.abs(range.from - settled.from) > slack || Math.abs(range.to - settled.to) > slack) [span, settled] = ['', null];
+  }
+
+  function view([name, count]: [string, number]) {
+    [span, settled, width] = [name, null, host.clientWidth];
+    // The chart takes the range in its own next frame.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (span === name && host?.isConnected) settled = chart!.timeScale().getVisibleLogicalRange();
+    }));
     const n = data?.bars.length ?? 0;
     const ahead = Math.min(26, data?.futureDates.length ?? 0);
     if (n) chart!.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - count), to: n + Math.max(2, ahead) });
@@ -287,7 +308,7 @@
     requestAnimationFrame(() => {
       if (!rangeDue || !data?.bars.length || !host?.clientWidth) return;
       rangeDue = false;
-      view((SPANS[data.interval][1] ?? SPANS[data.interval][0]!)[1]);
+      view(SPANS[data.interval][1] ?? SPANS[data.interval][0]!);
     });
   }
 
@@ -537,7 +558,7 @@
   {#if store.security}
     <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
       <h3 class="text-[15px] font-semibold tracking-tight text-foreground" data-testid="chart-title">
-        {store.security.name} <span class="text-xs font-normal text-muted-foreground">{store.security.code} · {BAR[data?.interval ?? store.settings.interval]}</span>
+        {store.security.name} <span class="text-xs font-normal text-muted-foreground">{store.security.code} · {BAR[data?.interval ?? store.settings.interval]}{data ? ` · ${UNIT[data.currency]}` : ''}</span>
       </h3>
       {#if data}
         <span class="text-xs text-muted-foreground">
@@ -547,7 +568,7 @@
       <button
         class="btn btn-outline ml-auto"
         onclick={() => store.refresh()}
-        disabled={store.busy}>{store.busy ? '받는 중…' : '시세 새로 받기'}</button
+        disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '시세 새로 받기'}</button
       >
     </header>
   {/if}
@@ -555,7 +576,7 @@
     <div class="flex flex-wrap items-center gap-x-1 @4xl:gap-x-2 gap-y-1 px-4 pt-2 text-xs" role="toolbar" aria-label="차트 도구">
       <Segmented options={INTERVALS} label="봉 주기" bind:value={() => store.settings.interval, (interval) => store.set({ interval })} />
       <span class="flex" role="group" aria-label="보이는 기간">
-        {#each SPANS[data.interval] as [name, count] (name)}<button class="btn px-2" onclick={() => view(count)}>{name}</button>{/each}
+        {#each SPANS[data.interval] as choice (choice[0])}<button class="btn px-2 {span === choice[0] ? 'bg-muted!' : 'text-muted-foreground'}" aria-pressed={span === choice[0]} onclick={() => view(choice)}>{choice[0]}</button>{/each}
       </span>
       <button class="btn px-2 {store.settings.log ? 'bg-muted' : 'text-muted-foreground'}" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
       <span class="ml-auto flex gap-1.5">

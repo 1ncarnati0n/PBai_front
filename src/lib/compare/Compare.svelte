@@ -3,7 +3,7 @@
   import { createChart, LineSeries, LineStyle, type IChartApi, type ISeriesApi } from 'lightweight-charts';
   import { COLORS, DASHES, frame } from '#lib/charts/colors.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
-  import { native, pct, signClass } from '#lib/format.ts';
+  import { native, pct, signClass, UNIT } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
@@ -148,7 +148,7 @@
         <input type="date" class="field" aria-label="비교 끝일" value={store.choice.span === 'custom' ? store.choice.to : (data?.to ?? '')} onchange={(e) => dates({ to: e.currentTarget.value })} />
       </span>
       <span class="ml-auto flex gap-1.5">
-        {#if store.choice.items.length}<button class="btn btn-outline" onclick={() => store.load(true)} disabled={store.busy}>{store.busy ? '받는 중…' : '시세 새로 받기'}</button>{/if}
+        {#if store.choice.items.length}<button class="btn btn-outline" onclick={() => store.load(true)} disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '시세 새로 받기'}</button>{/if}
         <button class="btn btn-primary" onclick={() => picker.open()}>종목 추가</button>
       </span>
     </div>
@@ -224,7 +224,7 @@
                     <span class="ml-1 inline-block text-xs text-muted-foreground @max-3xl:ml-0 @max-3xl:block">{picked.code}</span></span></span>
                 </td>
                 <td class="font-medium {signClass(item.returnPct)}">{pct(item.returnPct, true)}</td>
-                <td class="whitespace-nowrap">{native(item.startClose, item.currency)} → {native(item.endClose, item.currency)}<span class="block text-xs text-muted-foreground">{item.currency === 'KRW' ? '원' : '달러'}</span></td>
+                <td class="whitespace-nowrap">{native(item.startClose, item.currency)} → {native(item.endClose, item.currency)}<span class="block text-xs text-muted-foreground">{UNIT[item.currency]}</span></td>
                 <td class="whitespace-nowrap">{pct(item.maxDrawdownPct)}{#if item.peakDate}<span class="block text-xs text-muted-foreground">{item.peakDate.slice(5)} → {item.troughDate.slice(5)}</span>{/if}</td>
                 <td>{#if item.volatilityPct == null}<span class="text-xs text-muted-foreground">20거래일 미만</span>{:else}{pct(item.volatilityPct)}{/if}</td>
                 <td><button class="btn px-1.5" aria-label="{picked.name} 비교에서 빼기" title="빼기" onclick={() => store.remove(picked)}><Icon name="close" size={14} /></button></td>

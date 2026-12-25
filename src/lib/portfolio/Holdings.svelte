@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Portfolio } from '#lib/api/client.ts';
-  import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import { krw, money, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
@@ -99,7 +99,7 @@
     else sort = null;
   }
 
-  // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
+  // Opening the panel reads the stored snapshot; only the button asks the broker for a new one.
   onMount(() => store.open());
 </script>
 
@@ -111,7 +111,7 @@
     </header>
     <div class="mt-1 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
       <p class="text-lg font-semibold tracking-tight text-foreground">{krw(t.totalKrw)}원</p>
-      {#if t.totalUsd != null}<span class="text-xs text-muted-foreground">(${usd(t.totalUsd)})</span>{/if}
+      {#if t.totalUsd != null}<span class="text-xs text-muted-foreground">({money(t.totalUsd, 'USD')})</span>{/if}
       <span class="badge {signClass(t.profitLossKrw)}">{krw(t.profitLossKrw, true)}원 · {pct(t.profitLossRatePct, true)}</span>
     </div>
     <ShareBar parts={t.assetClasses.map((a) => ({ id: a.assetClass, label: ASSET_CLASS[a.assetClass], pct: a.trackWeightPct, color: PART[a.assetClass] }))} />
@@ -149,7 +149,7 @@
         </p>
       {/if}
       <button class="btn btn-outline ml-auto text-[13px]" onclick={() => store.capture()} disabled={store.busy}
-        ><Icon name="refresh" size={14} />{store.busy ? '불러오는 중…' : '새로고침'}</button
+        ><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '계좌 새로 받기'}</button
       >
     </div>
 
@@ -213,7 +213,7 @@
 
     {#if exposure?.unknown.length}
       <p role="status" class="notice mb-3">
-        레버리지 배수를 모르는 종목이 있어 시장 노출을 계산하지 않았습니다: {exposure.unknown.join(', ')}. 새로고침하면 배수를 다시 받습니다.
+        레버리지 배수를 모르는 종목이 있어 시장 노출을 계산하지 않았습니다: {exposure.unknown.join(', ')}. 계좌를 새로 받으면 배수를 다시 받습니다.
       </p>
     {:else if exposure?.leveraged}
       <p class="mb-3 text-xs text-muted-foreground">
