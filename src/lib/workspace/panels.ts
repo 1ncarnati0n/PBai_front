@@ -1,11 +1,18 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
+import Agent from '#lib/agent/Agent.svelte';
+import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
+import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
+import Compare from '#lib/compare/Compare.svelte';
+import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
+import Learning from '#lib/learning/Learning.svelte';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+import Strategies from '#lib/strategies/Strategies.svelte';
 import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
 import Watchlist from '#lib/watchlist/Watchlist.svelte';
 import Placeholder from './Placeholder.svelte';
@@ -15,8 +22,13 @@ import Placeholder from './Placeholder.svelte';
 export const PANELS = {
   watchlist: { title: '관심종목', note: '' },
   chart: { title: '차트', note: '' },
+  compare: { title: '비교', note: '' },
   holdings: { title: '보유', note: '' },
-  classification: { title: '분류 · 가정', note: '' }
+  classification: { title: '분류 · 가정', note: '' },
+  backtest: { title: '백테스트', note: '' },
+  strategies: { title: '전략', note: '' },
+  agent: { title: '에이전트', note: '' },
+  learning: { title: '배우기', note: '' }
 } as const;
 
 export type PanelName = keyof typeof PANELS;
@@ -25,11 +37,13 @@ export type PanelContext = {
   api: Api;
   store: PortfolioStore;
   chart: ChartStore;
+  compare: CompareStore;
   open: (name: PanelName) => void;
   showChart: (s: Security) => void;
+  toggleMaximized: () => void;
 };
 
-export function createPanel(name: string, { api, store, chart, open, showChart }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, compare, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
@@ -46,12 +60,40 @@ export function createPanel(name: string, { api, store, chart, open, showChart }
       }
       if (name === 'chart') {
         const saved = securityFrom(params); // the layout remembers what was on the chart
-        if (saved && !chart.security) chart.select(saved);
-        instance = mount(Chart, { target: element, props: { store: chart, onpick: () => open('holdings') } });
+        if (saved && !chart.security) {
+          chart.settings = settingsFrom(params);
+          chart.select(saved);
+        }
+        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
+        return;
+      }
+      if (name === 'compare') {
+        const saved = choiceFrom(params);
+        if (saved.items.length && !compare.choice.items.length) {
+          compare.choice = saved;
+          compare.load();
+        }
+        instance = mount(Compare, { target: element, props: { store: compare, portfolio: store, lists: new WatchlistStore(api), onchart: showChart } });
         return;
       }
       if (name === 'classification') {
-        instance = mount(Classification, { target: element, props: { api, store } });
+        instance = mount(Classification, { target: element, props: { api, store, onchart: showChart } });
+        return;
+      }
+      if (name === 'backtest') {
+        instance = mount(Backtest, { target: element, props: { api } });
+        return;
+      }
+      if (name === 'strategies') {
+        instance = mount(Strategies, { target: element, props: { api, onbacktest: () => open('backtest') } });
+        return;
+      }
+      if (name === 'agent') {
+        instance = mount(Agent, { target: element, props: { api, portfolio: store } });
+        return;
+      }
+      if (name === 'learning') {
+        instance = mount(Learning, { target: element, props: { api, portfolio: store } });
         return;
       }
       // A layout saved by a newer build may name a panel this build lacks.

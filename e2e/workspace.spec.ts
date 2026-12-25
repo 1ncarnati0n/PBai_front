@@ -8,12 +8,110 @@ async function connect(page: Page, token: string) {
   await page.getByRole('button', { name: '연결' }).click();
 }
 
+async function openClient(page: Page, tab: string) {
+  await page.getByRole('button', { name: '클라이언트 관리' }).click();
+  await page.getByRole('group', { name: '클라이언트 정보' }).getByRole('button', { name: tab }).click();
+}
+
 const layoutSaved = (page: Page) =>
   page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && r.ok());
 
 test('a wrong token is refused with a clear message', async ({ page }) => {
   await connect(page, 'wrong');
   await expect(page.getByRole('alert')).toHaveText('토큰이 맞지 않습니다.');
+});
+
+// Runs first: the backend's database is new, and every later test expects saved principles.
+test('the first run asks for the principles, computes the cap, and keeps every version', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  const cap = page.getByTestId('risk-cap');
+  await expect(cap).toHaveText('입력 필요');
+  await expect(page.getByTestId('workspace')).toHaveCount(0);
+  await expect(page.getByLabel('가정하는 급락률')).toHaveValue('50');
+  await expect(page.getByLabel('비상금')).toHaveValue('3');
+  await expect(page.getByRole('button', { name: '나중에 하기' })).toBeVisible();
+
+  // The agreed example: 50M won, 20M set aside, 10M bearable, 50% crash.
+  await page.getByLabel('월 필수 생활비').fill('5000000');
+  await expect(page.getByText('500만 원')).toBeVisible();
+  await page.getByLabel('3년 안에 쓸 돈').fill('5000000');
+  await page.getByLabel('감당할 손실액').fill('10000000');
+  for (const kind of ['isa', 'pension_savings', 'irp']) await page.getByTestId(`account-${kind}`).getByRole('button', { name: '없음' }).click();
+  await expect(page.getByTestId('cap-reasons')).toHaveText(/은행 예금 등/);
+  const bank = page.getByTestId('account-other');
+  await bank.getByRole('button', { name: '있음' }).click();
+  await bank.getByLabel('총액').fill('11,116,900'); // 38,883,100 in the mock account
+  await bank.getByLabel('그중 위험자산').fill('0');
+  await expect(cap).toHaveText('40.00%');
+  await expect(page.getByText('금융자산 50,000,000원 가운데 20,000,000원까지')).toBeVisible();
+  await expect(bank.getByLabel('기준일')).not.toHaveValue('');
+  // A field that cannot be read is said so, and no stale cap is left standing.
+  await page.getByLabel('감당할 손실액').fill('천만');
+  await expect(cap).toHaveText('계산 못 함');
+  await page.getByLabel('감당할 손실액').fill('10000000');
+  await expect(cap).toHaveText('40.00%');
+  await page.screenshot({ path: 'test-results/principles.png' });
+  await page.getByRole('button', { name: '저장하고 시작' }).click();
+  await expect(page.getByTestId('layout-status')).toHaveText('기본 레이아웃');
+
+  // Not asked again; client management holds what was saved.
+  await page.reload();
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await openClient(page, '투자 원칙');
+  await expect(cap).toHaveText('40.00%');
+  await expect(page.getByLabel('감당할 손실액')).toHaveValue('10,000,000');
+  const form = page.getByTestId('principles');
+  const save = form.getByRole('button', { name: '저장', exact: true });
+  await expect(save).toBeDisabled();
+
+  // Raising the cap asks first.
+  await page.getByLabel('감당할 손실액').fill('12000000');
+  await save.click();
+  await expect(page.getByRole('alert').filter({ hasText: '40%에서 48%로 올라갑니다' })).toBeVisible();
+  await page.getByRole('button', { name: '확인했고 저장' }).click();
+  await expect(page.getByTestId('client-note')).toHaveText('투자 원칙을 저장했습니다');
+  await expect(cap).toHaveText('48.00%');
+  await page.getByText('바꾼 이력 2건').click();
+  await expect(form.getByRole('row').nth(1)).toContainText('12,000,000원');
+  await expect(form.getByRole('row').nth(2)).toContainText('10,000,000원');
+  await page.getByRole('button', { name: '닫기' }).click();
+  await expect(page.getByTestId('client-page')).toHaveCount(0);
+  await expect(page.getByTestId('workspace')).toBeVisible();
+});
+
+test('user information can be edited in client management, and typed values survive a change of tab', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await openClient(page, '유저 정보');
+  const form = page.getByTestId('profile');
+  const save = form.getByRole('button', { name: '저장' });
+  await expect(save).toBeDisabled();
+  await form.getByLabel('이름').fill('민지');
+  await page.getByLabel('출생연도').fill('90');
+  await expect(form.getByText('네 자리 숫자로')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.getByLabel('출생연도').fill('1990');
+  await form.getByRole('button', { name: '5,500만 원 이하' }).click();
+
+  const tabs = page.getByRole('group', { name: '클라이언트 정보' });
+  await tabs.getByRole('button', { name: '투자 원칙' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('button', { name: '고친 것 버리고 닫기' })).toBeVisible();
+  await tabs.getByRole('button', { name: '유저 정보' }).click();
+  await expect(form.getByLabel('이름')).toHaveValue('민지');
+  await save.click();
+  await expect(form.getByText('2045년에 55세가 됩니다')).toBeVisible();
+  await expect(form.getByText('세액공제율은 16.5%')).toBeVisible();
+  await page.screenshot({ path: 'test-results/profile.png' });
+
+  await page.reload();
+  await openClient(page, '유저 정보');
+  await expect(page.getByRole('heading', { name: '클라이언트 관리 · 민지' })).toBeVisible();
+  await expect(page.getByLabel('출생연도')).toHaveValue('1990');
+  // An answer can be taken back.
+  await page.getByLabel('출생연도').fill('');
+  await save.click();
+  await expect(page.getByTestId('client-note')).toHaveText('유저 정보를 저장했습니다');
+  await expect(form.getByText('55세가 됩니다')).toHaveCount(0);
 });
 
 test('the layout is saved to the backend and restored after a reload', async ({ page }) => {
@@ -26,7 +124,8 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   expect(right!.x).toBeGreaterThan(left!.x + 100);
   expect(right!.y).toBe(left!.y);
 
-  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default'));
+  // Not just any save: the default layout is saved too, moments after it appears.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && !!r.request().postData()?.includes('"activeView":"holdings"'));
   await tab('보유').click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId('layout-status')).toHaveText('저장됨');
@@ -39,11 +138,11 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
   await expect(page.getByTestId('market-exposure')).toHaveText('83.08%'); // nothing leveraged: just what is invested
   await expect(page.getByRole('cell', { name: /Vanguard S&P 500 ETF/ })).toBeVisible();
-  // 새로고침 stores a new snapshot; the numbers are the same mock account.
+  // A new read stores a new snapshot; the numbers are the same mock account.
   const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   expect((await captured).status()).toBe(201);
-  await expect(page.getByRole('button', { name: '새로고침' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '계좌 새로 받기' })).toBeEnabled();
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await page.screenshot({ path: 'test-results/workspace.png' });
 });
@@ -107,7 +206,7 @@ test('an assumption changes only the preview; saving it changes the record until
   await expect(page.getByTestId('assumed-usd')).toHaveText('53.59%');
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   expect((await captured).status()).toBe(201);
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
   await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
@@ -119,7 +218,9 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await connect(page, E2E_TOKEN);
   const tab = page.locator('.dv-tab', { hasText: '분류 · 가정' });
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
-  const saved = layoutSaved(page);
+  await tab.click(); // only the front tab shows its close button
+  // Not just any save: restoring a layout saves it once more, and that one still has the panel.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && !r.request().postDataJSON().layout.panels.classification);
   await tab.locator('.dv-default-tab-action').click();
   await saved;
   await page.reload();
@@ -131,21 +232,50 @@ test('a restored layout without the panel can still open it', async ({ page }) =
   await expect(page.getByTestId('recorded-usd')).toHaveText('70.58%');
 });
 
+test('a closed panel comes back from the side buttons, and a reload keeps the widths', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const tab = page.locator('.dv-tab', { hasText: '관심종목' });
+  const side = page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '관심종목' });
+  const groupWidth = async () => (await page.locator('.dv-groupview', { has: tab }).boundingBox())!.width;
+  await expect(side).toHaveAttribute('aria-current', 'true');
+  await tab.locator('.dv-default-tab-action').click();
+  await expect(tab).toHaveCount(0);
+  await expect(side).not.toHaveAttribute('aria-current', 'true');
+  const saved = layoutSaved(page);
+  await side.click();
+  await expect(tab).toBeVisible();
+  await expect(side).toHaveAttribute('aria-current', 'true');
+  await saved;
+  const width = await groupWidth();
+  expect(width).toBeLessThan(400);
+  for (let i = 0; i < 3; i++) {
+    const again = layoutSaved(page).catch(() => {}); // restoring may save too
+    await page.reload();
+    await expect(tab).toBeVisible();
+    await Promise.race([again, page.waitForTimeout(900)]);
+  }
+  expect(Math.abs((await groupWidth()) - width)).toBeLessThan(1);
+});
+
 // The candles are really drawn: count hollow-red and solid-blue pixels.
-const painted = (page: Page) =>
-  page.getByTestId('chart').evaluate((el) => {
+const DARK = [0xf87171, 0x60a5fa];
+const LIGHT = [0xdc2626, 0x2563eb];
+const painted = (page: Page, colors = DARK) =>
+  page.getByTestId('chart').evaluate((el, [red, blue]) => {
     let up = 0;
     let down = 0;
     for (const c of el.querySelectorAll('canvas')) {
       if (!c.width || !c.height) continue;
       const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       for (let i = 0; i < px.length; i += 4) {
-        if (px[i] === 0xf8 && px[i + 1] === 0x71 && px[i + 2] === 0x71) up++;
-        if (px[i] === 0x60 && px[i + 1] === 0xa5 && px[i + 2] === 0xfa) down++;
+        const rgb = (px[i]! << 16) | (px[i + 1]! << 8) | px[i + 2]!;
+        if (rgb === red) up++;
+        if (rgb === blue) down++;
       }
     }
     return up > 200 && down > 200;
-  });
+  }, colors);
 
 test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
@@ -160,7 +290,9 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await expect(tab('차트')).toHaveClass(/dv-active-tab/);
   await expect(page.getByTestId('chart-title')).toContainText('KODEX 미국나스닥100(H)');
   await expect(page.getByTestId('chart-close')).toHaveText('16,100');
-  await expect(page.getByTestId('sma-120')).toHaveText('—'); // 90 bars: the long average stays unknown, not 0
+  await expect(page.getByTestId('chart-change')).toHaveText(/^[+-]?[\d,]+ \([+-]?\d+\.\d\d%\)$/);
+  await expect(page.getByTestId('chart-change').locator('span')).toHaveClass(/text-(up|down)/);
+  await expect(page.getByTestId('study-sma:120')).toContainText('자료가 모자랍니다'); // 90 bars: the long average stays unknown, not 0
   await expect(page.getByRole('link', { name: /TradingView Lightweight Charts/ })).toBeVisible();
   expect(posts).toEqual(['/api/v1/charts/KR/379810/bar-sets']); // first view downloads once
 
@@ -180,7 +312,8 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
   await page.mouse.move(5, 5); // left where it clicked, the mouse would read the bar under it
   await expect(page.getByTestId('chart-close')).toHaveText('542.50');
-  await expect(page.getByTestId('sma-120')).not.toHaveText('—');
+  await expect(page.getByTestId('study-sma:120')).toHaveText(/MA 120\s+\d/);
+  await expect(page.getByTestId('average-price')).toHaveText('480.00'); // held, so its cost is on the chart
   await expect.poll(() => painted(page)).toBe(true);
   await page.mouse.move(700, 300);
   await page.screenshot({ path: 'test-results/chart.png' });
@@ -195,6 +328,32 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.screenshot({ path: 'test-results/chart-restored.png' });
   expect(posts).toEqual([]); // stored bars; the provider is not asked again
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('the theme follows the system until one is chosen, and the chart follows with it', async ({ page }) => {
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await expect.poll(background).toBe('rgb(244, 244, 244)');
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('total-krw')).toBeVisible();
+  await page.screenshot({ path: 'test-results/light-holdings.png' });
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await expect.poll(() => painted(page, LIGHT)).toBe(true);
+  await page.screenshot({ path: 'test-results/light-chart.png' });
+
+  await page.emulateMedia({ colorScheme: 'dark' }); // the system changes while the page is open
+  await expect.poll(background).toBe('rgb(10, 10, 10)');
+  await expect.poll(() => painted(page)).toBe(true);
+
+  await page.getByRole('button', { name: '라이트 모드' }).click();
+  await expect.poll(background).toBe('rgb(244, 244, 244)');
+  await page.reload(); // a choice outlives the page, whatever the system says
+  await expect(page.getByRole('button', { name: '라이트 모드' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await background()).toBe('rgb(244, 244, 244)');
+  await page.getByRole('button', { name: '시스템 설정 따르기' }).click();
+  await expect.poll(background).toBe('rgb(10, 10, 10)');
 });
 
 test('a security is found, watched, charted and removed', async ({ page }) => {
@@ -231,14 +390,120 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
 
   await search.press('Escape');
   await expect(found).toHaveCount(0);
-  await page.getByRole('button', { name: 'NAVER 빼기' }).click();
+  await page.getByRole('button', { name: 'NAVER 빼기' }).press('Enter');
   await expect(watched).toHaveCount(1);
-  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(page.getByRole('button', { name: '되돌리기' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(watched).toHaveCount(2);
+  await expect(watched.getByRole('button', { name: 'NAVER', exact: true })).toBeFocused();
 
   await page.reload(); // the list lives on the server
   await expect(watched).toHaveCount(2);
   await expect(page.getByRole('button', { name: '되돌리기' })).toHaveCount(0);
+
+  // The undone one is back in its place; the order can be changed by key or by drag, and stays.
+  await expect(watched.first()).toContainText('NAVER');
+  await page.getByRole('button', { name: /^NAVER 순서 바꾸기/ }).press('ArrowDown');
+  await expect(watched.nth(1)).toContainText('NAVER');
+  await expect(page.getByRole('button', { name: /^NAVER 순서 바꾸기/ })).toBeFocused();
+  await page.getByRole('button', { name: /^NAVER 순서 바꾸기/ }).dragTo(watched.first());
+  await expect(watched.first()).toContainText('NAVER');
+  await page.getByRole('button', { name: /^SPDR S&P 500 ETF 순서 바꾸기/ }).press('ArrowUp');
+  await expect(watched.first()).toContainText('SPDR');
+  await page.reload();
+  await expect(watched.first()).toContainText('SPDR');
+  await page.getByLabel('정렬').selectOption('이름순');
+  await expect(watched.first()).toContainText('NAVER');
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('indicators are added, tuned, hidden and removed, on daily or weekly bars, and a reload keeps them', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  const study = (key: string) => page.getByTestId(`study-${key}`);
+  const window = page.getByRole('dialog', { name: '지표' });
+  await expect(study('sma:20')).toBeVisible();
+
+  await page.getByRole('button', { name: '지표', exact: true }).click();
+  await window.getByLabel('지표 찾기').fill('볼린저');
+  await window.getByRole('button', { name: '볼린저밴드 추가', exact: true }).click();
+  await window.getByLabel('지표 찾기').fill('');
+  for (const name of ['RSI', 'MACD', '일목균형표', '거래량 이동평균']) await window.getByRole('button', { name: `${name} 추가`, exact: true }).click();
+  const period = window.getByLabel('RSI 기간');
+  await period.fill('9');
+  await period.press('Enter');
+  await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d+\.\d\d/);
+  await period.fill('0');
+  await period.press('Enter');
+  await expect(window.getByRole('alert')).toContainText('1부터 400까지의 정수');
+  await page.screenshot({ path: 'test-results/indicators.png' });
+  await page.keyboard.press('Escape');
+  await expect(window).toBeHidden();
+  await expect(study('bb:20:2')).toHaveText(/상단\s+[\d.]+\s+중심\s+[\d.]+\s+하단\s+[\d.]+/);
+  await expect(study('macd:12:26:9')).toHaveText(/차이.+MACD.+신호/s);
+
+  await page.screenshot({ path: 'test-results/chart-studies.png' });
+  // Each pane's name lies in its own pane, under the prices and the volume.
+  const y = async (key: string) => (await study(key).boundingBox())!.y;
+  const chart = (await page.getByTestId('chart').boundingBox())!;
+  await expect.poll(async () => (await y('rsi:9')) > chart.y + chart.height * 0.4 && (await y('macd:12:26:9')) > (await y('rsi:9')) + 30).toBe(true);
+
+  await page.getByRole('button', { name: '주', exact: true }).click();
+  await expect(page.getByTestId('chart-title')).toContainText('주봉');
+  const saved = layoutSaved(page);
+  await page.getByRole('button', { name: '로그 눈금' }).click();
+  await saved;
+  await page.screenshot({ path: 'test-results/chart-weekly.png' });
+  await page.reload();
+  await expect(page.getByTestId('chart-title')).toContainText('주봉');
+  await expect(page.getByRole('button', { name: '로그 눈금' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d/);
+
+  await study('rsi:9').getByRole('button').click();
+  await expect(window.getByLabel('RSI 기간')).toBeFocused();
+  await window.getByRole('button', { name: 'RSI 숨기기' }).click();
+  await expect(study('rsi:9')).toHaveCount(0);
+  await window.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
+  await expect(study('macd:12:26:9')).toHaveCount(0);
+
+  // A named set comes back after a reload, and replaces what is on the chart.
+  await window.getByLabel('조합 이름').fill('밴드');
+  const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/workspaces/chart-presets') && r.ok());
+  await window.getByRole('button', { name: '저장', exact: true }).click();
+  await kept;
+  await window.getByRole('button', { name: '기본으로' }).click();
+  await expect(study('bb:20:2')).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: '지표', exact: true }).click();
+  await window.getByRole('button', { name: /^밴드/ }).first().click();
+  await expect(study('bb:20:2')).toBeVisible();
+  await window.getByRole('button', { name: '밴드 조합 지우기' }).click();
+  await expect(window.getByRole('list', { name: '저장한 조합' }).getByRole('listitem')).toHaveCount(0);
+
+  // Back to how a chart starts; the tests share one saved layout.
+  await window.getByRole('button', { name: '기본으로' }).click();
+  await expect(study('bb:20:2')).toHaveCount(0);
+  await expect(study('sma:60')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Names only, then the whole workspace for the chart, and both back.
+  await page.getByRole('button', { name: '지표 값' }).click();
+  await expect(study('sma:60')).toHaveText(/^\s*MA 60\s*$/);
+  await page.getByRole('button', { name: '지표 값' }).click();
+  await expect(study('sma:60')).toHaveText(/MA 60\s+\d/);
+  const width = async () => (await page.getByTestId('chart').boundingBox())!.width;
+  const before = await width();
+  await page.getByRole('button', { name: '차트 크게 보기' }).click();
+  await expect.poll(width).toBeGreaterThan(before + 200);
+  await page.screenshot({ path: 'test-results/chart-maximized.png' });
+  await page.getByRole('button', { name: '차트 크게 보기' }).click();
+  await expect.poll(width).toBeLessThan(before + 5);
+  await page.getByRole('button', { name: '로그 눈금' }).click();
+  const reset = layoutSaved(page);
+  await page.getByRole('button', { name: '일', exact: true }).click();
+  await reset;
+  await expect(page.getByTestId('chart-title')).toContainText('일봉');
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
 });
 
@@ -248,6 +513,7 @@ test('a chart opened under a resting mouse shows the latest day, and the mouse t
   const date = page.getByTestId('chart-values').locator('div').first();
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   const name = page.getByRole('button', { name: 'Vanguard S&P 500 ETF' });
+  await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await name.boundingBox())!;
   await name.click();
   await expect.poll(() => painted(page)).toBe(true);
@@ -271,7 +537,8 @@ test('a chart restored behind another tab opens on the latest months and the lat
   await holdings.click();
   await name.click();
   await expect.poll(() => painted(page)).toBe(true);
-  const saved = layoutSaved(page);
+  // Not the save that opening the chart caused a moment ago: on a slow machine it can still be under way.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && !!r.request().postData()?.includes('"activeView":"holdings"'));
   await holdings.click();
   await saved;
   await page.reload();
@@ -295,6 +562,28 @@ test('a chart restored behind another tab opens on the latest months and the lat
   await name.click();
   await page.waitForTimeout(300);
   await expect(date).toHaveText(latest);
+});
+
+test('the holdings sort by a column, and fit a narrow panel without scrolling sideways', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  const first = page.locator('tbody tr').first();
+  const header = (name: string) => page.getByRole('columnheader', { name });
+  await expect(first).toContainText('Vanguard');
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('NVIDIA'); // 18.22%, not "8.09%" as text would sort
+  await expect(header('수익률')).toHaveAttribute('aria-sort', 'descending');
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('Microsoft'); // 6.83%
+  await header('수익률').getByRole('button').click();
+  await expect(first).toContainText('Vanguard');
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(header('수익률')).toBeHidden();
+  await expect(first).toContainText('+13.02%'); // under the profit now
+  const table = page.locator('.card', { has: page.getByRole('table') });
+  await expect.poll(() => table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
 
 // The mock account holds no leveraged fund, so the backend's answer is edited here; its arithmetic is tested in Go.
@@ -401,7 +690,7 @@ test('the change since an earlier snapshot is split, and the start can be chosen
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
   await page.locator('.dv-tab', { hasText: '보유' }).click();
-  const refresh = page.getByRole('button', { name: '새로고침' });
+  const refresh = page.getByRole('button', { name: '계좌 새로 받기' });
   for (let i = 0; i < 2; i++) {
     const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
     await refresh.click();
@@ -412,6 +701,7 @@ test('the change since an earlier snapshot is split, and the start can be chosen
   await page.getByRole('button', { name: '변화', exact: true }).click();
   await expect(page.getByTestId('change-total')).toContainText('총자산 변화 0원');
   await expect(page.getByText('달라진 종목이 없습니다.')).toBeVisible();
+  await expect(page.getByTestId('change-rest')).toContainText('남은 금액0원');
   const chosen = page.waitForRequest((r) => /\/change\?from=./.test(r.url()));
   const select = page.getByLabel('비교할 기록');
   await select.selectOption({ index: 0 });
@@ -460,7 +750,7 @@ test('the holdings screen says whether the server records by itself, and when th
       }
     })
   );
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 매일 07:00 (한국 시간)');
   await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 실패');
   await expect(page.getByTestId('daily-capture')).toContainText('3번 시도): 증권사가 요청을 거절했습니다');
@@ -469,7 +759,7 @@ test('the holdings screen says whether the server records by itself, and when th
   // The note is optional: without it the portfolio still shows.
   await page.unroute('**/jobs/daily-capture');
   await page.route('**/jobs/daily-capture', (route) => route.abort());
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('daily-capture')).toHaveCount(0);
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
 });
@@ -499,7 +789,7 @@ test('the trend draws one measure at a time over the stored days', async ({ page
       }
     })
   );
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   const value = page.getByTestId('trend-value');
   await expect(value).toHaveText('2026-12-22 8,291,443원');
   await expect(page.getByText('뺀 날 1일: 2026-12-21')).toBeVisible();
@@ -523,4 +813,705 @@ test('the trend draws one measure at a time over the stored days', async ({ page
   await expect(rows.nth(2)).toHaveText('2026-12-20배수 모름'); // unknown is not 0
   await expect(rows.nth(3)).toHaveText('2026-12-190.00%'); // not held is 0
   await page.screenshot({ path: 'test-results/trend.png' });
+});
+
+test('targets are set per asset, drift is shown, and new money goes where it is short without passing the cap', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '목표', exact: true }).click();
+  const form = page.getByTestId('targets-form');
+  const save = form.getByRole('button', { name: '저장', exact: true });
+  const left = page.getByTestId('targets-left');
+  await expect(left).toHaveText('100% 남음');
+  await form.getByLabel('S&P 500 목표 비중').fill('50');
+  await form.getByLabel('갖고 있지 않은 자산 더하기').selectOption({ label: '금' });
+  await form.getByLabel('금 목표 비중', { exact: true }).fill('5.5');
+  await form.getByLabel('현금 목표 비중').fill('삼십');
+  await expect(left).toHaveText(/숫자가 아닌 칸/);
+  await form.getByLabel('현금 목표 비중').fill('54.5');
+  await expect(left).toHaveText('10% 넘음');
+  await expect(save).toBeDisabled();
+  await form.getByLabel('현금 목표 비중').fill('44.5');
+  await expect(left).toHaveText('합 100%');
+
+  // The principles saved by the first test cap risky assets at 48%: 55.5% of this account is 43.16% of everything.
+  await save.click();
+  await expect(page.getByTestId('targets')).toBeVisible();
+  await expect(page.getByTestId('target-sp500')).toContainText('36.53%');
+  await expect(page.getByTestId('target-sp500')).toContainText('-13.47%p');
+  await expect(page.getByTestId('target-gold')).toContainText('모자람');
+  await expect(page.getByTestId('target-US:NVDA')).toContainText('목표에 없음');
+
+  // Risky assets are already above the cap, so nothing is bought.
+  const split = page.getByTestId('contribution');
+  await split.getByLabel('금액').fill('1000000');
+  await expect(page.getByTestId('contribution-cash')).toHaveText('1,000,000원');
+  await expect(split.getByText('상한을 넘어서 현금으로')).toBeVisible();
+  await split.getByLabel('금액').fill('99000000');
+  await split.getByRole('button', { name: '계좌에 있는 현금' }).click();
+  await expect(split.getByText('계좌의 현금 6580000원보다 많습니다')).toBeVisible();
+  await page.screenshot({ path: 'test-results/targets.png' });
+  // A phone shows every column that is left without scrolling sideways.
+  await split.getByRole('button', { name: '새로 넣을 돈' }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(page.getByTestId('contribution-cash')).toBeVisible();
+  const wide = page.getByTestId('targets').locator('table');
+  await expect.poll(() => wide.evaluateAll((all) => all.map((t) => t.scrollWidth <= t.parentElement!.clientWidth))).toEqual([true, true]);
+  await page.getByTestId('targets').evaluate((e) => e.scrollIntoView());
+  await page.screenshot({ path: 'test-results/targets-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // Above the cap: asked first. A reload keeps what was confirmed.
+  await page.getByRole('button', { name: '목표 고치기' }).click();
+  await form.getByLabel('S&P 500 목표 비중').fill('94.5');
+  await form.getByLabel('현금 목표 비중').fill('0');
+  await save.click();
+  await expect(form.getByRole('alert')).toContainText('상한 48%를 넘습니다');
+  await form.getByRole('button', { name: '확인했고 저장' }).click();
+  await expect(page.getByTestId('targets')).toContainText('넘습니다');
+  await page.reload();
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '목표', exact: true }).click();
+  await expect(page.getByTestId('target-sp500')).toContainText('94.50%');
+});
+
+test('the ledger says what was put in, what came of it, and lists the transactions', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('daily-profit')).toHaveText('일간 +118,100원 · +0.37%');
+  await openClient(page, '계좌와 거래');
+  const client = page.getByTestId('client-page');
+  await expect(page.getByTestId('net-paid-in')).toHaveText('34,673,660원');
+  await expect(page.getByTestId('gain')).toHaveText('+4,209,440원');
+  await expect(page.getByTestId('ledger-notices')).toHaveCount(0);
+  await expect(page.getByRole('table', { name: '해마다 합계' }).getByRole('row')).toHaveCount(3);
+  const rows = page.getByRole('table', { name: '거래내역' }).getByRole('row');
+  await expect(rows).toHaveCount(18);
+  await page.screenshot({ path: 'test-results/ledger.png' });
+  await page.getByLabel('거래 종류').selectOption({ label: '배당 · 이자' });
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('Vanguard S&P 500 ETF');
+  await expect(rows.nth(1)).toContainText('23.25달러');
+
+  // What cannot be known is said, not shown as zero.
+  await page.route('**/ledger', async (route) => {
+    const body = await (await route.fetch()).json();
+    body.gain = { decision: { state: 'withheld', reason: '채권을 갖고 있어 총자산을 모릅니다' }, totalKrw: null, gainKrw: null };
+    await route.fulfill({ json: body });
+  });
+  await client.getByRole('button', { name: '계좌 새로 받기' }).click();
+  await expect(page.getByTestId('gain')).toHaveText('계산 안 함');
+  await expect(page.getByTestId('ledger-notices')).toContainText('채권을 갖고 있어');
+  await page.unroute('**/ledger');
+  await page.route('**/ledger', (route) => route.abort());
+  await client.getByRole('button', { name: '계좌 새로 받기' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: '거래내역을 읽지 못했습니다' })).toBeVisible();
+});
+
+test('securities are compared over the days they share, and a reload keeps the choice', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  // From the chart, into a comparison.
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await page.getByRole('toolbar', { name: '차트 도구' }).getByRole('button', { name: '비교' }).click();
+  await expect(page.locator('.dv-tab', { hasText: '비교' })).toHaveClass(/dv-active-tab/);
+  const rows = page.getByRole('table', { name: '비교 결과' }).locator('tbody tr');
+  await expect(rows).toHaveCount(1);
+
+  await page.getByRole('button', { name: '종목 추가' }).click();
+  const window = page.getByRole('dialog', { name: '비교할 종목' });
+  await window.getByRole('button', { name: 'KODEX 미국나스닥100(H) 비교에 추가' }).first().click();
+  await window.getByLabel('비교할 종목 찾기').fill('naver');
+  await window.getByRole('button', { name: 'NAVER 비교에 추가' }).click();
+  await page.keyboard.press('Escape');
+  await expect(rows).toHaveCount(3);
+  await page.getByRole('toolbar', { name: '비교 도구' }).getByText('1년').click();
+  // 90 bars of one hold all of them to its first day.
+  await expect(page.getByText(/KODEX 미국나스닥100\(H\) 자료가 .* 모두 그날부터 견줍니다/)).toBeVisible();
+  await expect(rows.first()).toContainText(/[+-]\d+\.\d\d%/);
+
+  // Everything starts at nought on the first shared day.
+  await page.getByTestId('compare-chart').focus();
+  await page.keyboard.press('Home');
+  await expect(page.getByTestId('compare-values').getByText(/^\s*0\.00%\s*$/)).toHaveCount(3);
+  await page.keyboard.press('End');
+  await page.screenshot({ path: 'test-results/compare.png' });
+
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && r.request().postDataJSON().layout.panels?.compare?.params?.items?.length === 2);
+  await page.getByRole('button', { name: 'NAVER 비교에서 빼기' }).click();
+  await saved;
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('a span of the chart is measured between two bars', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await expect(page.getByTestId('total-krw')).toBeVisible(); // the comparison before it lists the same names
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  await expect(page.getByTestId('chart-close')).toHaveText('542.50');
+  await page.getByRole('button', { name: '구간 재기', exact: true }).click();
+  const strip = page.getByTestId('measure');
+  const box = (await page.getByTestId('chart').boundingBox())!;
+  const at = (x: number) => page.mouse.click(box.x + box.width * x, box.y + box.height * 0.3);
+  await page.mouse.move(box.x + 50, box.y + 60);
+  await at(0.3);
+  await expect(strip).toContainText('끝 봉을 누르세요');
+  await at(0.7);
+  await expect(strip).toContainText(/수익률\s*[+-]?\d+\.\d\d%/);
+  await expect(strip).toContainText(/변동성\(연\)\s*\d+\.\d\d%/);
+  await page.screenshot({ path: 'test-results/measure.png' });
+
+  // The same by keyboard, over one day: too short for a yearly volatility.
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'ArrowLeft', 'ArrowLeft', 'Enter', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
+  await expect(strip).toContainText('1거래일');
+  await expect(strip).toContainText('20거래일 미만');
+  await page.keyboard.press('Escape');
+  await expect(strip).toHaveCount(0);
+});
+
+test('lines are drawn, moved, repriced, deleted and undone, and stay with their security', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const holding = async (name: string) => {
+    await page.locator('.dv-tab', { hasText: '보유' }).click();
+    await expect(page.getByTestId('total-krw')).toBeVisible();
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(page.getByTestId('chart-title')).toContainText(name);
+    await expect(page.getByTestId('chart-close')).toBeVisible();
+  };
+  // The layout is saved a moment later, and the reload below needs it.
+  const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && r.request().postDataJSON().layout?.panels?.chart?.params?.code === '005930');
+  await holding('삼성전자');
+  await kept;
+  const strip = page.getByTestId('lines');
+  const lines = strip.getByRole('list', { name: '그은 선' }).getByRole('button', { name: /선 [\d,]+/ });
+  const box = async () => (await page.getByTestId('chart').boundingBox())!;
+  const at = async (x: number, y: number) => {
+    const b = await box();
+    return [b.x + b.width * x, b.y + b.height * y] as const;
+  };
+
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.mouse.click(...(await at(0.5, 0.12)));
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '수평선 긋기' })).toHaveAttribute('aria-pressed', 'false'); // one line per press
+
+  // An exact price by hand, and the line is where that price is: it can be dragged from there.
+  const field = strip.getByLabel('수평선 가격');
+  await field.fill('72000');
+  await field.press('Enter');
+  await expect(lines.first()).toHaveText('수평선 72,000');
+  await page.reload();
+  await expect(page.getByRole('button', { name: '선 목록 1개' })).toBeVisible();
+  await page.getByRole('button', { name: '선 목록 1개' }).click();
+  await expect(lines.first()).toHaveText('수평선 72,000');
+
+  // A trend line in two quick clicks, then by its end somewhere else.
+  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  const hint = page.getByTestId('drawing');
+  await expect(hint).toContainText('시작 점');
+  await page.mouse.click(...(await at(0.2, 0.3)));
+  await expect(hint).toContainText('끝 점');
+  const end = await at(0.6, 0.2);
+  const height = (await box()).height;
+  await page.mouse.click(...end);
+  await expect(lines).toHaveCount(2);
+  expect((await box()).height).toBe(height); // the strip is as high as the hint was
+  const drawn = await lines.nth(1).textContent();
+  await page.screenshot({ path: 'test-results/lines.png' });
+
+  // By keyboard, at closes; Escape gives up.
+  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'ArrowLeft', 'Enter', 'Escape']) await page.keyboard.press(key);
+  await expect(hint).toHaveCount(0);
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.getByTestId('chart').focus();
+  for (const key of ['End', 'Enter']) await page.keyboard.press(key);
+  await expect(lines).toHaveCount(3);
+  await expect(lines.nth(2)).toHaveText('수평선 73,500');
+
+  // Dragged from where it was put; the chart under it stays.
+  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await page.waitForTimeout(200);
+  const spot = await at(0.4, 0.1);
+  await page.mouse.click(...spot);
+  await expect(lines).toHaveCount(4);
+  await page.waitForTimeout(300);
+  const dates = page.getByTestId('chart-date');
+  const placed = await lines.nth(3).textContent();
+  // The strip above the chart is not always as high, so a line is found by its cursor.
+  const find = async (from: number) => {
+    for (let y = from; y <= from + 160; y += 3) {
+      await page.mouse.move(spot[0] - 150, y);
+      if (await page.getByTestId('chart').evaluate((el) => [...el.querySelectorAll('*')].some((n) => (n as HTMLElement).style.cursor === 'pointer'))) return y;
+    }
+    throw new Error('no line under the mouse');
+  };
+  const top = await find(spot[1] - 10);
+  const day = await dates.textContent();
+  await page.mouse.down();
+  await page.mouse.move(spot[0] - 150, top + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect(lines.nth(3)).not.toHaveText(placed!);
+  await expect(dates).toHaveText(day!);
+  expect(+(await lines.nth(3).textContent())!.replace(/\D/g, '')).toBeLessThan(+placed!.replace(/\D/g, ''));
+
+  // A press on a line opens the strip only when let go, so a drag from a closed strip follows the mouse too.
+  await strip.getByRole('button', { name: '선 목록 닫기' }).click();
+  await expect(strip).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await find((await box()).y + 5);
+  await page.mouse.down();
+  await expect(strip).toHaveCount(0);
+  await page.mouse.up();
+  await expect(strip.getByRole('button', { pressed: true })).toHaveCount(1);
+
+  // Delete works in the list too, and leaves the focus on the way back.
+  await strip.getByRole('button', { pressed: true }).press('Delete');
+  await expect(lines).toHaveCount(3);
+  await expect(strip.getByRole('button', { name: '되돌리기' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(lines).toHaveCount(4);
+
+  // Each security has its own.
+  await holding('SK하이닉스');
+  await expect(page.getByRole('button', { name: /^선 목록 \d/ })).toHaveCount(0);
+  await holding('삼성전자');
+  await expect(lines.filter({ hasText: drawn! })).toHaveCount(1); // an undone one goes last
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('watched securities are grouped, show their last months, and are stepped through by key', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
+  const search = page.getByLabel('종목 검색');
+  const list = (name: string) => page.getByRole('list', { name, exact: true }).getByRole('listitem');
+  await expect(list('관심종목')).toHaveCount(2); // left by an earlier test
+  await expect(page.getByRole('img', { name: /종가 [+-]\d/ })).toHaveCount(2);
+
+  const naming = async (name: string) => {
+    await page.getByRole('textbox', { name: '묶음 이름' }).fill(name);
+    await page.getByRole('textbox', { name: '묶음 이름' }).press('Enter');
+  };
+  await page.getByLabel('정렬').selectOption('내 순서');
+  for (const name of ['지수', '성장주']) {
+    await page.getByRole('button', { name: '묶음 만들기' }).click();
+    await naming(name);
+    await expect(page.getByRole('heading', { name: `${name} 0` })).toBeVisible();
+    await expect(page.getByRole('button', { name: '묶음 만들기' })).toBeFocused();
+  }
+  // By drag onto a header, and by key past the end of a group.
+  await page.getByRole('button', { name: /^SPDR S&P 500 ETF 순서/ }).dragTo(page.getByRole('heading', { name: '지수 0' }));
+  await expect(list('지수')).toHaveCount(1);
+  const naver = page.getByRole('button', { name: /^NAVER 순서/ });
+  await naver.press('ArrowDown');
+  await expect(list('지수').first()).toContainText('NAVER');
+  await expect(naver).toBeFocused();
+  await naver.press('ArrowDown');
+  await expect(list('지수').nth(1)).toContainText('NAVER');
+  await naver.press('ArrowDown');
+  await expect(list('성장주')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '성장주 묶음 이름 바꾸기' }).click();
+  await naming('국내 성장');
+  await page.getByRole('button', { name: '국내 성장 묶음 위로' }).click();
+  await expect(page.getByRole('heading', { level: 4 })).toHaveText([/묶음 없음/, /국내 성장/, /지수/]);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 4 })).toHaveText([/묶음 없음/, /국내 성장/, /지수/]);
+  await expect(list('국내 성장').first()).toContainText('NAVER');
+
+  // The arrows go through the list as shown, across groups, and the chart follows.
+  const title = page.getByTestId('chart-title');
+  await list('국내 성장').getByRole('button', { name: 'NAVER', exact: true }).click();
+  await expect(title).toContainText('NAVER');
+  const spy = list('지수').getByRole('button', { name: 'SPDR S&P 500 ETF', exact: true });
+  await list('국내 성장').getByRole('button', { name: 'NAVER', exact: true }).press('ArrowDown');
+  await expect(title).toContainText('SPDR');
+  await expect(spy).toBeFocused();
+  await page.getByTestId('chart').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(title).toContainText('NAVER');
+  await expect(page.getByTestId('chart-date')).toBeVisible();
+  await expect(page.getByTestId('chart')).toBeFocused(); // the arrows go on working there
+  const full = page.getByRole('button', { name: '차트 크게 보기' });
+  await full.press('Enter');
+  await expect(full).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(full).toHaveAttribute('aria-pressed', 'false');
+  await search.focus();
+  await page.keyboard.press('Alt+ArrowDown'); // not while typing
+  await page.waitForTimeout(300);
+  await expect(title).toContainText('NAVER');
+  await page.screenshot({ path: 'test-results/groups.png' });
+
+  // The span shown is marked until the chart is moved away from it.
+  const spans = page.getByRole('group', { name: '보이는 기간' });
+  const marked = spans.getByRole('button', { pressed: true });
+  await expect(marked).toHaveText('6개월');
+  await spans.getByRole('button', { name: '1년' }).click();
+  await page.waitForTimeout(300);
+  await expect(marked).toHaveText('1년');
+  await page.getByTestId('chart').hover();
+  await page.mouse.wheel(0, -400);
+  await expect(marked).toHaveCount(0);
+
+  await page.getByRole('button', { name: '지수 묶음 없애기' }).click();
+  await expect(list('묶음 없음')).toHaveCount(1);
+  await page.getByRole('button', { name: '되돌리기' }).click();
+  await expect(list('지수')).toHaveCount(1);
+  await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('the return counts when money went in, and is set against one simple fund', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '성과', exact: true }).click();
+  const returns = page.getByTestId('returns');
+  await expect(returns).toContainText('첫 입금 2025-03-04부터');
+  await expect(returns).toContainText('+4,209,440원');
+  await expect(page.getByTestId('return-period')).toHaveText(/^\+\d+\.\d\d%$/);
+  // The bars are downloaded once, without being asked for.
+  const table = page.getByTestId('benchmark');
+  await expect(table).toContainText('TIGER 미국S&P500');
+  await page.getByLabel('비교할 것').selectOption('069500');
+  await expect(table).toContainText('KODEX 200');
+  await page.screenshot({ path: 'test-results/returns.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(table).toBeVisible();
+  await expect.poll(() => table.evaluate((t) => t.scrollWidth <= t.parentElement!.clientWidth)).toBe(true);
+  const views = page.getByRole('group', { name: '보유 보기 방식' });
+  await expect.poll(() => views.evaluate((g) => g.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  await page.route('**/returns*', async (route) => {
+    const body = await (await route.fetch()).json();
+    for (const k of ['return', 'benchmark']) delete body[k];
+    Object.assign(body, { decision: { state: 'withheld', reason: '달러 현금을 모릅니다' }, gainKrw: null, totalKrw: null, netPaidInKrw: null });
+    await route.fulfill({ json: body });
+  });
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
+  await expect(page.getByTestId('returns-notices')).toContainText('달러 현금을 모릅니다');
+  await expect(returns).toBeHidden();
+});
+
+test('alerts show what goes on and what is over, and the trend shows the drawdown', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  // The real backend: the first test saves a cap of 40%, then 48%. The alert keeps the figure it opened with.
+  const bell = page.getByRole('button', { name: /^알림/ });
+  await expect(bell).toHaveAccessibleName(/안 읽은 것 \d+개/);
+  await bell.click();
+  const box = page.getByTestId('alerts');
+  await expect(box.getByText(/투자 원칙의 상한 4[08]%를 넘었습니다/).first()).toBeVisible();
+  await expect(box.getByText('새 알림').first()).toBeVisible();
+  await expect(bell).toHaveAccessibleName('알림'); // seen, so no longer unread
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(bell).toBeFocused();
+
+  // A fall the mock account cannot have, in the backend's own shape.
+  const alert = { accountId: 'a', subject: '', readAt: null, closedAt: null };
+  await page.route('**/api/v1/alerts', (route) => route.fulfill({ json: { unread: 1, alerts: [
+    { ...alert, id: '1', kind: 'drawdown', message: '계좌가 가장 높았던 2026-12-02보다 16.62% 내렸습니다', openedAt: '2026-12-04T01:00:00Z' },
+    { ...alert, id: '2', kind: 'capture', message: '매일 자동 기록을 하지 못했습니다', openedAt: '2026-12-01T01:00:00Z', closedAt: '2026-12-02T01:00:00Z', readAt: '2026-12-01T02:00:00Z' }
+  ] } }));
+  await page.route('**/api/v1/alerts/read', (route) => route.abort());
+  await bell.click();
+  await expect(box).toContainText('16.62%');
+  await expect(box).toContainText('7일 뒤에 다시 저장해야');
+  await box.getByText('지난 것 1').click();
+  await expect(box).toContainText('끝남');
+  await page.screenshot({ path: 'test-results/alerts.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => box.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })).toBe(true);
+  await page.screenshot({ path: 'test-results/alerts-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.keyboard.press('Escape');
+
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '추이', exact: true }).click();
+  const risk = page.getByTestId('risk');
+  await expect(risk).toContainText('이틀 치 이상 쌓이면');
+  await page.route('**/risk', (route) => route.fulfill({ json: {
+    asOf: '2026-12-04T01:00:00Z', since: '2026-12-01', records: 4, decision: { state: 'allowed', reason: '' },
+    risk: { drawdownPct: '-16.62', peakDate: '2026-12-02', maxDrawdownPct: '-20', maxPeakDate: '2026-12-02', maxTroughDate: '2026-12-03', volatilityPct: null }
+  } }));
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
+  await expect(page.getByTestId('drawdown')).toHaveText('-16.62%');
+  await expect(risk).toContainText('계산 안 함');
+});
+
+test('a backtest is run, compared, kept, and judged by how many were tried', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '백테스트' }).click();
+  await page.getByRole('button', { name: '자료 내려받기' }).click();
+  const form = page.getByRole('form', { name: '백테스트 설정' });
+  await form.getByLabel('미국 주식', { exact: true }).fill('70');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  await expect(page.getByText('비중의 합이 100%여야 합니다. 지금 110%입니다')).toBeVisible();
+  await form.getByLabel('미국 주식', { exact: true }).fill('60');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  const result = page.getByTestId('backtest-result');
+  await expect(result.getByRole('heading')).toHaveText('미국 주식 60% + 10년 국채 40% · 해마다 되돌림');
+  await expect(result).toContainText('지어낸 자료로 돌린 결과입니다');
+  await expect(page.getByTestId('backtest-table').getByRole('columnheader')).toHaveCount(5);
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 1가지');
+  const after = await page.getByTestId('backtest-table').getByRole('row', { name: /한 해 수익률/ }).textContent();
+  await result.getByRole('button', { name: '세금 전' }).click();
+  await expect(page.getByTestId('backtest-table').getByRole('row', { name: /한 해 수익률/ })).not.toHaveText(after!);
+  await page.screenshot({ path: 'test-results/backtest.png' });
+
+  await form.getByLabel(/추세 규칙/).check();
+  await form.getByLabel('평균을 내는 기간').fill('1');
+  await expect(form.getByRole('button', { name: '돌려 보기' })).toBeDisabled();
+  await form.getByLabel('평균을 내는 기간').fill('8');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 2가지');
+  // Kept: an earlier one opens again as it came out.
+  await page.getByRole('button', { name: /해마다 되돌림(?! · 8)/ }).click();
+  await expect(result.getByRole('heading')).toHaveText('미국 주식 60% + 10년 국채 40% · 해마다 되돌림');
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 2가지');
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Only the table may scroll sideways, inside its card.
+  await expect.poll(() => result.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.parentElement!.scrollWidth <= e.parentElement!.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/backtest-phone.png' });
+});
+
+test('a strategy is written down, tested, followed on paper, and given up with a reason', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  await expect(page.getByTestId('strategy-in-use')).toContainText('투자 원칙과 목표 비중만으로 운용합니다');
+  await page.getByRole('button', { name: '새 전략 적기' }).click();
+  const form = page.getByRole('form', { name: '새 전략 적기' });
+  await form.getByLabel('이름').fill('추세로 덜 떨어지기');
+  await form.getByLabel('왜 통할 것으로 보나').fill('크게 내리기 전에 빠져나온다');
+  await form.getByLabel(/추세 규칙/).check();
+  await expect(form.getByRole('button', { name: '적어 두기' })).toBeDisabled(); // no limit yet
+  await form.getByLabel('백테스트 낙폭이 이보다 깊으면').fill('99');
+  await form.getByLabel('그대로 둔 것보다 이만큼 넘게 뒤지면').fill('20');
+  await page.screenshot({ path: 'test-results/strategy-form.png' });
+  await form.getByRole('button', { name: '적어 두기' }).click();
+
+  // The principles let it go as far as the paper run by itself.
+  const card = page.getByRole('article', { name: '추세로 덜 떨어지기' });
+  await expect(card).toContainText('모의 운용 중');
+  await expect(card).toContainText('모의 자료');
+  await expect(card.getByRole('list', { name: '모의 운용 점검' }).getByRole('listitem')).toHaveCount(5);
+  await expect(card.getByRole('button', { name: '쓸지 정하기' })).toHaveCount(0);
+  await page.screenshot({ path: 'test-results/strategies.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => card.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/strategies-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await card.getByRole('button', { name: '버리기' }).click();
+  const why = card.getByRole('form', { name: '전략 버리기' });
+  await expect(why.getByRole('button', { name: '버리기' })).toBeDisabled();
+  await why.getByLabel(/까닭/).fill('시험이었다');
+  await why.getByRole('button', { name: '버리기' }).click();
+  await page.getByText('지난 전략 1').click();
+  await card.getByText('적어 둔 것과 기록').click();
+  await expect(card.getByRole('list', { name: '기록', exact: true })).toContainText('버림: 시험이었다');
+});
+
+test('a candidate from papers is taken to the form with its sources, and one from a paper that does not exist cannot be', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  const research = page.getByTestId('research');
+  await research.getByText(/^모은 자료/).click();
+  const papers = research.getByRole('list', { name: '모은 자료' });
+  await expect(papers.getByRole('listitem')).toHaveCount(2); // gathered when the server started
+
+  // A source is looked up before it is taken.
+  const adding = research.getByRole('form', { name: '자료 더하기' });
+  await adding.getByLabel(/ISBN/).fill('10.0000/nothing.here');
+  await adding.getByRole('button', { name: '더하기' }).click();
+  await expect(research.getByRole('alert')).toContainText('그런 자료를 찾지 못했습니다');
+  await adding.getByLabel(/ISBN/).fill('978-0-00-000000-2');
+  await adding.getByLabel(/요지/).fill('버는 것보다 아끼는 것이 먼저다');
+  await adding.getByRole('button', { name: '더하기' }).click();
+  await expect(papers.getByRole('listitem').first()).toContainText('내가 더함');
+  await page.screenshot({ path: 'test-results/research-papers.png' });
+
+  await research.getByRole('button', { name: '새 자료 3개에서 후보 찾기' }).click();
+  await expect(research.getByText('확인을 통과한 후보 1개, 걸러진 후보 1개')).toBeVisible();
+  await research.getByText('걸러진 후보 1', { exact: true }).click();
+  const made = research.getByRole('article', { name: '지어낸 후보: 없는 논문' });
+  await expect(made).toContainText('그런 자료가 없습니다');
+  await expect(made.getByRole('button')).toHaveCount(0);
+  await expect(research.getByRole('button', { name: '새 자료 3개에서 후보 찾기' })).toBeEnabled(); // the invented agent read nothing for good
+
+  const good = research.getByRole('article', { name: '지어낸 후보: 추세로 줄이기' });
+  await expect(good.getByRole('link')).toHaveAttribute('href', /.+/);
+  await page.screenshot({ path: 'test-results/research.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => research.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await good.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/research-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await good.getByRole('button', { name: '전략 양식으로 옮기기' }).click();
+  const form = page.getByRole('form', { name: '새 전략 적기' });
+  await expect(form.getByLabel('이름')).toHaveValue('지어낸 후보: 추세로 줄이기');
+  await expect(form.getByLabel('이름')).toBeFocused(); // brought into view
+  await expect(form.getByLabel('근거 (선택)')).toHaveValue(/Invented/);
+  await expect(form.getByLabel(/추세 규칙/)).toBeChecked();
+  await expect(form.getByRole('button', { name: '적어 두기' })).toBeDisabled(); // when to give up is the user's to say
+  await form.getByLabel('백테스트 낙폭이 이보다 깊으면').fill('99');
+  await form.getByLabel('그대로 둔 것보다 이만큼 넘게 뒤지면').fill('20');
+  await page.screenshot({ path: 'test-results/research-form.png' });
+  await form.getByRole('button', { name: '적어 두기' }).click();
+  await expect(good).toContainText('전략으로 적어 두었습니다');
+
+  // The search is no conversation with the agent.
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByTestId('agent-spent')).toBeAttached();
+  await expect(page.getByText(/전략 후보 찾기/)).toHaveCount(0);
+});
+
+test('approving a strategy says what it means first, and it can be taken back', async ({ page }) => {
+  // Three months of paper run cannot pass here, so the answers from the first one on are changed.
+  let use = false;
+  const sent: { confirmed: boolean; current: string }[] = [];
+  type View = { items: Record<string, unknown>[]; current: string };
+  let view: View;
+  const answer = () => {
+    const [first] = view.items as [{ id: string; paper: object }];
+    const changed = { ...first, state: use ? 'active' : 'paper', paper: { ...first.paper, ready: true } };
+    const share = { sharePct: '10', decision: { state: 'allowed', reason: '' }, amountKrw: '3888310', over: false, lines: [{ asset: 'us_stock', pct: '6', amountKrw: '2332986' }, { asset: 'us_bond', pct: '4', amountKrw: '1555324' }] };
+    return { ...view, current: use ? first.id : '', items: [use ? { ...changed, use: share } : changed] };
+  };
+  await page.route('**/api/v1/strategies', async (route) => {
+    const response = await route.fetch();
+    if (response.ok() && route.request().method() === 'GET') {
+      view = (await response.json()) as View;
+      return route.fulfill({ response, json: answer() });
+    }
+    return route.fulfill({ response });
+  });
+  await page.route('**/api/v1/strategies/*/approve', (route) => {
+    const body = route.request().postDataJSON() as { confirmed: boolean; current: string };
+    sent.push(body);
+    if (!body.confirmed) return route.fulfill({ status: 428, contentType: 'application/problem+json', body: JSON.stringify({ detail: '확인이 필요합니다: 지금 약 3,888,310원을 이 전략에 맡깁니다. 주문은 하지 않습니다.' }) });
+    use = true;
+    return route.fulfill({ json: answer() });
+  });
+  await page.route('**/api/v1/strategies/revert', (route) => {
+    use = false;
+    return route.fulfill({ json: answer() });
+  });
+
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  await page.getByRole('button', { name: '쓸지 정하기' }).click();
+  const form = page.getByRole('form', { name: '전략 승인' });
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('10');
+  await form.getByLabel(/까닭/).fill('적게 써 본다');
+  await form.getByRole('button', { name: '승인하면 어떻게 되는지 보기' }).click();
+  await expect(form.getByRole('status')).toHaveText('지금 약 3,888,310원을 이 전략에 맡깁니다. 주문은 하지 않습니다.');
+  // Another share is another decision.
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('12');
+  await expect(form.getByRole('status')).toHaveCount(0);
+  await form.getByLabel('증권 계좌에서 맡길 비중').fill('10');
+  await form.getByRole('button', { name: '승인하면 어떻게 되는지 보기' }).click();
+  await page.screenshot({ path: 'test-results/strategy-approve.png' });
+  await form.getByRole('button', { name: '읽었고, 승인합니다' }).click();
+  const now = page.getByTestId('strategy-in-use');
+  await expect(now).toContainText('증권 계좌의 10%');
+  await expect(now).toContainText('약 2,332,986원');
+  await expect(form).toHaveCount(0);
+  expect(sent.map((x) => x.confirmed)).toEqual([false, false, true]);
+  await page.screenshot({ path: 'test-results/strategy-use.png' });
+
+  await now.getByRole('button', { name: '되돌리기' }).click();
+  await now.getByLabel(/까닭/).fill('자료가 틀렸다');
+  await now.getByRole('button', { name: '되돌리기' }).click();
+  await expect(now).toContainText('투자 원칙과 목표 비중만으로 운용합니다');
+});
+
+test('the agent answers with the figures of the server, leaves out one without evidence, and shows what was sent', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByText('시험용으로 지어낸 답입니다')).toBeVisible();
+  await page.getByRole('button', { name: '지금 내 계좌를 설명해 주세요' }).click();
+  await expect(page.getByTestId('agent-run')).toHaveCount(0); // an example is only filled in
+  await page.getByLabel('질문', { exact: true }).press('Enter');
+  const first = page.getByTestId('agent-run').first();
+  await expect(first.getByTestId('agent-answer')).toContainText(/총자산: [\d,]+원/);
+  await first.getByText(/^근거 \d+/).click();
+  await expect(first.getByRole('list')).toContainText('계좌 구성');
+  // The amount on the screen is not in what went out.
+  await first.getByText(/^AI에 보낸 것/).click();
+  await expect(first.locator('pre').last()).toContainText('총자산 | (금액');
+  const total = /총자산: ([\d,]+원)/.exec(await first.getByTestId('agent-answer').innerText())![1];
+  for (const sent of await first.locator('pre').allInnerTexts()) expect(sent).not.toContain(total);
+
+  await page.getByLabel('이어서 묻기').fill('근거 없는 숫자도 써 주세요');
+  await page.getByRole('button', { name: '묻기', exact: true }).click();
+  const second = page.getByTestId('agent-run').nth(1);
+  await expect(second.getByTestId('agent-answer')).toContainText('근거 없는 숫자 뺌');
+  await expect(second.getByTestId('agent-answer')).not.toContainText('98,765,432');
+  await page.screenshot({ path: 'test-results/agent.png' });
+
+  await page.getByText('이번 달').click();
+  await page.getByLabel('한 달 한도(달러)').fill('5');
+  await page.getByRole('button', { name: '한도 저장' }).click();
+  await expect(page.getByTestId('agent-spent')).toHaveText('0.00 / 5.00');
+  await page.getByRole('button', { name: '새 대화' }).click();
+  await page.getByText('지난 대화 1').click();
+  await page.getByRole('button', { name: /지금 내 계좌를 설명해 주세요/ }).last().click();
+  await expect(page.getByTestId('agent-run')).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => first.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/agent-phone.png' });
+});
+
+test('a stopped agent says why and asks nothing', async ({ page }) => {
+  await page.route('**/api/v1/agent', async (route) => {
+    const res = await route.fetch();
+    if (!res.ok()) return route.fulfill({ response: res });
+    await route.fulfill({ response: res, json: { ...(await res.json()), invented: false, ready: false, reason: '이번 달 비용 한도 10달러에 닿아 멈췄습니다.' } });
+  });
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByText('한도 10달러에 닿아 멈췄습니다')).toBeVisible();
+  await page.getByLabel('질문', { exact: true }).fill('질문');
+  await expect(page.getByRole('button', { name: '묻기', exact: true })).toBeDisabled();
+});
+
+test('a lesson is asked before it is explained, marked by the server, and help makes it practice', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '배우기' }).click();
+  const lessons = page.getByTestId('lessons').getByRole('button');
+  await expect(lessons).toHaveCount(7);
+  await page.screenshot({ path: 'test-results/learning.png' });
+  await lessons.nth(0).click();
+  const form = page.getByRole('form', { name: '문제' });
+  await expect(form.getByRole('button', { name: '답하기' })).toBeDisabled();
+  await form.getByRole('radio').first().check();
+  await form.getByRole('button', { name: '답하기' }).click();
+  const result = page.getByTestId('lesson-result');
+  await expect(result).toContainText(/맞습니다|틀렸습니다/);
+  await expect(result).not.toContainText('연습으로 칩니다'); // nothing was seen before it
+  await page.getByRole('button', { name: '설명 보기' }).click();
+  await expect(page.getByRole('region', { name: '설명' })).toBeVisible();
+  await result.getByRole('button', { name: '한 문제 더(연습)' }).click();
+  await expect(form).toContainText('연습으로 칩니다');
+  await page.getByRole('textbox', { name: /AI에게 묻기/ }).fill('어디서 시작하나요?');
+  await page.getByRole('button', { name: '묻기', exact: true }).click();
+  await expect(page.getByTestId('agent-answer')).toContainText('힌트');
+  await page.screenshot({ path: 'test-results/lesson.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => form.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/lesson-phone.png' });
+  await page.getByRole('button', { name: '목록으로' }).click();
+  await expect(page.getByTestId('lessons').getByRole('button').nth(0)).toContainText('배우는 중');
 });

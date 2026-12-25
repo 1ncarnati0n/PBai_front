@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { createApi, type Api, type Health } from '#lib/api/client.ts';
+  import { createApi, type Api, type Health, type PrinciplesView, type ProfileView } from '#lib/api/client.ts';
   import {
     clearConnection,
     defaultBaseUrl,
@@ -11,13 +11,29 @@
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
+  import Alerts from '#lib/alerts/Alerts.svelte';
+  import ClientPage from '#lib/client/ClientPage.svelte';
+  import PrinciplesForm from '#lib/principles/PrinciplesForm.svelte';
+  import { theme } from '#lib/theme.svelte.ts';
+  import Segmented from '#lib/ui/Segmented.svelte';
   import Workspace from '#lib/workspace/Workspace.svelte';
+
+  const THEMES = [
+    { id: 'system', label: '시스템 설정 따르기', icon: 'system' },
+    { id: 'light', label: '라이트 모드', icon: 'light' },
+    { id: 'dark', label: '다크 모드', icon: 'dark' }
+  ] as const;
 
   let api = $state<Api | null>(null);
   let health = $state<Health | null>(null);
   let formError = $state('');
   let busy = $state(false);
+  let restoring = $state(!!loadConnection()); // a saved connection is being tried: no form to flash by
   let layoutStatus = $state('');
+  /** null: could not be read, so the workspace opens without them. */
+  let principles = $state.raw<PrinciplesView | null>(null);
+  let profile = $state.raw<ProfileView | null>(null);
+  let editing = $state(false);
   let baseUrl = $state(defaultBaseUrl(location));
   let token = $state('');
 
@@ -29,6 +45,7 @@
       const { data, response } = await client.GET('/api/v1/health');
       if (data) {
         saveConnection(c);
+        await readClient(client);
         health = data;
         api = client;
       } else {
@@ -40,6 +57,23 @@
     } finally {
       busy = false;
     }
+  }
+
+  async function readClient(client: Api) {
+    try {
+      // The cap needs the account; the first ever read records one, later ones do not.
+      await client.GET('/api/v1/portfolio');
+      principles = (await client.GET('/api/v1/principles')).data ?? null;
+      profile = (await client.GET('/api/v1/profile')).data ?? null;
+    } catch {
+      principles = profile = null;
+    }
+  }
+
+  async function edit() {
+    if (api) await readClient(api);
+    editing = !!principles && !!profile;
+    if (!editing) layoutStatus = '클라이언트 정보를 읽지 못함';
   }
 
   function submit(e: SubmitEvent) {
@@ -55,6 +89,8 @@
     clearConnection();
     api = null;
     health = null;
+    principles = profile = null;
+    editing = false;
     token = '';
   }
 
@@ -70,6 +106,7 @@
     if (saved) {
       baseUrl = saved.baseUrl;
       await connect(saved);
+      restoring = false;
       if (api) return;
       token = saved.token; // the address may have moved; do not ask for the token again
     }
@@ -79,51 +116,63 @@
 
 {#if api && health}
   <div class="flex h-full flex-col">
-    <header class="flex h-9 shrink-0 items-center gap-3 border-b border-zinc-800 px-3 text-xs">
-      <span class="font-semibold text-zinc-100">PBai</span>
-      <span
-        data-testid="source"
-        class="rounded px-1.5 py-0.5 font-semibold {health.source === 'live'
-          ? 'bg-red-500/20 text-red-300'
-          : 'bg-amber-500/20 text-amber-200'}">{health.source.toUpperCase()}</span
+    <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px] max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2">
+      <span class="text-[15px] font-semibold tracking-tight">PBai</span>
+      <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"
+        ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
-      <span class="text-zinc-400">서버 {health.version} · 스키마 {health.schemaVersion}</span>
-      <span class="ml-auto text-zinc-400" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
-      <button class="rounded px-2 py-1 text-zinc-300 hover:bg-zinc-800" onclick={disconnect}>연결 해제</button>
+      <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      {#if principles?.version !== 0}<Alerts {api} />{/if}
+      <span class="w-full sm:hidden" aria-hidden="true"></span><!-- a phone gets the buttons on a second line -->
+      {#if !editing && principles?.version !== 0}<button class="btn btn-outline" onclick={edit}>클라이언트 관리</button>{/if}
+      <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
+      <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
     </header>
-    <main class="min-h-0 flex-1">
-      <Workspace {api} onstatus={(s: string) => (layoutStatus = s)} />
+    <main class="relative min-h-0 flex-1">
+      <!-- Covered, not removed: taking the dock away would drop its unsaved layout. -->
+      {#if principles?.version !== 0}
+        <div class="h-full" inert={editing}><Workspace {api} onstatus={(s: string) => (layoutStatus = s)} /></div>
+      {/if}
+      {#if principles?.version === 0}
+        <PrinciplesForm {api} view={principles} onsaved={(v) => (principles = v)} />
+      {:else if editing && principles && profile}
+        <div class="absolute inset-0 z-10 bg-background">
+          <ClientPage {api} bind:principles bind:profile onclose={() => (editing = false)} />
+        </div>
+      {/if}
     </main>
   </div>
+{:else if restoring}
+  <main class="flex h-full items-center justify-center text-[13px] text-muted-foreground"><p role="status">서버에 연결하는 중…</p></main>
 {:else}
   <main class="flex h-full items-center justify-center p-6">
-    <form class="flex w-full max-w-sm flex-col gap-4" onsubmit={submit}>
-      <h1 class="text-lg font-semibold text-zinc-100">PBai 서버 연결</h1>
+    <form class="card flex w-full max-w-sm flex-col gap-4 rounded-2xl p-6" onsubmit={submit}>
+      <h1 class="text-lg font-semibold tracking-tight">PBai 서버 연결</h1>
       <label class="flex flex-col gap-1 text-sm">
-        <span class="text-zinc-300">서버 주소</span>
+        <span class="text-foreground/85">서버 주소</span>
         <input
           name="baseUrl"
           bind:value={baseUrl}
           required
-          class="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-zinc-400 focus:outline-none"
+          class="field min-h-9 px-3"
         />
       </label>
       <label class="flex flex-col gap-1 text-sm">
-        <span class="text-zinc-300">API 토큰 (서버의 PBAI_API_TOKEN)</span>
+        <span class="text-foreground/85">API 토큰 (서버의 PBAI_API_TOKEN)</span>
         <input
           name="token"
           type="password"
           autocomplete="off"
           bind:value={token}
           required
-          class="rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-zinc-100 focus:border-zinc-400 focus:outline-none"
+          class="field min-h-9 px-3"
         />
       </label>
-      {#if formError}<p role="alert" class="text-sm text-red-300">{formError}</p>{/if}
+      {#if formError}<p role="alert" class="text-sm text-danger">{formError}</p>{/if}
       <button
         type="submit"
         disabled={busy}
-        class="rounded bg-zinc-100 px-3 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+        class="btn btn-primary min-h-9 text-sm"
         >{busy ? '연결 중…' : '연결'}</button
       >
     </form>

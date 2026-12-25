@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, krw, pct, qty, signClass, usd } from './format';
+import { DASH, krw, money, pct, qty, signClass, usd } from './format';
 
 describe('format', () => {
   it('groups won and rounds half to even without floats', () => {
@@ -22,8 +22,12 @@ describe('format', () => {
     expect(usd('1415.5')).toBe('1,415.50');
     expect(qty('0.125')).toBe('0.125');
   });
+  it('names the unit, but not of an unknown', () => {
+    expect([money('590.2', 'USD'), money('-1700', 'KRW', true), money(null, 'KRW')]).toEqual(['590.20달러', '-1,700원', DASH]);
+  });
+
   it('colours by sign only, and leaves zero and unknown plain', () => {
     expect(['0', '-0.00', null, ''].map(signClass)).toEqual(['', '', '', '']);
-    expect(['0.01', '-0.01'].map(signClass)).toEqual(['text-red-400', 'text-blue-400']);
+    expect(['0.01', '-0.01'].map(signClass)).toEqual(['text-up', 'text-down']);
   });
 });

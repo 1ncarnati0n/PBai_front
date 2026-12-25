@@ -8,7 +8,7 @@
   let typed = $derived(saved ?? '');
   let failed = $state('');
   const id = $derived(`limit-${underlying}`);
-  const button = 'min-h-6 rounded px-2 text-zinc-200 hover:bg-zinc-700 disabled:opacity-50';
+  const button = 'btn btn-outline';
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
@@ -37,10 +37,10 @@
       maxlength="7"
       aria-invalid={!!failed}
       aria-describedby={failed ? `${id}-error` : undefined}
-      class="w-16 rounded border border-zinc-500 bg-zinc-900 px-2 py-1 text-right text-zinc-100 tabular-nums focus:border-zinc-200 focus:outline-none"
+      class="field w-16 text-right tabular-nums"
     />%
   </span>
   <button class={button} disabled={store.busy}>저장</button>
   {#if saved !== null}<button type="button" class={button} aria-label="{label} 없애기" onclick={remove} disabled={store.busy}>없애기</button>{/if}
-  {#if failed}<p id="{id}-error" role="alert" class="w-full text-red-300">{failed}</p>{/if}
+  {#if failed}<p id="{id}-error" role="alert" class="w-full text-danger">{failed}</p>{/if}
 </form>

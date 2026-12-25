@@ -8,14 +8,14 @@
 </script>
 
 {#if c.state === 'withheld'}
-  <p role="status" class="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-100" data-testid="concentration">
+  <p role="status" class="notice mb-3" data-testid="concentration">
     자료가 빠져 한도를 넘었는지 판단하지 않았습니다. {gate.reason}
   </p>
 {:else if c.breaches.length || c.unchecked.length}
-  <div role="status" class="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-100" data-testid="concentration">
+  <div role="status" class="notice mb-3" data-testid="concentration">
     {#if c.breaches.length}
       <p class="font-medium">
-        정해 둔 한도를 넘은 자산 {c.breaches.length}개 {#if gate.state === 'estimated'}<span class="rounded bg-amber-500/20 px-1 text-amber-200">추정</span>{/if}
+        정해 둔 한도를 넘은 자산 {c.breaches.length}개 {#if gate.state === 'estimated'}<span class="badge text-warn">추정</span>{/if}
       </p>
       <ul class="mt-1 list-disc pl-4 tabular-nums">
         {#each c.breaches as b (b.underlying)}

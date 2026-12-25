@@ -55,6 +55,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deposits, dividends, costs and trades since the account was opened, read from the provider and not stored */
+        get: operations["getAccountLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Money-weighted return since the first deposit, and the same money in one fund */
+        get: operations["getReturns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the account is below its highest point, and how much it moves, without deposits */
+        get: operations["getRisk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/snapshots": {
         parameters: {
             query?: never;
@@ -72,6 +123,230 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's target weights and how far it is from them */
+        get: operations["getTargets"];
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when targets above the risk cap need confirmed, 423 when they add risk while the account is falling */
+        put: operations["putTargets"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/targets/contribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How to split money over what is short of its target, without selling; saves and orders nothing */
+        get: operations["getContribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a question can be asked, and what this month has cost */
+        get: operations["getAgent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the monthly limit */
+        put: operations["setAgentLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest questions with their answers */
+        get: operations["listAgentRuns"];
+        put?: never;
+        /** Ask a question. Returns at once with the run under way; may cost money. 409 when one is under way or the limit is reached */
+        post: operations["askAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One run, as far as it is */
+        get: operations["getAgentRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a run. What was already called is still paid for */
+        post: operations["cancelAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the server noticed about the user's own rules and its daily record */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark alerts as read; they stay listed */
+        post: operations["readAlerts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What can be tested, from when, and the defaults */
+        get: operations["getBacktestData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest-data/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download the long history again and keep what changed */
+        post: operations["refreshBacktestData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every backtest run, newest first */
+        get: operations["listBacktests"];
+        put?: never;
+        /** Test a strategy on past data; every attempt is kept */
+        post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One backtest as it came out, its confidence judged by the attempts made since */
+        get: operations["getBacktest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bar-sets/{id}/chart": {
         parameters: {
             query?: never;
@@ -79,7 +354,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daily chart from one stored bar set */
+        /** Chart from one stored bar set */
         get: operations["getBarSetChart"];
         put?: never;
         post?: never;
@@ -113,10 +388,63 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Daily chart from the newest stored bar set; 404 until one is captured */
+        /** Chart from the newest stored bar set; 404 until one is captured */
         get: operations["getLatestChart"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lines the user drew on a security's chart, on the price scale of its newest bars */
+        get: operations["listChartLines"];
+        put?: never;
+        /** Draw a line; it goes last in the list */
+        post: operations["addChartLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/lines/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Move a line; its kind stays */
+        put: operations["moveChartLine"];
+        post?: never;
+        /** Delete a line */
+        delete: operations["deleteChartLine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{market}/{code}/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** About three months of finished daily closes, read from the provider at most once an hour and not stored */
+        post: operations["readRecentCloses"];
         delete?: never;
         options?: never;
         head?: never;
@@ -158,6 +486,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Returns, drawdowns and volatility of stored daily closes over the days all of them traded; one security measures a span of its own */
+        get: operations["compareSecurities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/concentration-limits": {
         parameters: {
             query?: never;
@@ -193,6 +538,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every indicator a chart can ask for, with its parameters and lines */
+        get: operations["listIndicators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/daily-capture": {
         parameters: {
             query?: never;
@@ -210,6 +572,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every lesson and how well it is known */
+        get: operations["listLessons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A lesson's question, on the account's own figures where they fit. Records nothing */
+        get: operations["getLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an answer and keep it; the reply also holds the next question */
+        post: operations["answerLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the explanation. Answers on the same day are then practice */
+        post: operations["readLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -221,6 +651,144 @@ export interface paths {
         get: operations["getPortfolio"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/principles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The user's investment principles, or suggested values when none are saved */
+        get: operations["getPrinciples"];
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when raising the risk cap needs confirmed, 423 when it has to wait while the account is falling */
+        put: operations["putPrinciples"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/principles/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every saved version */
+        get: operations["listPrinciplesHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/principles/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What these principles would mean; saves nothing */
+        post: operations["previewPrinciples"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the user says about themselves; empty before the first save */
+        get: operations["getProfile"];
+        /** Save a new version of the profile. 409 when another version was saved first */
+        put: operations["putProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Papers gathered, and candidates for strategies drawn from them */
+        get: operations["getResearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Have the agent read what is new and propose. Returns at once with the agent's run; may cost money. Registers nothing */
+        post: operations["findCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a source of the user's, once an index confirms it exists; or a new note on one */
+        post: operations["addPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look for new papers now. Free; the server also does it weekly */
+        post: operations["refreshResearch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -279,6 +847,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/snapshots/{id}/change/rest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The rest of a change, split into money put in, income and costs from the provider's record */
+        get: operations["getSnapshotChangeRest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every registered strategy, where it stands, and which is in use */
+        get: operations["listStrategies"];
+        put?: never;
+        /** Write a strategy down before it is judged; the principles decide how far it then goes by itself */
+        post: operations["registerStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/revert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Go back to the strategy in use before this one, or to none */
+        post: operations["revertStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put it in use for a share of the accounts. 428 says what that means until confirmed. Orders nothing */
+        post: operations["approveStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give up on one that is not in use; its record stays */
+        post: operations["dropStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start following it on real prices, without money */
+        post: operations["startStrategyPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/strategies/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the backtest its card describes and hold it to the card's conditions */
+        post: operations["testStrategy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/underlyings/{market}/{code}": {
         parameters: {
             query?: never;
@@ -306,7 +994,8 @@ export interface paths {
         };
         /** The watchlist */
         get: operations["getWatchlist"];
-        put?: never;
+        /** Put the watchlist in a new order and grouping; 409 when it does not name exactly the current items */
+        put: operations["arrangeWatchlist"];
         post?: never;
         delete?: never;
         options?: never;
@@ -381,6 +1070,95 @@ export interface components {
         AccountsOutputBody: {
             accounts: components["schemas"]["AccountBody"][];
         };
+        AddLineInputBody: {
+            /** @description The bars it was drawn on */
+            barSetId: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            points: components["schemas"]["LinePointBody"][];
+        };
+        AddPaperInputBody: {
+            /** @description What the user took from it; goes to the agent. May be empty */
+            note: string;
+            /** @description DOI, arXiv number or ISBN, bare or in a link */
+            ref: string;
+        };
+        AgentLimitInputBody: {
+            /**
+             * Format: int64
+             * @description Version the change was made on; 0 before the first save
+             */
+            base: number;
+            /** @description Dollars for a calendar month */
+            limitUsd: string;
+        };
+        Alert: {
+            /** @description Empty when it is not about one account */
+            accountId: string;
+            /**
+             * Format: date-time
+             * @description When it was over; null while it goes on
+             */
+            closedAt: string | null;
+            id: string;
+            /** @enum {string} */
+            kind: "drawdown" | "risk_cap" | "concentration" | "drift" | "capture" | "strategy";
+            /** @description The figures as they were when it opened */
+            message: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            readAt: string | null;
+            /** @description What within the kind, such as an underlying's id; may be empty */
+            subject: string;
+        };
+        AlertsView: {
+            /** @description Open ones first, then the newest; at most 100 */
+            alerts: components["schemas"]["Alert"][];
+            /** Format: int64 */
+            unread: number;
+        };
+        AnswerLessonInputBody: {
+            /**
+             * Format: int64
+             * @description Index into the question's choices
+             */
+            choice: number;
+            /** @description From the question */
+            key: string;
+        };
+        ApproveInput: {
+            /** @description The user has read what a first request was refused with (428) */
+            confirmed: boolean;
+            /** @description The strategy in use as the caller saw it; empty for none */
+            current: string;
+            /** @description Why */
+            note: string;
+            /** @description Of the brokerage accounts */
+            sharePct: string;
+        };
+        ArrangeInputBody: {
+            /** @description Every group in the new order; one left out is gone. None when absent */
+            groups?: string[];
+            /** @description Every item of the watchlist once, in the new order */
+            items: components["schemas"]["WatchPlaceBody"][];
+        };
+        AskInput: {
+            accountId: string;
+            /** @description Of an earlier run, to go on from it; empty starts anew */
+            conversationId: string;
+            question: string;
+            /** @description The lesson the user is on; its question goes along so that the agent can give a hint. May be empty */
+            topic: string;
+        };
+        Assessment: {
+            /** @description withheld: riskCap is absent and reason says what is missing */
+            decision: components["schemas"]["Decision"];
+            /** @description Absent when withheld */
+            riskCap?: components["schemas"]["RiskCap"];
+            /** @description What can still be paid in this year; empty without such accounts */
+            taxRooms: components["schemas"]["TaxRoom"][];
+        };
         Asset: {
             id: string;
             label: string;
@@ -412,10 +1190,178 @@ export interface components {
             /** @description Applied over saved classifications for this response only */
             assumptions: components["schemas"]["AssignedClassification"][];
         };
+        BacktestAssetView: {
+            from: string;
+            /** @enum {string} */
+            id: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            label: string;
+            /** @description What the figures are, and what they leave out */
+            note: string;
+            to: string;
+        };
+        BacktestDataView: {
+            /** @description What can be held; empty until data is downloaded */
+            assets: components["schemas"]["BacktestAssetView"][];
+            defaults: components["schemas"]["BacktestSpec"];
+            /** @description What was downloaded, and whom to cite */
+            sources: components["schemas"]["HistorySource"][];
+            /**
+             * Format: int64
+             * @description Different specs run so far
+             */
+            tries: number;
+            /** @description First date results can be measured in won; empty without data */
+            wonFrom: string;
+        };
+        BacktestFigures: {
+            /** @description A year, compounded */
+            cagrPct: string;
+            /** @description A year, in the first half of the period */
+            firstHalfPct: string;
+            /** @description Between daily closes */
+            maxDrawdownPct: string;
+            /** @description End over start */
+            multiple: string;
+            peakDate: string;
+            secondHalfPct: string;
+            /** @description Return over US bills for each unit of volatility, a year */
+            sharpe: string;
+            troughDate: string;
+            /** @description Swapped a year, of what was held */
+            turnoverPct: string;
+            /**
+             * Format: int64
+             * @description Longest time below an earlier month end
+             */
+            underwaterMonths: number;
+            /** @description Of monthly returns, a year */
+            volatilityPct: string;
+            /** @description Empty when no calendar year is whole */
+            worstYear: string;
+            worstYearPct: string;
+        };
+        BacktestRun: {
+            /** @description With tax each year, and on selling everything at the end */
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description After trading costs only */
+            beforeTax: components["schemas"]["BacktestFigures"];
+            /** @enum {string} */
+            id: "strategy" | "left_alone" | "equal" | "us_stock";
+            label: string;
+            /** @description Before tax, 100 at the start, one per date */
+            values: string[];
+        };
+        BacktestSpec: {
+            /** @description Of each amount bought or sold */
+            costPct: string;
+            /**
+             * @description What results are measured in
+             * @enum {string}
+             */
+            currency: "KRW" | "USD";
+            /** @description Yearly; not applied when measured in dollars */
+            deductionKrw: string;
+            /** @description Assumed part of the stock return paid as dividends each year; the data does not say */
+            dividendYieldPct: string;
+            /** @description First month, 2006-01; empty for the earliest the data allows */
+            from: string;
+            /** @description On a year's net realised gains over the deduction */
+            gainsTaxPct: string;
+            /** @description On dividends and interest */
+            incomeTaxPct: string;
+            /**
+             * @description When weights are brought back
+             * @enum {string}
+             */
+            rebalance: "none" | "monthly" | "yearly";
+            /** @description Money at the start; decides how much the yearly deduction is worth */
+            startKrw: string;
+            /** @description Last month; empty for the latest */
+            to: string;
+            /**
+             * Format: int64
+             * @description At each month's end, hold bills instead of any asset at or below its average over this many month ends; 0 is off
+             */
+            trendMonths: number;
+            /** @description Adds up to 100 */
+            weights: components["schemas"]["BacktestWeight"][];
+        };
+        BacktestSummary: {
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description How probable it is that the strategy truly earns more than the same weights left alone, after tax, given how many specs were tried (deflated Sharpe ratio). Null when it is not compared: it is the same thing */
+            confidencePct: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The day before the first return */
+            from: string;
+            id: string;
+            /** @description Run on invented data */
+            mock: boolean;
+            /** Format: int64 */
+            months: number;
+            spec: components["schemas"]["BacktestSpec"];
+            to: string;
+        };
+        BacktestView: {
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description How probable it is that the strategy truly earns more than the same weights left alone, after tax, given how many specs were tried (deflated Sharpe ratio). Null when it is not compared: it is the same thing */
+            confidencePct: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Month ends of values, the start first */
+            dates: string[];
+            /** @description The day before the first return */
+            from: string;
+            id: string;
+            /** @description Run on invented data */
+            mock: boolean;
+            /** Format: int64 */
+            months: number;
+            /** @description What the figures assume or leave out */
+            notes: string[];
+            /** @description The strategy, then what it is compared with */
+            runs: components["schemas"]["BacktestRun"][];
+            sources: components["schemas"]["HistorySource"][];
+            spec: components["schemas"]["BacktestSpec"];
+            to: string;
+            /** Format: int64 */
+            tries: number;
+        };
+        BacktestWeight: {
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            pct: string;
+        };
+        BacktestsView: {
+            /** @description Newest first */
+            items: components["schemas"]["BacktestSummary"][];
+            /** Format: int64 */
+            tries: number;
+        };
         Baseline: {
             /** Format: date-time */
             capturedAt: string;
             snapshotId: string;
+        };
+        Benchmark: {
+            /** @description The account's total less valueKrw */
+            aheadKrw: string | null;
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            /** @description Empty when compared */
+            reason: string;
+            return?: components["schemas"]["MoneyReturn"];
+            /**
+             * @description needs_bars: capture the security's bars and ask again
+             * @enum {string}
+             */
+            state: "compared" | "needs_bars" | "withheld";
+            /** @description Day of the last close used; empty unless compared */
+            through: string;
+            /** @description Price only: no dividends, costs or taxes */
+            valueKrw: string | null;
         };
         Breach: {
             grossPct: string;
@@ -424,6 +1370,37 @@ export interface components {
             /** @description grossPct - limitPct, in percentage points */
             overPct: string;
             underlying: string;
+        };
+        Buy: {
+            /** @description Share once bought, prices unchanged and before costs */
+            afterPct: string;
+            amountKrw: string;
+            beforePct: string;
+            id: string;
+            label: string;
+            targetPct: string;
+        };
+        CandidateView: {
+            /** @description Why it may not */
+            against: string;
+            /** Format: date-time */
+            at: string;
+            citations: components["schemas"]["Citation"][];
+            /** @description Why it should work */
+            hypothesis: string;
+            id: string;
+            name: string;
+            /** @description No cited source has been reviewed */
+            preprintOnly: boolean;
+            /** @description Why it was screened out; empty when it passed */
+            problems: string[];
+            /** @description Of the agent, to see what was sent */
+            runId: string;
+            spec: components["schemas"]["BacktestSpec"];
+            /** @description The strategy registered from it; empty for none */
+            strategyId: string;
+            /** @description The same rules have been backtested */
+            triedBefore: boolean;
         };
         CaptureRun: {
             /** Format: date-time */
@@ -485,19 +1462,35 @@ export interface components {
             to: components["schemas"]["Baseline"];
         };
         ChartBar: {
+            /** @description close less the close of the bar before; null for the first bar */
+            change: string | null;
+            /** @description change over the close of the bar before, in percent */
+            changeRatePct: string | null;
             close: string;
             /**
              * Format: date
-             * @description Trading date in the market's own time zone
+             * @description Trading date in the market's own time zone; the first one of a week or month
              */
             date: string;
-            /** @description False when the trading day was not over at asOf; indicators skip such a bar */
+            /** @description False when the day, week or month was not over at asOf; indicators skip such a bar */
             finished: boolean;
             high: string;
             low: string;
             open: string;
+            /**
+             * Format: date
+             * @description Last trading date in the bar; the same as date for a daily bar
+             */
+            through: string;
             /** @description 0 on a halted day */
             volume: string;
+        };
+        ChartLineBody: {
+            id: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            /** @description One for a horizontal line, two for a trend line, earlier first. Prices follow later splits */
+            points: components["schemas"]["LinePointBody"][];
         };
         ChartView: {
             /** @description Prices are adjusted for splits and the like; small cash dividends are not */
@@ -508,12 +1501,18 @@ export interface components {
              */
             asOf: string;
             barSetId: string;
-            /** @description Oldest first */
+            /** @description Oldest first. The first week or month may be partial, when the download began inside it */
             bars: components["schemas"]["ChartBar"][];
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            /** @description Dates after the last bar for lines drawn ahead: weekdays, so holidays are not left out */
+            futureDates: string[];
             indicatorVersion: string;
+            /** @description The requested indicators, in the requested order */
+            indicators: components["schemas"]["IndicatorView"][];
+            /** @enum {string} */
+            interval: "day" | "week" | "month";
             /** @enum {string} */
             market: "KR" | "US";
             /** @description Who supplied and adjusted the prices: mock, toss or kis */
@@ -522,8 +1521,89 @@ export interface components {
             /** @enum {string} */
             source: "mock" | "live";
         };
+        Citation: {
+            date: string;
+            /** @description The source exists under this id and title */
+            found: boolean;
+            /** @description The quote is from the user's note, not from the abstract */
+            fromNote: boolean;
+            /** @description As the agent wrote it, tidied */
+            id: string;
+            /** @enum {string} */
+            kind: "journal" | "preprint" | "book" | "other" | "";
+            quote: string;
+            /** @description From the index when found; otherwise as the agent wrote it */
+            title: string;
+            url: string;
+            venue: string;
+        };
         ClassificationsOutputBody: {
             classifications: components["schemas"]["AssignedClassification"][];
+        };
+        Commission: {
+            /** @enum {string} */
+            market: "KR" | "US";
+            ratePct: string;
+            /** @description Last day it applies; empty when open-ended */
+            until: string;
+        };
+        CompareItem: {
+            adjusted: boolean;
+            /**
+             * Format: date-time
+             * @description When the bars were downloaded
+             */
+            asOf: string;
+            barSetId: string;
+            code: string;
+            /**
+             * @description Returns are in this currency; exchange rates are not applied
+             * @enum {string}
+             */
+            currency: "KRW" | "USD";
+            /**
+             * Format: int64
+             * @description Trading days after the first close
+             */
+            days: number;
+            endClose: string;
+            /** @description First stored date */
+            firstDate: string;
+            /** @description Last stored date with a finished bar */
+            lastDate: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description Largest fall from an earlier close within the period; 0 when it never fell */
+            maxDrawdownPct: string;
+            /** @description Where that fall began; empty when it never fell */
+            peakDate: string;
+            provider: string;
+            /** @description Last close over the first, less one, in percent. Price only: dividends are not added */
+            returnPct: string;
+            startClose: string;
+            /** @description Where it ended; empty when it never fell */
+            troughDate: string;
+            /** @description Return since from in percent, one per date; null on a day it did not trade */
+            values: (string | null)[];
+            /** @description Sample standard deviation of daily log returns, over 252 days a year, as the hv indicator; null under 20 returns */
+            volatilityPct: string | null;
+        };
+        CompareView: {
+            /** @description Every date from from to to on which any of them traded */
+            dates: string[];
+            /** @description First compared date; empty while missing is not */
+            from: string;
+            /** @description In the requested order */
+            items: components["schemas"]["CompareItem"][];
+            /** @description Securities without a stored bar set. When any, nothing is compared: capture them and ask again */
+            missing: components["schemas"]["ComparedKey"][];
+            /** @description Last compared date */
+            to: string;
+        };
+        ComparedKey: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
         };
         Concentration: {
             /** @description Largest exposure first */
@@ -539,6 +1619,30 @@ export interface components {
             state: "checked" | "no_limits" | "withheld";
             /** @description Has a limit, but a holding's leverage is unknown */
             unchecked: components["schemas"]["UncheckedLimit"][];
+        };
+        Contribution: {
+            /** @description Largest first; empty when everything stays in cash */
+            buys: components["schemas"]["Buy"][];
+            /** @description What stays in cash: its own shortfall, heldBackKrw and the odd won */
+            cashKrw: string;
+            /** @description Part of cashKrw that buying would have put above the cap on risky assets */
+            heldBackKrw: string;
+        };
+        ContributionView: {
+            amountKrw: string;
+            /**
+             * Format: date-time
+             * @description When the account was read
+             */
+            asOf: string;
+            /** @description withheld: the split was not held to the cap on risky assets, because it is not known */
+            capDecision: components["schemas"]["Decision"];
+            /** @description Absent when withheld */
+            contribution?: components["schemas"]["Contribution"];
+            /** @description withheld: contribution is absent */
+            decision: components["schemas"]["Decision"];
+            /** @enum {string} */
+            source: "deposit" | "cash";
         };
         CurrencyExposure: {
             krwEffectivePct: string;
@@ -573,6 +1677,46 @@ export interface components {
             reason: string;
             /** @enum {string} */
             state: "allowed" | "estimated" | "withheld";
+        };
+        Definition: {
+            /** @description Two line ids whose gap is shaded, or empty */
+            fill: string[];
+            /** @enum {string} */
+            group: "trend" | "band" | "momentum" | "volatility" | "volume";
+            id: string;
+            /** @description Customary reference levels, not advice */
+            levels: number[];
+            lines: components["schemas"]["LineDef"][];
+            name: string;
+            /**
+             * @description Drawn over the prices, over the volume, or in a pane of its own
+             * @enum {string}
+             */
+            pane: "price" | "volume" | "own";
+            params: components["schemas"]["Parameter"][];
+            /** @description Name for a chart legend */
+            short: string;
+            /** @description What it shows and how it is calculated here */
+            summary: string;
+        };
+        DriftLine: {
+            currentPct: string;
+            /** @description currentPct - targetPct, in percentage points */
+            driftPct: string;
+            /** @description The same with leverage counted; differs from currentPct with leveraged funds. Null when a factor is unknown */
+            grossPct: string | null;
+            id: string;
+            /** @description Empty for cash */
+            label: string;
+            /**
+             * @description Exactly at the band is within
+             * @enum {string}
+             */
+            state: "within" | "over" | "under";
+            targetPct: string;
+            /** @description False for what is held but not in the targets */
+            targeted: boolean;
+            valueKrw: string;
         };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -614,6 +1758,28 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        Fact: {
+            /** @description An amount of money: its value was not sent to the model */
+            amount: boolean;
+            /** @description Korean day; may be empty */
+            asOf: string;
+            id: string;
+            label: string;
+            /** @description Where it comes from */
+            source: string;
+            value: string;
+        };
+        Gain: {
+            /**
+             * Format: date-time
+             * @description The snapshot whose total was used
+             */
+            asOf?: string;
+            decision: components["schemas"]["Decision"];
+            /** @description Null when withheld */
+            gainKrw: string | null;
+            totalKrw: string | null;
         };
         Gates: {
             /** @description Rebalancing plans that spend cash */
@@ -665,6 +1831,16 @@ export interface components {
             totalKrw: string;
             usdEffectivePct: string;
         };
+        HistorySource: {
+            /** Format: date-time */
+            capturedAt: string;
+            key: string;
+            lastDate: string;
+            /** @enum {string} */
+            provider: "public" | "mock";
+            setId: string;
+            source: string;
+        };
         HistoryView: {
             /** @description Days left out because every snapshot of the day lacks cash or the rate */
             incompleteDays: string[];
@@ -700,6 +1876,8 @@ export interface components {
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            dailyProfitLossKrw: string | null;
+            dailyProfitLossRatePct: string | null;
             evaluationKrw: string;
             evaluationNative: string;
             /** @description leverage x value as a share of total assets */
@@ -721,6 +1899,207 @@ export interface components {
             track: "krw_track" | "usd_direct_track";
             trackWeightPct: string;
         };
+        IndicatorLine: {
+            id: string;
+            /**
+             * Format: int64
+             * @description Draw value i at bar i+offset
+             */
+            offset: number;
+            /** @description One per bar; null when unknown: warm-up, undefined, or an unfinished bar */
+            values: (string | null)[];
+        };
+        IndicatorView: {
+            id: string;
+            /** @description The indicator with every parameter written out, such as bb:20:2 */
+            key: string;
+            lines: components["schemas"]["IndicatorLine"][];
+            params: number[];
+        };
+        IndicatorsOutputBody: {
+            indicators: components["schemas"]["Definition"][];
+            /**
+             * Format: int64
+             * @description How many one chart may ask for
+             */
+            max: number;
+            /** @description Changes when a formula changes any result */
+            version: string;
+        };
+        Instrument: {
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+        };
+        LearningView: {
+            topics: components["schemas"]["LessonStanding"][];
+        };
+        LedgerEntry: {
+            /** @description Reverses a row that is no longer listed */
+            cancelled: boolean;
+            /** @description Empty for cash and bonds */
+            code: string;
+            commission: string;
+            /** @enum {string} */
+            currency: "KRW" | "USD";
+            /** @description Settlement day in Korea; expected when not settled */
+            date: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @description The code or ISIN when the name is not known */
+            name: string;
+            /** @description After commission and tax, without a sign; null for securities moved in or out */
+            net: string | null;
+            price: string | null;
+            quantity: string | null;
+            settled: boolean;
+            tax: string;
+            /** @enum {string} */
+            type: "buy" | "sell" | "security_in" | "security_out" | "deposit" | "withdrawal" | "exchange_in" | "exchange_out" | "dividend" | "interest" | "fee" | "other";
+        };
+        LedgerSum: {
+            /** @description Commissions, fees and taxes, dividend tax included */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            netPaidInKrw: string;
+            /** @description Deposits from outside; bond redemptions are not counted */
+            paidInKrw: string;
+            withdrawnKrw: string;
+        };
+        LedgerView: {
+            /** @description Not yet settled first, then newest first */
+            entries: components["schemas"]["LedgerEntry"][];
+            /** @description The account's own trading fees; empty when they could not be read */
+            fees: components["schemas"]["Commission"][];
+            gain: components["schemas"]["Gain"];
+            /** @description What the sums leave out */
+            notices: string[];
+            /** Format: date-time */
+            readAt: string;
+            total: components["schemas"]["LedgerSum"];
+            /** @description The record is too long to read whole; the oldest rows are missing from every sum */
+            truncated: boolean;
+            /** @description Newest first, by settlement day */
+            years: components["schemas"]["LedgerYear"][];
+        };
+        LedgerYear: {
+            /** @description Commissions, fees and taxes, dividend tax included */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            netPaidInKrw: string;
+            /** @description Deposits from outside; bond redemptions are not counted */
+            paidInKrw: string;
+            withdrawnKrw: string;
+            year: string;
+        };
+        LessonQuestion: {
+            /** @description Where its figures come from */
+            basis: string;
+            choices: string[];
+            /** @description Send it back with the answer */
+            key: string;
+            /** @description The figures are the account's */
+            own: boolean;
+            prompt: string;
+        };
+        LessonResult: {
+            answer: string;
+            chosen: string;
+            /** @description It does not count towards knowing it */
+            helped: boolean;
+            /** @description The question that was answered */
+            prompt: string;
+            right: boolean;
+            working: string;
+        };
+        LessonStanding: {
+            /** Format: int64 */
+            answers: number;
+            /**
+             * Format: int64
+             * @description rightDays that make it known
+             */
+            daysNeeded: number;
+            /** @description Time to try it again */
+            due: boolean;
+            id: string;
+            /** @description Korean day to try it again; empty when new */
+            nextDate: string;
+            /**
+             * Format: int64
+             * @description Days on which it was answered right without help
+             */
+            rightDays: number;
+            /**
+             * @description known: answered right without help on enough separate days, and the last time too
+             * @enum {string}
+             */
+            state: "new" | "learning" | "known";
+            title: string;
+            /** @description What knowing it is good for */
+            why: string;
+        };
+        LessonView: {
+            /** Format: int64 */
+            answers: number;
+            /**
+             * Format: int64
+             * @description rightDays that make it known
+             */
+            daysNeeded: number;
+            /** @description Time to try it again */
+            due: boolean;
+            /** @description The explanation, the agent or an answer was seen today, so an answer now is practice */
+            helped: boolean;
+            id: string;
+            /** @description Korean day to try it again; empty when new */
+            nextDate: string;
+            question: components["schemas"]["LessonQuestion"];
+            /** @description Only right after an answer */
+            result?: components["schemas"]["LessonResult"];
+            /**
+             * Format: int64
+             * @description Days on which it was answered right without help
+             */
+            rightDays: number;
+            /**
+             * @description known: answered right without help on enough separate days, and the last time too
+             * @enum {string}
+             */
+            state: "new" | "learning" | "known";
+            /** @description The explanation, in paragraphs; empty until it was opened today */
+            text: string;
+            title: string;
+            /** @description What knowing it is good for */
+            why: string;
+        };
+        LineDef: {
+            id: string;
+            /** @enum {string} */
+            kind: "line" | "histogram" | "dots";
+            label: string;
+        };
+        LinePointBody: {
+            /**
+             * Format: date
+             * @description A trading date on the chart; a horizontal line keeps where it was drawn
+             */
+            date: string;
+            price: string;
+        };
+        LinesOutputBody: {
+            /** @description In the order they were drawn */
+            lines: components["schemas"]["ChartLineBody"][];
+        };
         MarketExposure: {
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
             grossPct: string | null;
@@ -736,9 +2115,99 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        MoneyReturn: {
+            /** @description Money-weighted return over the whole period, not per year */
+            periodPct: string;
+            /** @description The same per year; null under 365 days, where a yearly figure would be a guess */
+            yearlyPct: string | null;
+        };
+        MoveLineInputBody: {
+            /** @description The bars it was drawn on */
+            barSetId: string;
+            /** @enum {string} */
+            kind: "horizontal" | "trend";
+            points: components["schemas"]["LinePointBody"][];
+        };
+        OutsideAccount: {
+            /** @description Date the amounts were true; empty when none were given */
+            asOf: string;
+            /** @description Paid in during the calendar year of asOf */
+            contributedKrw: string | null;
+            /** @enum {string} */
+            held: "unknown" | "none" | "yes";
+            /** @enum {string} */
+            kind: "isa" | "pension_savings" | "irp" | "other";
+            /**
+             * @description Pension accounts: whether any of it is needed before age 55 (none = no)
+             * @enum {string}
+             */
+            neededBefore55: "unknown" | "none" | "yes";
+            /** @description The part of totalKrw in shares, equity funds and the like */
+            riskyKrw: string | null;
+            totalKrw: string | null;
+        };
         OwnLimit: {
             maxPct: string;
             underlying: string;
+        };
+        PaperCheck: {
+            detail: string;
+            /** @enum {string} */
+            id: "time" | "decisions" | "replay" | "data" | "revised" | "official";
+            label: string;
+            /**
+             * @description wait and bad stand in the way of approval; note does not
+             * @enum {string}
+             */
+            state: "ok" | "wait" | "bad" | "note";
+        };
+        PaperDecision: {
+            /** @description Different from the month before */
+            changed: boolean;
+            /** @description The month end it was made on */
+            date: string;
+            /** @description Recorded after the day it should have been traded */
+            late: boolean;
+            /** @description Time to restore the weights */
+            rebalance: boolean;
+            /** Format: date-time */
+            recordedAt: string;
+            weights: components["schemas"]["BacktestWeight"][];
+        };
+        PaperView: {
+            changePct: string;
+            checks: components["schemas"]["PaperCheck"][];
+            dates: string[];
+            /** @description Newest first */
+            decisions: components["schemas"]["PaperDecision"][];
+            /** @description Below its highest close now */
+            drawdownPct: string;
+            /** @description Its first close, where it is worth 100 */
+            from: string;
+            holding: components["schemas"]["BacktestWeight"][];
+            /** @description The month end whose decision holds now */
+            holdingFrom: string;
+            /** @description Follows invented prices */
+            mock: boolean;
+            /** @description It can be approved */
+            ready: boolean;
+            to: string;
+            /** @description In dollars after trading costs, without dividends */
+            values: string[];
+        };
+        Parameter: {
+            /** Format: double */
+            default: number;
+            label: string;
+            /** Format: double */
+            max: number;
+            /** Format: double */
+            min: number;
+            /**
+             * Format: double
+             * @description 1 for whole numbers
+             */
+            step: number;
         };
         PortfolioView: {
             accountId: string;
@@ -750,6 +2219,9 @@ export interface components {
             /** @description Underlyings over the limits the user set */
             concentration: components["schemas"]["Concentration"];
             currencyExposure: components["schemas"]["CurrencyExposure"];
+            /** @description The latest trading day's profit, dollars at today's rate */
+            dailyProfitLossKrw: string | null;
+            dailyProfitLossRatePct: string | null;
             /** @description Rate actually used; see quality.fxSource */
             fxUsdKrw: string;
             gates: components["schemas"]["Gates"];
@@ -759,6 +2231,8 @@ export interface components {
             /** @description Saved classifications that decided a holding here */
             manual: components["schemas"]["AssignedClassification"][];
             marketExposure: components["schemas"]["MarketExposure"];
+            /** @description Profit left after the commission and tax of selling everything now */
+            profitLossAfterCostKrw: string | null;
             profitLossKrw: string;
             profitLossRatePct: string;
             quality: components["schemas"]["DataQuality"];
@@ -777,6 +2251,94 @@ export interface components {
             /** @description The holdings grouped by what they follow */
             underlyings: components["schemas"]["Underlyings"];
         };
+        Principles: {
+            /** @description Ask before saving anything that raises the cap on risky assets */
+            confirmCapRaises: boolean;
+            /** @description Assumed fall of risky assets in a crash, in percent */
+            crashPct: string;
+            /** @description Tell the user when the account is this far below its highest point, in percent. Null or absent: 10 */
+            drawdownAlertPct?: string | null;
+            /** Format: int64 */
+            emergencyMonths: number;
+            /** @description The loss in won the user can live with in a crash */
+            maxLossKrw: string | null;
+            /** @description Essential living costs per month */
+            monthlyEssentialKrw: string | null;
+            /** @description Money that must be spent within three years */
+            nearTermGoalsKrw: string | null;
+            /** @description One entry per kind; the provider does not report these */
+            outsideAccounts: components["schemas"]["OutsideAccount"][];
+            /** @description Largest share for rule-based active strategies, in percent */
+            satelliteMaxPct: string;
+            /**
+             * @description The last step the system takes by itself. Applying a strategy always needs approval
+             * @enum {string}
+             */
+            strategyAutomation: "propose" | "backtest" | "paper";
+            /**
+             * Format: int64
+             * @description How often a change of strategy is decided
+             * @enum {integer}
+             */
+            strategyIntervalMonths: 3 | 6 | 12;
+        };
+        PrinciplesHistoryOutputBody: {
+            /** @description Newest first */
+            revisions: components["schemas"]["PrinciplesRevision"][];
+        };
+        PrinciplesRevision: {
+            principles: components["schemas"]["Principles"];
+            /** Format: date-time */
+            savedAt: string;
+            /** Format: int64 */
+            version: number;
+        };
+        PrinciplesView: {
+            assessment: components["schemas"]["Assessment"];
+            principles: components["schemas"]["Principles"];
+            /** Format: date-time */
+            savedAt: string | null;
+            /** @description Whether the server acts on the strategy settings yet */
+            strategyUpdatesRun: boolean;
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet and principles holds the suggested values
+             */
+            version: number;
+        };
+        Profile: {
+            /**
+             * Format: int64
+             * @description Null when not given
+             */
+            birthYear: number | null;
+            /**
+             * @description Yearly gross pay: low is up to 55 million won, which raises the pension tax credit
+             * @enum {string}
+             */
+            incomeBand: "unknown" | "low" | "high";
+            /** @description How to address the user; may be empty */
+            name: string;
+        };
+        ProfileView: {
+            /** @description When the tax rules were checked against the law */
+            checkedOn: string;
+            /** @description Tax credit on pension payments, local tax included */
+            pensionCreditPct: string | null;
+            /**
+             * Format: int64
+             * @description The year the user reaches the age a pension account can be drawn from
+             */
+            pensionYear: number | null;
+            profile: components["schemas"]["Profile"];
+            /** Format: date-time */
+            savedAt: string | null;
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet
+             */
+            version: number;
+        };
         PutClassificationInputBody: {
             /** @enum {string} */
             assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
@@ -788,6 +2350,34 @@ export interface components {
             maxPct: string;
             /** @description An underlying's id, or default for every one without its own limit */
             underlying: string;
+        };
+        PutPrinciplesInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            /** @description The user agreed to raise the risk cap */
+            confirmed: boolean;
+            principles: components["schemas"]["Principles"];
+        };
+        PutProfileInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            profile: components["schemas"]["Profile"];
+        };
+        PutTargetsInputBody: {
+            /**
+             * Format: int64
+             * @description The version that was edited; 0 for the first save
+             */
+            baseVersion: number;
+            /** @description The user agreed to targets above the cap on risky assets */
+            confirmed: boolean;
+            targets: components["schemas"]["Targets"];
         };
         PutUnderlyingInputBody: {
             /** @description An id from underlyings.choices, or a security such as US:RGTI */
@@ -822,12 +2412,178 @@ export interface components {
             /** @description In watchlist order; a security the provider has no price for is left out */
             quotes: components["schemas"]["QuoteView"][];
         };
+        ReadAlertsInputBody: {
+            /** @description Alerts the user has seen */
+            ids: string[];
+        };
+        RecentView: {
+            /** @description Finished trading days, oldest first */
+            closes: string[];
+            /** @description Date of the first close */
+            from: string;
+            /** @description Last close over the first, less one, in percent */
+            returnPct: string;
+            /** @description Date of the last close */
+            to: string;
+        };
+        ResearchView: {
+            /** @description Latest first, screened-out ones too */
+            candidates: components["schemas"]["CandidateView"][];
+            /** @description Why the latest search proposed nothing, in the agent's words; empty when it did */
+            lastNone: string;
+            /**
+             * Format: date-time
+             * @description Last look for new papers
+             */
+            lookedAt: string | null;
+            /** @description What went wrong in it; empty otherwise */
+            notice: string;
+            /** @description Unread first, then the latest; at most 100 */
+            papers: components["schemas"]["SourceView"][];
+            /**
+             * Format: int64
+             * @description How many the next search reads
+             */
+            reading: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description With something to read, and not read by the agent yet
+             */
+            unread: number;
+        };
+        RestSplit: {
+            /** @description Commissions, fees and taxes on trades */
+            costsKrw: string;
+            /** @description After tax */
+            dividendsKrw: string;
+            /** @description After tax */
+            interestKrw: string;
+            /** @description Deposits less withdrawals */
+            netPaidInKrw: string;
+            /** @description Not explained by the record: price moves after a buy or before a sale, trades not settled yet, currency exchange */
+            restKrw: string;
+        };
+        RestView: {
+            /** @description withheld: split is absent */
+            decision: components["schemas"]["Decision"];
+            split?: components["schemas"]["RestSplit"];
+        };
+        ReturnsView: {
+            /**
+             * Format: date-time
+             * @description The snapshot whose total was used
+             */
+            asOf: string;
+            /** @description Absent unless asked for */
+            benchmark?: components["schemas"]["Benchmark"];
+            /** Format: int64 */
+            days: number;
+            /** @description withheld: every figure is absent */
+            decision: components["schemas"]["Decision"];
+            gainKrw: string | null;
+            netPaidInKrw: string | null;
+            return?: components["schemas"]["MoneyReturn"];
+            /** @description Korean day of the first deposit; empty when withheld */
+            since: string;
+            totalKrw: string | null;
+        };
+        RevertStrategyInputBody: {
+            /** @description The strategy in use as the caller saw it */
+            current: string;
+            /** @description Why */
+            note: string;
+        };
+        Risk: {
+            /** @description Now against the highest point on record; 0 at the top, negative below it */
+            drawdownPct: string;
+            /** @description Deepest fall on record. Not a limit on what may come */
+            maxDrawdownPct: string;
+            /** @description Empty when it never fell */
+            maxPeakDate: string;
+            /** @description Empty when it never fell */
+            maxTroughDate: string;
+            /** @description Day of that highest point */
+            peakDate: string;
+            /** @description Per year, over the last 90 days; null under 20 records in them */
+            volatilityPct: string | null;
+        };
+        RiskCap: {
+            /** @description All financial assets: the brokerage accounts plus the outside accounts */
+            assetsKrw: string;
+            capKrw: string;
+            /** @description The smaller of the two, never above 100; rounded down */
+            capPct: string;
+            /** @description What is left above the floor */
+            capacityPct: string;
+            /** @description Loss if assets at the cap fall by crashPct */
+            crashLossKrw: string;
+            emergencyKrw: string;
+            /** @description Emergency fund plus near-term goals, kept in safe assets */
+            floorKrw: string;
+            /** @description riskyPct is above capPct */
+            over: boolean;
+            /** @description Risky assets now; every listed holding counts, bond funds included */
+            riskyKrw: string;
+            riskyPct: string;
+            /** @description The share whose crash loss equals maxLossKrw; null without maxLossKrw */
+            tolerancePct: string | null;
+        };
+        RiskView: {
+            /**
+             * Format: date-time
+             * @description The last record used
+             */
+            asOf?: string;
+            /** @description withheld: risk is absent */
+            decision: components["schemas"]["Decision"];
+            /**
+             * Format: int64
+             * @description Days on record, one each
+             */
+            records: number;
+            risk?: components["schemas"]["Risk"];
+            /** @description Korean day of the first record; empty without one */
+            since: string;
+        };
+        RunView: {
+            accountId: string;
+            answer: components["schemas"]["Segment"][];
+            conversationId: string;
+            /** @description False when a call's cost never came back and its most is counted */
+            costKnown: boolean;
+            costUsd: string;
+            /** @description The figures the answer cites */
+            facts: components["schemas"]["Fact"][];
+            id: string;
+            /** @description Who answered */
+            model: string;
+            question: string;
+            /** @description Why there is no answer; empty otherwise */
+            reason: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * @description stopped: by the spending limit. interrupted: the server went down
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed" | "stopped" | "cancelled" | "interrupted";
+            /** @description What was handed to the model, in order */
+            steps: components["schemas"]["Step"][];
+            /** @description The lesson it was about; may be empty */
+            topic: string;
+        };
+        RunsView: {
+            /** @description Newest first; at most 50 */
+            items: components["schemas"]["RunView"][];
+        };
         SMALine: {
             /** @description One per bar; null during warm-up and on an unfinished bar */
             values: (string | null)[];
             /**
              * Format: int64
-             * @description Trading days averaged
+             * @description Bars averaged
              */
             window: number;
         };
@@ -849,6 +2605,238 @@ export interface components {
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
+        };
+        Segment: {
+            /** @description Id of the fact; empty for other kinds */
+            fact: string;
+            /**
+             * @description fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here
+             * @enum {string}
+             */
+            kind: "text" | "fact" | "example" | "removed";
+            /** @description Empty when removed */
+            text: string;
+        };
+        SourceView: {
+            /** @description May be empty */
+            abstract: string;
+            /** Format: date-time */
+            addedAt: string;
+            authors: string[];
+            byUser: boolean;
+            id: string;
+            /**
+             * @description preprint: not reviewed
+             * @enum {string}
+             */
+            kind: "journal" | "preprint" | "book" | "other";
+            /** @description The user's; may be empty */
+            note: string;
+            /** @description Day, month or year, as the index gives it */
+            published: string;
+            /** @description The agent has read it since the note was written */
+            read: boolean;
+            retracted: boolean;
+            title: string;
+            url: string;
+            /** @description Journal, or publisher of a book */
+            venue: string;
+        };
+        StatusView: {
+            /** @description Answers are made up and cost nothing */
+            invented: boolean;
+            /** @description For a calendar month, Korean time */
+            limitUsd: string;
+            /** @description Empty when none is set up */
+            model: string;
+            /** @description A question can be asked now */
+            ready: boolean;
+            /** @description Why not; empty when ready */
+            reason: string;
+            /** @description Id of the run under way; empty for none */
+            running: string;
+            /** @description This month. A call whose cost never came back counts as the most it could cost */
+            spentUsd: string;
+            /**
+             * Format: int64
+             * @description Of the settings; 0 before the first save
+             */
+            version: number;
+        };
+        Step: {
+            /** Format: date-time */
+            at: string;
+            label: string;
+            /** @description As it was sent */
+            text: string;
+        };
+        StrategiesView: {
+            /**
+             * @description From the principles: the last step the system takes by itself
+             * @enum {string}
+             */
+            automation: "propose" | "backtest" | "paper";
+            /** @description Id of the strategy in use; empty for none */
+            current: string;
+            /** @description Newest first */
+            items: components["schemas"]["StrategyView"][];
+            /**
+             * Format: date-time
+             * @description Before this, only a defect is reason to approve another; null when it can be decided now
+             */
+            nextDecision: string | null;
+            /** @description Why a step was not taken by itself just now; empty otherwise */
+            notice: string;
+            /** @description Id of the one in use before it, to go back to; empty for none */
+            previous: string;
+            /** @description From the principles: the most a strategy with a trend rule may have */
+            satelliteMaxPct: string;
+        };
+        StrategyCard: {
+            /** @description The research candidate it came from, whose sources were checked */
+            candidateId?: string;
+            /** @description Other reasons to drop it, judged by the user; may be empty */
+            dropWhen: string;
+            /** @description Where the idea comes from; may be empty. Nothing checks that a source written here exists */
+            evidence: string;
+            /** @description Why it should work, in the user's words */
+            hypothesis: string;
+            /** @description Dropped when the backtest fell further than this, after tax; in use it opens a review */
+            maxDrawdownPct: string;
+            /** @description Dropped when the backtest earned this much less a year, in percentage points after tax, than the same weights left alone */
+            maxLagPct: string;
+            name: string;
+            /**
+             * @description Why it is considered now. Only a defect may be decided before the next date
+             * @enum {string}
+             */
+            reason: "goal" | "cost" | "defect" | "performance";
+            spec: components["schemas"]["BacktestSpec"];
+        };
+        StrategyNote: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "tested" | "paper" | "approved" | "reverted" | "dropped";
+            /** @description In the user's words; may be empty */
+            note: string;
+            sharePct?: string;
+        };
+        StrategyNoteBody: {
+            /** @description Why */
+            note: string;
+        };
+        StrategyTest: {
+            /** Format: date-time */
+            at: string;
+            backtestId: string;
+            /** @description As in the backtest, judged by the attempts made since as well */
+            confidencePct: string | null;
+            /** @description Conditions of the card it did not meet */
+            failures: string[];
+            /** @description The same weights left alone, after tax; absent when that is the strategy */
+            leftAlone?: components["schemas"]["BacktestFigures"];
+            mock: boolean;
+            passed: boolean;
+            /** @description After tax */
+            strategy: components["schemas"]["BacktestFigures"];
+            /**
+             * Format: int64
+             * @description How long results would have to be watched to show the edge is real, if it is half the backtest's; null when there was none
+             */
+            yearsToTell: number | null;
+        };
+        StrategyUse: {
+            amountKrw: string | null;
+            /** @description withheld: amounts are null */
+            decision: components["schemas"]["Decision"];
+            lines: components["schemas"]["StrategyUseLine"][];
+            /** @description The principles now allow less */
+            over: boolean;
+            /** @description Of the brokerage accounts, as approved */
+            sharePct: string;
+        };
+        StrategyUseLine: {
+            amountKrw: string | null;
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            /** @description Of the brokerage accounts */
+            pct: string;
+        };
+        StrategyView: {
+            card: components["schemas"]["StrategyCard"];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** @description Whose prices the paper run follows */
+            instruments: components["schemas"]["Instrument"][];
+            /** @description What was decided about it, oldest first */
+            log: components["schemas"]["StrategyNote"][];
+            paper?: components["schemas"]["PaperView"];
+            /** @enum {string} */
+            state: "registered" | "failed" | "tested" | "paper" | "active" | "former" | "dropped";
+            test?: components["schemas"]["StrategyTest"];
+            /** @description The same rules had been backtested before the card was written */
+            triedBefore: boolean;
+            /**
+             * Format: int64
+             * @description Different specs run by then
+             */
+            tries: number;
+            /** @description Only for the one in use */
+            use?: components["schemas"]["StrategyUse"];
+        };
+        TargetCap: {
+            /** @description Largest share of all financial assets that may be risky */
+            capPct: string | null;
+            /** @description withheld: the cap is not known, so nothing was checked */
+            decision: components["schemas"]["Decision"];
+            over: boolean;
+            /** @description That share once this account is at its targets, other accounts as they are */
+            targetRiskyPct: string | null;
+        };
+        TargetLine: {
+            /** @description cash, or an underlying's id as in underlyings.groups */
+            id: string;
+            /** @description Share of the account's total by value, not multiplied by leverage */
+            pct: string;
+        };
+        Targets: {
+            /** @description How far a share may drift, in percentage points, before it is reported */
+            bandPct: string;
+            lines: components["schemas"]["TargetLine"][];
+        };
+        TargetsView: {
+            accountId: string;
+            /**
+             * Format: date-time
+             * @description When the account was read
+             */
+            asOf: string;
+            cap: components["schemas"]["TargetCap"];
+            /** @description withheld: lines is empty and reason says what is missing */
+            decision: components["schemas"]["Decision"];
+            lines: components["schemas"]["DriftLine"][];
+            /** Format: date-time */
+            savedAt: string | null;
+            /** @description Absent before the first save */
+            targets?: components["schemas"]["Targets"];
+            /**
+             * Format: int64
+             * @description 0 when nothing is saved yet
+             */
+            version: number;
+        };
+        TaxRoom: {
+            /** @description When the limit was checked against the law */
+            checkedOn: string;
+            /** @enum {string} */
+            id: "pension_savings" | "pension_total" | "isa";
+            limitKrw: string;
+            /** @description Why roomKrw is null; empty otherwise */
+            reason: string;
+            /** @description Null when this year's payments are not known */
+            roomKrw: string | null;
         };
         TrackMetric: {
             assetClasses: components["schemas"]["AssetClassMetric"][];
@@ -887,6 +2875,7 @@ export interface components {
             members: components["schemas"]["UnderlyingMember"][];
             /** @description As grossPct, with inverse funds subtracted */
             netPct: string | null;
+            valueKrw: string;
             /** @description Value as a share of total assets, each holding counted once */
             weightPct: string;
         };
@@ -914,12 +2903,23 @@ export interface components {
             /** Format: date-time */
             addedAt: string;
             code: string;
+            /** @description Empty when in no group */
+            group: string;
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
         };
+        WatchPlaceBody: {
+            code: string;
+            /** @description One of groups; in none when empty */
+            group?: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+        };
         WatchlistOutputBody: {
-            /** @description In the order they were added */
+            /** @description In the user's order, empty ones included */
+            groups: string[];
+            /** @description In the user's order; a new item goes last */
             items: components["schemas"]["WatchItemBody"][];
         };
         WorkspaceBody: {
@@ -1049,6 +3049,105 @@ export interface operations {
             };
         };
     };
+    getAccountLedger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LedgerView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getReturns: {
+        parameters: {
+            query?: {
+                /** @description Code of a Korean-listed security to compare with; empty for none */
+                benchmark?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     captureSnapshot: {
         parameters: {
             query?: never;
@@ -1081,9 +3180,517 @@ export interface operations {
             };
         };
     };
-    getBarSetChart: {
+    getTargets: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putTargets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutTargetsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getContribution: {
+        parameters: {
+            query: {
+                amountKrw: string;
+                /** @description deposit: new money the account does not hold yet; cash: already in the account */
+                source?: "deposit" | "cash";
+            };
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setAgentLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLimitInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAgentRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    askAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAlertsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBacktestData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestDataView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    refreshBacktestData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestDataView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listBacktests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestSpec"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBarSetChart: {
+        parameters: {
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 /** @description Bar set id */
@@ -1115,7 +3722,12 @@ export interface operations {
     };
     captureBars: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 market: "KR" | "US";
@@ -1148,7 +3760,12 @@ export interface operations {
     };
     getLatestChart: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Bars to build from the stored daily ones */
+                interval?: "day" | "week" | "month";
+                /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
+                indicator?: string[];
+            };
             header?: never;
             path: {
                 market: "KR" | "US";
@@ -1166,6 +3783,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChartView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listChartLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLineInputBody"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    moveChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+                /** @description Line id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveLineInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteChartLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+                /** @description Line id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readRecentCloses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecentView"];
                 };
             };
             /** @description Error */
@@ -1276,6 +4070,42 @@ export interface operations {
             };
         };
     };
+    compareSecurities: {
+        parameters: {
+            query: {
+                /** @description Repeat for each one: market and code, such as KR:005930 */
+                security: string[];
+                /** @description Compare from this date on; the first shared one when empty */
+                from?: string;
+                /** @description Compare up to this date; the last shared one when empty */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompareView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     putConcentrationLimit: {
         parameters: {
             query?: never;
@@ -1365,6 +4195,35 @@ export interface operations {
             };
         };
     };
+    listIndicators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndicatorsOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getDailyCapture: {
         parameters: {
             query?: never;
@@ -1394,6 +4253,141 @@ export interface operations {
             };
         };
     };
+    listLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the question may use; empty for made-up ones */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    answerLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the next question may use */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerLessonInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the question may use; empty for made-up ones */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getPortfolio: {
         parameters: {
             query?: never;
@@ -1410,6 +4404,312 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutPrinciplesInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listPrinciplesHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinciplesHistoryOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewPrinciples: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Principles"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Assessment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfileInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getResearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    findCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPaperInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    refreshResearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
                 };
             };
             /** @description Error */
@@ -1558,6 +4858,268 @@ export interface operations {
             };
         };
     };
+    getSnapshotChangeRest: {
+        parameters: {
+            query?: {
+                /** @description Earlier snapshot id; empty picks the last complete one of an earlier Korean day */
+                from?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Snapshot id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listStrategies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    registerStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyCard"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revertStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevertStrategyInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    approveStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    dropStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategyNoteBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    startStrategyPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testStrategy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StrategiesView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     putUnderlying: {
         parameters: {
             query?: never;
@@ -1634,6 +5196,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    arrangeWatchlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArrangeInputBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

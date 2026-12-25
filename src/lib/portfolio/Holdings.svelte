@@ -1,11 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Portfolio } from '#lib/api/client.ts';
-  import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import { krw, money, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
+  import Icon from '#lib/ui/Icon.svelte';
+  import Segmented from '#lib/ui/Segmented.svelte';
+  import ShareBar from '#lib/ui/ShareBar.svelte';
+  import Stat from '#lib/ui/Stat.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
+  import Risk from './Risk.svelte';
+  import Returns from './Returns.svelte';
+  import Targets from './Targets.svelte';
   import Trend from './Trend.svelte';
   import Underlyings from './Underlyings.svelte';
 
@@ -22,6 +29,15 @@
     us_etf: '미국 ETF',
     usd_cash: '달러 현금'
   };
+  // Colour follows the kind of asset, the same in both tracks.
+  const PART: Record<AssetClass, string> = {
+    kr_equity: 'var(--color-part-1)',
+    us_equity: 'var(--color-part-1)',
+    kr_listed_global_etf: 'var(--color-part-2)',
+    us_etf: 'var(--color-part-2)',
+    krw_cash: 'var(--color-part-rest)',
+    usd_cash: 'var(--color-part-rest)'
+  };
   const FX_SOURCE: Record<Portfolio['quality']['fxSource'], string> = {
     fetched: '조회',
     config_fallback: '설정값',
@@ -36,190 +52,239 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'change' | 'trend'>('holdings');
+  let view = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
+    { id: 'targets', label: '목표' },
+    { id: 'returns', label: '성과' },
     { id: 'change', label: '변화' },
     { id: 'trend', label: '추이' }
   ] as const;
 
-  // Opening the panel reads the stored snapshot; only 새로고침 asks the broker for a new one.
+  type Row = Portfolio['holdings'][number];
+  type Column = { id: string; label: string; of: (h: Row) => string; left?: boolean; wide?: boolean };
+  // A narrow panel drops the wide columns; what they hold moves under a neighbour, except the track.
+  const COLUMNS: Column[] = [
+    { id: 'name', label: '종목', of: (h) => h.name, left: true },
+    { id: 'track', label: '트랙', of: (h) => TRACK[h.track], left: true, wide: true },
+    { id: 'quantity', label: '수량', of: (h) => h.quantity },
+    { id: 'avg', label: '평균가', of: (h) => h.avgPrice, wide: true },
+    { id: 'last', label: '현재가', of: (h) => h.lastPrice },
+    { id: 'value', label: '평가(원)', of: (h) => h.evaluationKrw },
+    { id: 'pl', label: '손익(원)', of: (h) => h.profitLossKrw },
+    { id: 'rate', label: '수익률', of: (h) => h.profitLossRatePct ?? '', wide: true },
+    { id: 'daily', label: '일간', of: (h) => h.dailyProfitLossRatePct ?? '', wide: true },
+    { id: 'weight', label: '비중', of: (h) => h.portfolioWeightPct ?? '' }
+  ];
+  // Prices and quantities of two currencies do not compare.
+  const SORTABLE = new Set(['name', 'value', 'pl', 'rate', 'daily', 'weight']);
+  let sort = $state<{ id: string; up: boolean } | null>(null); // null: as the server sends them, by weight
+  const holdings = $derived.by(() => {
+    const all = data?.holdings ?? [];
+    const column = COLUMNS.find((c) => c.id === sort?.id);
+    if (!column || !sort) return all;
+    const sign = sort.up ? 1 : -1;
+    // Numbers only decide the order; an unknown one stays last either way.
+    return all.toSorted((a, b) => {
+      const [x, y] = [column.of(a), column.of(b)];
+      if (x === '' || y === '') return x === y ? 0 : x === '' ? 1 : -1;
+      return sign * (column.left ? x.localeCompare(y, 'ko') : +x - +y);
+    });
+  });
+  function sortBy(c: Column) {
+    const first = !!c.left; // names from the top, numbers from the largest
+    if (sort?.id !== c.id) sort = { id: c.id, up: first };
+    else if (sort.up === first) sort = { id: c.id, up: !first };
+    else sort = null;
+  }
+
+  // Opening the panel reads the stored snapshot; only the button asks the broker for a new one.
   onMount(() => store.open());
 </script>
 
 {#snippet track(t: Track)}
-  <section class="min-w-56 flex-1 rounded border border-zinc-800 p-3" data-testid="track-{t.track}">
-    <header class="flex items-baseline justify-between">
-      <h3 class="font-medium text-zinc-100">{TRACK[t.track]}</h3>
-      <span class="text-zinc-400">비중 {pct(t.portfolioWeightPct)}</span>
+  <section class="card min-w-64 flex-1 px-4 py-3" data-testid="track-{t.track}">
+    <header class="flex items-center justify-between gap-2">
+      <h3 class="font-medium">{TRACK[t.track]}</h3>
+      <span class="text-xs text-muted-foreground tabular-nums">비중 {pct(t.portfolioWeightPct)}</span>
     </header>
-    <p class="mt-1 text-base text-zinc-100 tabular-nums">
-      {krw(t.totalKrw)}원{#if t.totalUsd != null}<span class="ml-1 text-xs text-zinc-400">(${usd(t.totalUsd)})</span>{/if}
-    </p>
-    <p class="tabular-nums {signClass(t.profitLossKrw)}">
-      {krw(t.profitLossKrw, true)}원 · {pct(t.profitLossRatePct, true)}
-    </p>
-    <ul class="mt-2 space-y-0.5 text-zinc-300">
+    <div class="mt-1 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+      <p class="text-lg font-semibold tracking-tight text-foreground">{krw(t.totalKrw)}원</p>
+      {#if t.totalUsd != null}<span class="text-xs text-muted-foreground">({money(t.totalUsd, 'USD')})</span>{/if}
+      <span class="badge {signClass(t.profitLossKrw)}">{krw(t.profitLossKrw, true)}원 · {pct(t.profitLossRatePct, true)}</span>
+    </div>
+    <ShareBar parts={t.assetClasses.map((a) => ({ id: a.assetClass, label: ASSET_CLASS[a.assetClass], pct: a.trackWeightPct, color: PART[a.assetClass] }))} />
+    <ul class="mt-2.5 space-y-1">
       {#each t.assetClasses as a (a.assetClass)}
-        <li class="flex justify-between gap-3 tabular-nums">
-          <span>{ASSET_CLASS[a.assetClass]}</span>
-          <span>{krw(a.valueKrw)} · {pct(a.trackWeightPct)}</span>
+        <li class="flex items-center gap-2 tabular-nums">
+          <span class="size-2 shrink-0 rounded-[3px]" style:background={PART[a.assetClass]} aria-hidden="true"></span>
+          <span class="flex-1 text-muted-foreground">{ASSET_CLASS[a.assetClass]}</span>
+          <span>{krw(a.valueKrw)}</span>
+          <span class="w-14 text-right text-muted-foreground">{pct(a.trackWeightPct)}</span>
         </li>
       {/each}
     </ul>
   </section>
 {/snippet}
 
-<div class="h-full overflow-auto p-3 text-xs text-zinc-300">
+<div class="@container h-full overflow-auto p-3 text-[13px] text-foreground/85">
   {#if store.error}
-    <p role="alert" class="mb-2 text-red-300">포트폴리오를 읽지 못했습니다: {store.error}</p>
+    <p role="alert" class="mb-2 text-danger">포트폴리오를 읽지 못했습니다: {store.error}</p>
   {/if}
 
   {#if data}
-    <div class="mb-3 flex flex-wrap items-end gap-x-6 gap-y-2">
-      <div>
-        <p class="text-zinc-400">
-          총평가 {#if !data.quality.totalsComplete}<span class="rounded bg-amber-500/20 px-1 text-amber-200">부분 합계</span>{/if}
+    <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={view} /></span>
+      <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
+      {#if daily}
+        <p data-testid="daily-capture">
+          {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
+          {#if daily.last && daily.last.state !== 'ok'}
+            <span class="block text-warn">
+              {DAILY[daily.last.state]} ({new Date(daily.last.at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}, {daily.last
+                .attempts}번 시도): {daily.last.detail}
+            </span>
+          {/if}
         </p>
-        <p class="text-xl font-semibold text-zinc-100 tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
-      </div>
-      <div>
-        <p class="text-zinc-400">손익</p>
-        <p class="text-sm tabular-nums {signClass(data.profitLossKrw)}">
-          {krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}
-        </p>
-      </div>
-      {#if exposure}
-        <div>
-          <p class="text-zinc-400">시장 노출{exposure.leveraged ? ' (배수 반영)' : ''}</p>
-          <p class="text-sm tabular-nums" data-testid="market-exposure">
-            {exposure.grossPct == null ? '배수를 몰라 계산 안 함' : pct(exposure.grossPct)}{hasInverse ? ` · 순 ${pct(exposure.netPct)}` : ''}
-          </p>
-          <p class="text-zinc-400 tabular-nums">투자한 금액 {pct(exposure.investedPct)}</p>
-        </div>
       {/if}
-      <div>
-        <p class="text-zinc-400">통화 실효 노출</p>
-        <p class="text-sm tabular-nums" data-testid="usd-exposure">
-          USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
+      <button class="btn btn-outline ml-auto text-[13px]" onclick={() => store.capture()} disabled={store.busy}
+        ><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '계좌 새로 받기'}</button
+      >
+    </div>
+
+    <div class="mb-3 grid gap-2.5 @lg:grid-cols-2 @xl:grid-cols-[1.2fr_0.8fr_1.1fr] @5xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @xl:[&>:first-child]:col-span-1">
+      <Stat label="총평가">
+        {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-warn">부분 합계</span>{/if}{/snippet}
+        <p class="text-2xl font-semibold tracking-tight whitespace-nowrap text-foreground tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
+        <p class="tabular-nums">
+          <span class="sr-only">손익</span>
+          <span class="badge {signClass(data.profitLossKrw)}">{krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}</span>
         </p>
-        <button class="min-h-6 rounded text-zinc-300 underline underline-offset-2 hover:text-zinc-100" onclick={onclassify}>분류 바꿔 보기</button>
-      </div>
-      <div>
-        <p class="text-zinc-400">USD/KRW</p>
-        <p class="text-sm tabular-nums">
-          {usd(data.fxUsdKrw)}
-          <span class="text-zinc-400">({FX_SOURCE[data.quality.fxSource]})</span>
-          {#if data.quality.fxEstimated}<span class="rounded bg-amber-500/20 px-1 text-amber-200">추정</span>{/if}
-        </p>
-      </div>
-      <div class="ml-auto text-right text-zinc-400">
-        <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
-        {#if daily}
-          <p data-testid="daily-capture">
-            {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
-            {#if daily.last && daily.last.state !== 'ok'}
-              <span class="block text-amber-200">
-                {DAILY[daily.last.state]} ({new Date(daily.last.at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}, {daily.last
-                  .attempts}번 시도): {daily.last.detail}
-              </span>
-            {/if}
+        {#if data.dailyProfitLossKrw != null}
+          <p class="text-xs text-muted-foreground tabular-nums" data-testid="daily-profit">
+            일간 <span class={signClass(data.dailyProfitLossKrw)}>{krw(data.dailyProfitLossKrw, true)}원 · {pct(data.dailyProfitLossRatePct, true)}</span>
           </p>
         {/if}
-        <button class="mt-1 rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800 disabled:opacity-50" onclick={() => store.capture()} disabled={store.busy}
-          >{store.busy ? '불러오는 중…' : '새로고침'}</button
-        >
-      </div>
+        {#if data.profitLossAfterCostKrw != null}
+          <p class="text-xs text-muted-foreground tabular-nums">지금 다 팔면 비용을 빼고 {krw(data.profitLossAfterCostKrw, true)}원</p>
+        {/if}
+      </Stat>
+      {#if exposure}
+        <Stat label="시장 노출{exposure.leveraged ? ' (배수 반영)' : ''}">
+          <p class="{exposure.grossPct == null ? 'text-sm' : 'text-lg'} font-semibold tracking-tight text-foreground tabular-nums" data-testid="market-exposure">
+            {exposure.grossPct == null ? '배수를 몰라 계산 안 함' : pct(exposure.grossPct)}{hasInverse ? ` · 순 ${pct(exposure.netPct)}` : ''}
+          </p>
+          <p class="mt-auto text-xs text-muted-foreground tabular-nums">투자한 금액 {pct(exposure.investedPct)}</p>
+        </Stat>
+      {/if}
+      <Stat label="통화 실효 노출">
+        {#snippet aside()}<button class="link text-xs text-foreground/85" onclick={onclassify}>분류 바꿔 보기</button>{/snippet}
+        <p class="text-foreground tabular-nums" data-testid="usd-exposure">
+          USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
+        </p>
+        <div class="py-0.5">
+          <ShareBar
+            parts={[
+              { id: 'usd', label: 'USD', pct: data.currencyExposure.usdEffectivePct, color: 'var(--color-primary)' },
+              { id: 'krw', label: 'KRW', pct: data.currencyExposure.krwEffectivePct, color: 'var(--color-part-rest)' }
+            ]}
+          />
+        </div>
+        <p class="mt-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+          USD/KRW <span class="text-foreground/85">{usd(data.fxUsdKrw)}</span> ({FX_SOURCE[data.quality.fxSource]})
+          {#if data.quality.fxEstimated}<span class="badge text-warn">추정</span>{/if}
+        </p>
+      </Stat>
     </div>
 
     {#if data.quality.notices.length}
-      <ul role="status" class="mb-3 list-disc rounded border border-amber-500/40 bg-amber-500/10 py-2 pr-3 pl-6 text-amber-100">
+      <ul role="status" class="notice mb-3 list-disc pl-7">
         {#each data.quality.notices as n (n)}<li>{n}</li>{/each}
       </ul>
     {/if}
 
-    <div class="mb-3 flex flex-wrap gap-3">
-      {@render track(data.trackA)}
-      {@render track(data.trackB)}
-    </div>
+    {#if view === 'holdings'}
+      <div class="mb-3 flex flex-wrap gap-2.5">
+        {@render track(data.trackA)}
+        {@render track(data.trackB)}
+      </div>
+    {/if}
 
     {#if exposure?.unknown.length}
-      <p role="status" class="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-100">
-        레버리지 배수를 모르는 종목이 있어 시장 노출을 계산하지 않았습니다: {exposure.unknown.join(', ')}. 새로고침하면 배수를 다시 받습니다.
+      <p role="status" class="notice mb-3">
+        레버리지 배수를 모르는 종목이 있어 시장 노출을 계산하지 않았습니다: {exposure.unknown.join(', ')}. 계좌를 새로 받으면 배수를 다시 받습니다.
       </p>
     {:else if exposure?.leveraged}
-      <p class="mb-3 text-zinc-400">
+      <p class="mb-3 text-xs text-muted-foreground">
         시장 노출은 레버리지 상품을 배수만큼 센 값입니다. 배수는 하루 변동 기준이라, 오래 보유한 수익률은 배수와 다릅니다.
       </p>
     {/if}
 
     <Breaches {data} />
 
-    <div class="mb-2 flex gap-1" role="group" aria-label="보유 보기 방식">
-      {#each VIEWS as v (v.id)}
-        <button
-          class="min-h-6 rounded border px-2 {view === v.id ? 'border-zinc-300 bg-zinc-700 text-zinc-100' : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800'}"
-          aria-pressed={view === v.id}
-          onclick={() => (view = v.id)}>{v.label}</button
-        >
-      {/each}
-    </div>
-
     {#if view === 'underlyings'}
       <Underlyings {store} {data} {onchart} />
+    {:else if view === 'targets'}
+      <Targets {store} {data} />
+    {:else if view === 'returns'}
+      <Returns {store} {data} />
     {:else if view === 'change'}
       <Change {store} {data} {onchart} />
     {:else if view === 'trend'}
+      <Risk {store} {data} />
       <Trend {store} {data} />
     {:else}
-    <table class="w-full tabular-nums">
-      <thead class="text-zinc-400">
-        <tr class="border-b border-zinc-800 text-right [&>th]:px-2 [&>th]:py-1 [&>th]:font-normal">
-          <th class="text-left">종목</th>
-          <th class="text-left">트랙</th>
-          <th>수량</th>
-          <th>평균가</th>
-          <th>현재가</th>
-          <th>평가(원)</th>
-          <th>손익(원)</th>
-          <th>수익률</th>
-          <th>비중</th>
+    <div class="card overflow-x-auto">
+    <table class="grid-table">
+      <thead class="text-muted-foreground">
+        <tr class="text-right">
+          {#each COLUMNS as c (c.id)}
+            <th class="{c.left ? 'text-left' : ''} {c.wide ? 'hidden @3xl:table-cell' : ''}" aria-sort={sort?.id === c.id ? (sort.up ? 'ascending' : 'descending') : undefined}>
+              {#if SORTABLE.has(c.id)}
+                <button class="relative min-h-6 rounded hover:text-foreground {sort?.id === c.id ? 'text-foreground' : ''}" onclick={() => sortBy(c)}
+                  >{c.label}<span class="absolute top-1/2 -translate-y-1/2 {c.left ? 'left-full ml-0.5' : 'right-full mr-0.5'}" aria-hidden="true">{sort?.id === c.id ? (sort.up ? '↑' : '↓') : ''}</span></button
+                >
+              {:else}{c.label}{/if}
+            </th>
+          {/each}
         </tr>
       </thead>
       <tbody>
-        {#each data.holdings as h (h.market + h.code)}
-          <tr class="border-b border-zinc-900 text-right hover:bg-zinc-900 [&>td]:px-2 [&>td]:py-1">
+        {#each holdings as h (h.market + h.code)}
+          <tr class="text-right">
             <td class="text-left">
               <button
-                class="min-h-6 rounded text-left text-zinc-100 underline decoration-zinc-600 underline-offset-2 hover:decoration-zinc-100"
+                class="link"
                 title="차트 열기"
                 onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
               >
-              {#if h.code !== h.name}<span class="ml-1 text-zinc-400">{h.code}</span>{/if}
+              {#if h.code !== h.name}<span class="ml-1 text-muted-foreground">{h.code}</span>{/if}
               {#if h.leverage !== '1'}
-                <span class="ml-1 rounded bg-zinc-700 px-1 whitespace-nowrap text-zinc-100">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
+                <span class="ml-1 badge text-foreground">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
               {/if}
             </td>
-            <td class="text-left whitespace-nowrap text-zinc-400">{TRACK[h.track]}</td>
+            <td class="hidden text-left whitespace-nowrap text-muted-foreground @3xl:table-cell">{TRACK[h.track]}</td>
             <td>{qty(h.quantity)}</td>
-            <td>{native(h.avgPrice, h.currency)}</td>
-            <td>{native(h.lastPrice, h.currency)}</td>
-            <td>{krw(h.evaluationKrw)}</td>
-            <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}</td>
-            <td class={signClass(h.profitLossRatePct)}>{pct(h.profitLossRatePct, true)}</td>
+            <td class="hidden @3xl:table-cell">{native(h.avgPrice, h.currency)}</td>
+            <td>{native(h.lastPrice, h.currency)}<span class="block text-xs text-muted-foreground @3xl:hidden">평균 {native(h.avgPrice, h.currency)}</span></td>
+            <td>{krw(h.evaluationKrw)}{#if h.dailyProfitLossRatePct != null}<span class="block text-xs whitespace-nowrap @3xl:hidden {signClass(h.dailyProfitLossRatePct)}">일간 {pct(h.dailyProfitLossRatePct, true)}</span>{/if}</td>
+            <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}<span class="block text-xs @3xl:hidden">{pct(h.profitLossRatePct, true)}</span></td>
+            <td class="hidden @3xl:table-cell {signClass(h.profitLossRatePct)}">{pct(h.profitLossRatePct, true)}</td>
+            <td class="hidden @3xl:table-cell {signClass(h.dailyProfitLossRatePct)}">{pct(h.dailyProfitLossRatePct, true)}</td>
             <td>
               {pct(h.portfolioWeightPct)}
-              {#if h.leverage != null && h.leverage !== '1'}<span class="block whitespace-nowrap text-zinc-400">노출 {pct(h.exposurePct)}</span>{/if}
+              {#if h.leverage != null && h.leverage !== '1'}<span class="block whitespace-nowrap text-muted-foreground">노출 {pct(h.exposurePct)}</span>{/if}
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
+    </div>
     {/if}
   {:else if !store.error}
-    <p class="text-zinc-400">불러오는 중…</p>
+    <p class="text-muted-foreground">불러오는 중…</p>
   {:else}
-    <button class="rounded px-2 py-0.5 text-zinc-300 hover:bg-zinc-800" onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
+    <button class="btn btn-outline" onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
   {/if}
 </div>

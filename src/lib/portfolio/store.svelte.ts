@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, Portfolio } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -113,6 +113,64 @@ export class PortfolioStore {
       return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
     } catch {
       return { view: null, error: OFFLINE };
+    }
+  }
+
+  /** What went in and out since the account was opened. The backend asks the broker, so it can be slow; it does not wait for `busy`. */
+  async ledger(account: string): Promise<{ view: LedgerView | null; error: string }> {
+    try {
+      const { data, error, response } = await this.#api.GET('/api/v1/accounts/{account}/ledger', { params: { path: { account } } });
+      return data ? { view: data, error: '' } : { view: null, error: problemText(error, response) };
+    } catch {
+      return { view: null, error: OFFLINE };
+    }
+  }
+
+  /** The account's target weights and its drift from them. These three do not touch `data`, so none waits for `busy`. */
+  targets(account: string) {
+    return this.#ask<TargetsView>(() => this.#api.GET('/api/v1/accounts/{account}/targets', { params: { path: { account } } }));
+  }
+
+  /** Saves a new version on top of `base`. Status 428: above the cap on risky assets, so ask the user and send `confirmed`. */
+  saveTargets(account: string, base: number, targets: Targets, confirmed: boolean) {
+    return this.#ask<TargetsView>(() =>
+      this.#api.PUT('/api/v1/accounts/{account}/targets', { params: { path: { account } }, body: { baseVersion: base, confirmed, targets } })
+    );
+  }
+
+  /** How to split an amount over what is short of its target. Saves nothing. */
+  contribution(account: string, amountKrw: string, source: ContributionView['source']) {
+    return this.#ask<ContributionView>(() =>
+      this.#api.GET('/api/v1/accounts/{account}/targets/contribution', { params: { path: { account }, query: { amountKrw, source } } })
+    );
+  }
+
+  /** The return on the money put in, and the same money in one Korean-listed fund. Asks the broker for the record, as the ledger does. */
+  returns(account: string, benchmark: string) {
+    return this.#ask<ReturnsView>(() => this.#api.GET('/api/v1/accounts/{account}/returns', { params: { path: { account }, query: { benchmark } } }));
+  }
+
+  /** How far the account is below its highest point, and how much it moves. */
+  risk(account: string) {
+    return this.#ask<RiskView>(() => this.#api.GET('/api/v1/accounts/{account}/risk', { params: { path: { account } } }));
+  }
+
+  /** What the rest of a change is made of. */
+  changeRest(id: string, from: string) {
+    return this.#ask<RestView>(() => this.#api.GET('/api/v1/snapshots/{id}/change/rest', { params: { path: { id }, query: { from } } }));
+  }
+
+  /** Downloads and stores a security's daily bars. Returns an error message, '' when stored. */
+  async captureBars(market: 'KR' | 'US', code: string) {
+    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code } } }))).error;
+  }
+
+  async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {
+    try {
+      const { data, error, response } = await request();
+      return { view: data ?? null, error: data ? '' : problemText(error, response), status: response.status };
+    } catch {
+      return { view: null, error: OFFLINE, status: 0 };
     }
   }
 
