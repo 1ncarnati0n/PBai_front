@@ -538,7 +538,8 @@ test('a chart restored behind another tab opens on the latest months and the lat
   await holdings.click();
   await name.click();
   await expect.poll(() => painted(page)).toBe(true);
-  const saved = layoutSaved(page);
+  // Not the save that opening the chart caused a moment ago: on a slow machine it can still be under way.
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && !!r.request().postData()?.includes('"activeView":"holdings"'));
   await holdings.click();
   await saved;
   await page.reload();
