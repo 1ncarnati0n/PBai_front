@@ -1322,6 +1322,61 @@ test('a strategy is written down, tested, followed on paper, and given up with a
   await expect(card.getByRole('list', { name: '기록', exact: true })).toContainText('버림: 시험이었다');
 });
 
+test('a candidate from papers is taken to the form with its sources, and one from a paper that does not exist cannot be', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '전략' }).click();
+  const research = page.getByTestId('research');
+  await research.getByText(/^모은 자료/).click();
+  const papers = research.getByRole('list', { name: '모은 자료' });
+  await expect(papers.getByRole('listitem')).toHaveCount(2); // gathered when the server started
+
+  // A source is looked up before it is taken.
+  const adding = research.getByRole('form', { name: '자료 더하기' });
+  await adding.getByLabel(/ISBN/).fill('10.0000/nothing.here');
+  await adding.getByRole('button', { name: '더하기' }).click();
+  await expect(research.getByRole('alert')).toContainText('그런 자료를 찾지 못했습니다');
+  await adding.getByLabel(/ISBN/).fill('978-0-00-000000-2');
+  await adding.getByLabel(/요지/).fill('버는 것보다 아끼는 것이 먼저다');
+  await adding.getByRole('button', { name: '더하기' }).click();
+  await expect(papers.getByRole('listitem').first()).toContainText('내가 더함');
+  await page.screenshot({ path: 'test-results/research-papers.png' });
+
+  await research.getByRole('button', { name: '새 자료 3개에서 후보 찾기' }).click();
+  await expect(research.getByText('확인을 통과한 후보 1개, 걸러진 후보 1개')).toBeVisible();
+  await research.getByText('걸러진 후보 1', { exact: true }).click();
+  const made = research.getByRole('article', { name: '지어낸 후보: 없는 논문' });
+  await expect(made).toContainText('그런 자료가 없습니다');
+  await expect(made.getByRole('button')).toHaveCount(0);
+  await expect(research.getByRole('button', { name: '후보 찾기', exact: true })).toBeDisabled();
+
+  const good = research.getByRole('article', { name: '지어낸 후보: 추세로 줄이기' });
+  await expect(good.getByRole('link')).toHaveAttribute('href', /.+/);
+  await page.screenshot({ path: 'test-results/research.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => research.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await good.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/research-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await good.getByRole('button', { name: '전략 양식으로 옮기기' }).click();
+  const form = page.getByRole('form', { name: '새 전략 적기' });
+  await expect(form.getByLabel('이름')).toHaveValue('지어낸 후보: 추세로 줄이기');
+  await expect(form.getByLabel('이름')).toBeFocused(); // brought into view
+  await expect(form.getByLabel('근거 (선택)')).toHaveValue(/Invented/);
+  await expect(form.getByLabel(/추세 규칙/)).toBeChecked();
+  await expect(form.getByRole('button', { name: '적어 두기' })).toBeDisabled(); // when to give up is the user's to say
+  await form.getByLabel('백테스트 낙폭이 이보다 깊으면').fill('99');
+  await form.getByLabel('그대로 둔 것보다 이만큼 넘게 뒤지면').fill('20');
+  await page.screenshot({ path: 'test-results/research-form.png' });
+  await form.getByRole('button', { name: '적어 두기' }).click();
+  await expect(good).toContainText('전략으로 적어 두었습니다');
+
+  // The search is no conversation with the agent.
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByTestId('agent-spent')).toBeAttached();
+  await expect(page.getByText(/전략 후보 찾기/)).toHaveCount(0);
+});
+
 test('approving a strategy says what it means first, and it can be taken back', async ({ page }) => {
   // Three months of paper run cannot pass here, so the answers from the first one on are changed.
   let use = false;

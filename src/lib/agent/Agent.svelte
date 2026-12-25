@@ -5,7 +5,7 @@
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import AskForm from './AskForm.svelte';
   import Run from './Run.svelte';
-  import { AgentStore } from './store.svelte.ts';
+  import { AgentStore, RESEARCH } from './store.svelte.ts';
 
   let { api, portfolio }: { api: Api; portfolio: PortfolioStore } = $props();
   const STARTERS = ['지금 내 계좌를 설명해 주세요', '목표에서 얼마나 벗어났나요?', '지금 가장 크게 위험한 것은 무엇인가요?'];
@@ -21,7 +21,7 @@
   const account = $derived(portfolio.data?.accountId ?? '');
   const thread = $derived(agent.runs.filter((r) => r.conversationId === conversation).toReversed());
   const other = $derived(!!thread.length && !!account && thread[0]?.accountId !== account);
-  const past = $derived(agent.runs.filter((r) => r.id === r.conversationId && r.id !== conversation));
+  const past = $derived(agent.runs.filter((r) => r.id === r.conversationId && r.id !== conversation && r.topic !== RESEARCH));
   const limitOk = $derived(/^\d{1,4}(\.\d{1,2})?$/.test(limit.trim()));
 
   async function ask() {
@@ -36,7 +36,7 @@
   onMount(() => {
     void agent.open().then(() => {
       limit = agent.status?.limitUsd ?? '';
-      conversation = agent.runs.find((r) => r.id === agent.status?.running)?.conversationId ?? '';
+      conversation = agent.runs.find((r) => r.id === agent.status?.running && r.topic !== RESEARCH)?.conversationId ?? '';
     });
     return () => agent.close();
   });

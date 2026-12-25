@@ -112,6 +112,7 @@
       <dt>통할 것으로 본 까닭</dt><dd>{item.card.hypothesis}</dd>
       <dt>왜 지금</dt><dd>{REASON[item.card.reason]}</dd>
       {#if item.card.evidence}<dt>근거</dt><dd>{item.card.evidence}</dd>{/if}
+      {#if item.card.candidateId}<dt>나온 곳</dt><dd>연구에서 찾은 후보</dd>{/if}
       <dt>버리는 조건</dt><dd>낙폭 {item.card.maxDrawdownPct}%보다 깊음 · 그대로 둔 것보다 한 해 {item.card.maxLagPct}%p 넘게 뒤짐{item.card.dropWhen && `\n${item.card.dropWhen}`}</dd>
       <dt>모의 운용이 따르는 것</dt><dd>{item.instruments.map((i) => `${SHORT[i.asset]} ${i.code}`).join(', ')}. 달러 가격이고 분배금 · 환율 · 세금은 넣지 않습니다.</dd>
     </dl>

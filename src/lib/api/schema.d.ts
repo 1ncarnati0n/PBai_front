@@ -727,6 +727,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Papers gathered, and candidates for strategies drawn from them */
+        get: operations["getResearch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Have the agent read what is new and propose. Returns at once with the agent's run; may cost money. Registers nothing */
+        post: operations["findCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a source of the user's, once an index confirms it exists; or a new note on one */
+        post: operations["addPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Look for new papers now. Free; the server also does it weekly */
+        post: operations["refreshResearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities": {
         parameters: {
             query?: never;
@@ -1008,6 +1076,12 @@ export interface components {
             /** @enum {string} */
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
+        };
+        AddPaperInputBody: {
+            /** @description What the user took from it; goes to the agent. May be empty */
+            note: string;
+            /** @description DOI, arXiv number or ISBN, bare or in a link */
+            ref: string;
         };
         AgentLimitInputBody: {
             /**
@@ -1306,6 +1380,28 @@ export interface components {
             label: string;
             targetPct: string;
         };
+        CandidateView: {
+            /** @description Why it may not */
+            against: string;
+            /** Format: date-time */
+            at: string;
+            citations: components["schemas"]["Citation"][];
+            /** @description Why it should work */
+            hypothesis: string;
+            id: string;
+            name: string;
+            /** @description No cited source has been reviewed */
+            preprintOnly: boolean;
+            /** @description Why it was screened out; empty when it passed */
+            problems: string[];
+            /** @description Of the agent, to see what was sent */
+            runId: string;
+            spec: components["schemas"]["BacktestSpec"];
+            /** @description The strategy registered from it; empty for none */
+            strategyId: string;
+            /** @description The same rules have been backtested */
+            triedBefore: boolean;
+        };
         CaptureRun: {
             /** Format: date-time */
             at: string;
@@ -1424,6 +1520,22 @@ export interface components {
             sma: components["schemas"]["SMALine"][];
             /** @enum {string} */
             source: "mock" | "live";
+        };
+        Citation: {
+            date: string;
+            /** @description The source exists under this id and title */
+            found: boolean;
+            /** @description The quote is from the user's note, not from the abstract */
+            fromNote: boolean;
+            /** @description As the agent wrote it, tidied */
+            id: string;
+            /** @enum {string} */
+            kind: "journal" | "preprint" | "book" | "other" | "";
+            quote: string;
+            /** @description From the index when found; otherwise as the agent wrote it */
+            title: string;
+            url: string;
+            venue: string;
         };
         ClassificationsOutputBody: {
             classifications: components["schemas"]["AssignedClassification"][];
@@ -2314,6 +2426,33 @@ export interface components {
             /** @description Date of the last close */
             to: string;
         };
+        ResearchView: {
+            /** @description Latest first, screened-out ones too */
+            candidates: components["schemas"]["CandidateView"][];
+            /** @description Why the latest search proposed nothing, in the agent's words; empty when it did */
+            lastNone: string;
+            /**
+             * Format: date-time
+             * @description Last look for new papers
+             */
+            lookedAt: string | null;
+            /** @description What went wrong in it; empty otherwise */
+            notice: string;
+            /** @description Unread first, then the latest; at most 100 */
+            papers: components["schemas"]["SourceView"][];
+            /**
+             * Format: int64
+             * @description How many the next search reads
+             */
+            reading: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description With something to read, and not read by the agent yet
+             */
+            unread: number;
+        };
         RestSplit: {
             /** @description Commissions, fees and taxes on trades */
             costsKrw: string;
@@ -2478,6 +2617,31 @@ export interface components {
             /** @description Empty when removed */
             text: string;
         };
+        SourceView: {
+            /** @description May be empty */
+            abstract: string;
+            /** Format: date-time */
+            addedAt: string;
+            authors: string[];
+            byUser: boolean;
+            id: string;
+            /**
+             * @description preprint: not reviewed
+             * @enum {string}
+             */
+            kind: "journal" | "preprint" | "book" | "other";
+            /** @description The user's; may be empty */
+            note: string;
+            /** @description Day, month or year, as the index gives it */
+            published: string;
+            /** @description The agent has read it since the note was written */
+            read: boolean;
+            retracted: boolean;
+            title: string;
+            url: string;
+            /** @description Journal, or publisher of a book */
+            venue: string;
+        };
         StatusView: {
             /** @description Answers are made up and cost nothing */
             invented: boolean;
@@ -2529,9 +2693,11 @@ export interface components {
             satelliteMaxPct: string;
         };
         StrategyCard: {
+            /** @description The research candidate it came from, whose sources were checked */
+            candidateId?: string;
             /** @description Other reasons to drop it, judged by the user; may be empty */
             dropWhen: string;
-            /** @description Where the idea comes from; may be empty. Nothing checks that a source exists */
+            /** @description Where the idea comes from; may be empty. Nothing checks that a source written here exists */
             evidence: string;
             /** @description Why it should work, in the user's words */
             hypothesis: string;
@@ -4424,6 +4590,126 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getResearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    findCandidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPaperInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    refreshResearch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
                 };
             };
             /** @description Error */

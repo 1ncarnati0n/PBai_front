@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Api, BacktestData, StrategiesView, StrategyCard } from '#lib/api/client.ts';
+  import type { Api, BacktestData, Candidate, StrategiesView, StrategyCard } from '#lib/api/client.ts';
   import { SHORT } from '#lib/backtest/draft.ts';
   import { krw } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
   import CardForm from './CardForm.svelte';
   import { day } from './labels.ts';
   import NoteForm from './NoteForm.svelte';
+  import Research from './Research.svelte';
   import Strategy from './Strategy.svelte';
 
   let { api, onbacktest }: { api: Api; onbacktest: () => void } = $props();
@@ -15,6 +16,8 @@
   let failed = $state('');
   let busy = $state(false);
   let writing = $state(false);
+  let from = $state.raw<Candidate>();
+  let research = $state<Research>();
   let reverting = $state(false);
   let note = $state('');
 
@@ -45,11 +48,15 @@
   const at = (id: string) => ({ params: { path: { id } } });
   const read = () => ask(() => api.GET('/api/v1/strategies'), take);
 
-  async function write() {
-    if ((await ask(() => api.GET('/api/v1/backtest-data'), (v) => (data = v))) === null) writing = true;
+  async function write(candidate?: Candidate) {
+    if ((await ask(() => api.GET('/api/v1/backtest-data'), (v) => (data = v))) !== null) return;
+    from = candidate;
+    writing = true;
   }
   async function register(card: StrategyCard) {
-    if ((await ask(() => api.POST('/api/v1/strategies', { body: card }), take)) === null) writing = false;
+    if ((await ask(() => api.POST('/api/v1/strategies', { body: card }), take)) !== null) return;
+    writing = false;
+    if (card.candidateId) void research?.read(); // says that it is registered
   }
   async function approve(id: string, a: { sharePct: string; note: string; confirmed: boolean }): Promise<string> {
     const status = await ask(() => api.POST('/api/v1/strategies/{id}/approve', { ...at(id), body: { ...a, current: view!.current } }), take);
@@ -104,7 +111,7 @@
     {#if view.notice}<p class="notice mb-3" role="status">{view.notice}</p>{/if}
 
     {#if writing && data}
-      {#if data.assets.length}<CardForm {data} {busy} onsave={register} oncancel={() => (writing = false)} />
+      {#if data.assets.length}<CardForm {data} {from} {busy} onsave={register} oncancel={() => (writing = false)} />
       {:else}
         <section class="card mb-3 px-4 py-3">
           <p class="mb-2">과거 자료가 있어야 전략을 적을 수 있습니다. 백테스트 화면에서 먼저 내려받으세요.</p>
@@ -112,7 +119,7 @@
         </section>
       {/if}
     {:else}
-      <button class="btn {view.items.length ? 'btn-outline' : 'btn-primary'} mb-3" disabled={busy} onclick={write}>새 전략 적기</button>
+      <button class="btn {view.items.length ? 'btn-outline' : 'btn-primary'} mb-3" disabled={busy} onclick={() => write()}>새 전략 적기</button>
     {/if}
 
     {#snippet list(items: StrategiesView['items'])}
@@ -129,6 +136,8 @@
       {/each}
     {/snippet}
     {@render list(live)}
+    <!-- Kept while a card is written: the search goes on, and its sources can be read again. -->
+    <Research bind:this={research} {api} blocked={busy || writing} onuse={write} />
     {#if past.length}
       <details>
         <summary class="mb-2 min-h-6 cursor-pointer">지난 전략 {past.length}</summary>

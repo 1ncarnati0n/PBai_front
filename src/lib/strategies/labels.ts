@@ -1,4 +1,4 @@
-import type { StrategyCard, StrategyView } from '#lib/api/client.ts';
+import type { Candidate, StrategyCard, StrategyView } from '#lib/api/client.ts';
 
 export const STATE: Record<StrategyView['state'], { label: string; tone: string }> = {
   registered: { label: '적어 둠', tone: '' },
@@ -22,3 +22,5 @@ type Log = StrategyView['log'][number]['kind'];
 export const LOG: Record<Log, string> = { tested: '백테스트', paper: '모의 운용 시작', approved: '승인', reverted: '되돌림', dropped: '버림' };
 /** The day in Korea. */
 export const day = (at: string) => new Date(at).toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
+/** What a candidate cites, one source a line. */
+export const sources = (c: Candidate) => c.citations.map((x) => `${x.title}${x.date ? ` (${x.date.slice(0, 4)})` : ''} ${x.url}`).join('\n').slice(0, 2000);

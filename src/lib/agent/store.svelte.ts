@@ -3,6 +3,9 @@ import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 type Answer<T> = { data?: T; error?: { detail?: string; title?: string }; response: Response };
 
+/** The topic of runs that look for strategies in papers. */
+export const RESEARCH = 'research';
+
 /** Questions to the agent. A run goes on in the server, so this only asks how it is doing. */
 export class AgentStore {
   status = $state.raw<AgentStatus | null>(null);
@@ -56,9 +59,18 @@ export class AgentStore {
     }, this.failed ? 5000 : 1000);
   }
 
-  async ask(q: { accountId: string; conversationId: string; question: string; topic: string }): Promise<AgentRun | undefined> {
+  ask(q: { accountId: string; conversationId: string; question: string; topic: string }) {
+    return this.#start(() => this.#api.POST('/api/v1/agent/runs', { body: q }));
+  }
+
+  /** Has the agent read the new papers and propose strategies. */
+  propose() {
+    return this.#start(() => this.#api.POST('/api/v1/research/candidates'));
+  }
+
+  async #start(request: () => Promise<Answer<AgentRun>>): Promise<AgentRun | undefined> {
     this.busy = true;
-    const run = await this.#ask(() => this.#api.POST('/api/v1/agent/runs', { body: q }));
+    const run = await this.#ask(request);
     this.busy = false;
     if (run) {
       this.#take(run);
