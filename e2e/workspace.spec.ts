@@ -1193,12 +1193,12 @@ test('the return counts when money went in, and is set against one simple fund',
 
 test('alerts show what goes on and what is over, and the trend shows the drawdown', async ({ page }) => {
   await connect(page, E2E_TOKEN);
-  // The real backend: the cap saved by the first test is 48%, and the mock account is far above it.
+  // The real backend: the first test saves a cap of 40%, then 48%. The alert keeps the figure it opened with.
   const bell = page.getByRole('button', { name: /^알림/ });
   await expect(bell).toHaveAccessibleName(/안 읽은 것 \d+개/);
   await bell.click();
   const box = page.getByTestId('alerts');
-  await expect(box.getByText(/투자 원칙의 상한 48%를 넘었습니다/).first()).toBeVisible();
+  await expect(box.getByText(/투자 원칙의 상한 4[08]%를 넘었습니다/).first()).toBeVisible();
   await expect(box.getByText('새 알림').first()).toBeVisible();
   await expect(bell).toHaveAccessibleName('알림'); // seen, so no longer unread
   await page.keyboard.press('Escape');
