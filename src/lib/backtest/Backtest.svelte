@@ -3,6 +3,7 @@
   import type { Api, Backtest, BacktestData, Backtests } from '#lib/api/client.ts';
   import { pct } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
+  import Icon from '#lib/ui/Icon.svelte';
   import { describe, toDraft, type Draft } from './draft.ts';
   import Form from './Form.svelte';
   import Result from './Result.svelte';
@@ -68,7 +69,7 @@
     <section class="card mb-3 px-4 py-3">
       <h2 class="font-medium text-foreground">먼저 과거 자료를 내려받으세요</h2>
       <p class="my-2 text-muted-foreground">미국 주식은 1926년, 원/달러 환율은 1981년부터입니다. 계정이 필요 없는 공개 자료이고, 보내는 정보는 없습니다.</p>
-      <button class="btn btn-primary" disabled={!!busy} onclick={download}>{busy === 'download' ? '내려받는 중… 1분쯤 걸립니다' : '자료 내려받기'}</button>
+      <button class="btn btn-primary" disabled={!!busy} onclick={download}>{busy === 'download' ? '받는 중… 1분쯤 걸립니다' : '자료 내려받기'}</button>
     </section>
   {:else if data && draft}
     <Form {data} bind:draft busy={!!busy} running={busy === 'run'} onrun={run} />
@@ -108,7 +109,7 @@
         {#each new Set(data.sources.map((s) => s.source)) as s (s)}<li>출처: {s}</li>{/each}
       </ul>
       <p class="my-2">{data.assets[0]?.to}까지 있습니다. 주식 자료는 한 달쯤 늦게 나옵니다. 새로 받아도 전에 돌린 결과는 그대로 남습니다.</p>
-      <button class="btn btn-outline" disabled={!!busy} onclick={download}>{busy === 'download' ? '내려받는 중…' : '자료 새로 받기'}</button>
+      <button class="btn btn-outline" disabled={!!busy} onclick={download}><Icon name="refresh" size={14} />{busy === 'download' ? '받는 중…' : '자료 새로 받기'}</button>
     </details>
   {/if}
 </div>
