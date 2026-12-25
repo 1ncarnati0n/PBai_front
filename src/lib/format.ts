@@ -34,6 +34,10 @@ export const usd = (v: Decimal, signed = false) => fmt(v, 2, 2, signed);
 /** A price or amount in its own currency. */
 export const native = (v: Decimal, currency: 'KRW' | 'USD', signed = false) =>
   currency === 'KRW' ? krw(v, signed) : usd(v, signed);
+export const UNIT = { KRW: '원', USD: '달러' } as const;
+/** The same with its unit, for one that stands alone: 590.20달러 */
+export const money = (v: Decimal, currency: 'KRW' | 'USD', signed = false) =>
+  native(v, currency, signed) + (v == null || v === '' ? '' : UNIT[currency]);
 /** Quantities can be fractional (US shares). */
 export const qty = (v: Decimal) => fmt(v, 0, 6);
 /** A plain number, such as an indicator without a unit. */

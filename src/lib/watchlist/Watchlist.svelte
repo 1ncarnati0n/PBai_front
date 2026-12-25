@@ -3,7 +3,7 @@
   import type { Quote, WatchItem } from '#lib/api/client.ts';
   import type { ChartStore, Security } from '#lib/charts/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
-  import { DASH, native, pct, signClass } from '#lib/format.ts';
+  import { DASH, money, native, pct, signClass } from '#lib/format.ts';
   import Spark from './Spark.svelte';
   import { arrange, sameSecurity, sections, WatchlistStore, type Order } from './store.svelte.ts';
 
@@ -276,14 +276,14 @@
               >
             {/if}
             {const q = $derived(store.quote(w))}
-            <span class="min-w-0 flex-1 tabular-nums" title={q ? `체결 ${at(q.tradedAt)} · 전일 정규장 종가 ${native(q.prevClose, q.currency)}` : undefined}>
+            <span class="min-w-0 flex-1 tabular-nums" title={q ? `체결 ${at(q.tradedAt)} · 전일 정규장 종가 ${money(q.prevClose, q.currency)}` : undefined}>
               <span class="flex items-start gap-2">
                 <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <button class="{link} max-w-full text-left" title="차트 열기" data-name onkeydown={(e) => e.altKey || go(e, w)} aria-current={sameSecurity(chart.security, w) ? 'true' : undefined} onclick={() => onchart({ market: w.market, code: w.code, name: w.name })}
                     >{w.name}</button
                   >
                 </span>
-                <span class="shrink-0 font-medium text-foreground">{q ? native(q.last, q.currency) + (q.currency === 'KRW' ? '원' : '달러') : DASH}</span>
+                <span class="shrink-0 font-medium text-foreground">{q ? money(q.last, q.currency) : DASH}</span>
               </span>
               <span class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                 <span class="min-w-0 flex-1 truncate">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>

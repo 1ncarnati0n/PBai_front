@@ -139,11 +139,11 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
   await expect(page.getByTestId('market-exposure')).toHaveText('83.08%'); // nothing leveraged: just what is invested
   await expect(page.getByRole('cell', { name: /Vanguard S&P 500 ETF/ })).toBeVisible();
-  // 새로고침 stores a new snapshot; the numbers are the same mock account.
+  // A new read stores a new snapshot; the numbers are the same mock account.
   const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   expect((await captured).status()).toBe(201);
-  await expect(page.getByRole('button', { name: '새로고침' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '계좌 새로 받기' })).toBeEnabled();
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await page.screenshot({ path: 'test-results/workspace.png' });
 });
@@ -207,7 +207,7 @@ test('an assumption changes only the preview; saving it changes the record until
   await expect(page.getByTestId('assumed-usd')).toHaveText('53.59%');
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   expect((await captured).status()).toBe(201);
   await expect(page.getByTestId('usd-exposure')).toHaveText('USD 70.58% · KRW 29.42%');
   await page.getByRole('button', { name: '분류 바꿔 보기' }).click();
@@ -691,7 +691,7 @@ test('the change since an earlier snapshot is split, and the start can be chosen
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
   await page.locator('.dv-tab', { hasText: '보유' }).click();
-  const refresh = page.getByRole('button', { name: '새로고침' });
+  const refresh = page.getByRole('button', { name: '계좌 새로 받기' });
   for (let i = 0; i < 2; i++) {
     const captured = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/snapshots'));
     await refresh.click();
@@ -751,7 +751,7 @@ test('the holdings screen says whether the server records by itself, and when th
       }
     })
   );
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 매일 07:00 (한국 시간)');
   await expect(page.getByTestId('daily-capture')).toContainText('자동 기록 실패');
   await expect(page.getByTestId('daily-capture')).toContainText('3번 시도): 증권사가 요청을 거절했습니다');
@@ -760,7 +760,7 @@ test('the holdings screen says whether the server records by itself, and when th
   // The note is optional: without it the portfolio still shows.
   await page.unroute('**/jobs/daily-capture');
   await page.route('**/jobs/daily-capture', (route) => route.abort());
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('daily-capture')).toHaveCount(0);
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
 });
@@ -790,7 +790,7 @@ test('the trend draws one measure at a time over the stored days', async ({ page
       }
     })
   );
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   const value = page.getByTestId('trend-value');
   await expect(value).toHaveText('2026-12-22 8,291,443원');
   await expect(page.getByText('뺀 날 1일: 2026-12-21')).toBeVisible();
@@ -893,7 +893,7 @@ test('the ledger says what was put in, what came of it, and lists the transactio
   await page.getByLabel('거래 종류').selectOption({ label: '배당 · 이자' });
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText('Vanguard S&P 500 ETF');
-  await expect(rows.nth(1)).toContainText('23.25 달러');
+  await expect(rows.nth(1)).toContainText('23.25달러');
 
   // What cannot be known is said, not shown as zero.
   await page.route('**/ledger', async (route) => {
@@ -901,12 +901,12 @@ test('the ledger says what was put in, what came of it, and lists the transactio
     body.gain = { decision: { state: 'withheld', reason: '채권을 갖고 있어 총자산을 모릅니다' }, totalKrw: null, gainKrw: null };
     await route.fulfill({ json: body });
   });
-  await client.getByRole('button', { name: '새로고침' }).click();
+  await client.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('gain')).toHaveText('계산 안 함');
   await expect(page.getByTestId('ledger-notices')).toContainText('채권을 갖고 있어');
   await page.unroute('**/ledger');
   await page.route('**/ledger', (route) => route.abort());
-  await client.getByRole('button', { name: '새로고침' }).click();
+  await client.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByRole('alert').filter({ hasText: '거래내역을 읽지 못했습니다' })).toBeVisible();
 });
 
@@ -1153,6 +1153,17 @@ test('watched securities are grouped, show their last months, and are stepped th
   await expect(title).toContainText('NAVER');
   await page.screenshot({ path: 'test-results/groups.png' });
 
+  // The span shown is marked until the chart is moved away from it.
+  const spans = page.getByRole('group', { name: '보이는 기간' });
+  const marked = spans.getByRole('button', { pressed: true });
+  await expect(marked).toHaveText('6개월');
+  await spans.getByRole('button', { name: '1년' }).click();
+  await page.waitForTimeout(300);
+  await expect(marked).toHaveText('1년');
+  await page.getByTestId('chart').hover();
+  await page.mouse.wheel(0, -400);
+  await expect(marked).toHaveCount(0);
+
   await page.getByRole('button', { name: '지수 묶음 없애기' }).click();
   await expect(list('묶음 없음')).toHaveCount(1);
   await page.getByRole('button', { name: '되돌리기' }).click();
@@ -1187,7 +1198,7 @@ test('the return counts when money went in, and is set against one simple fund',
     Object.assign(body, { decision: { state: 'withheld', reason: '달러 현금을 모릅니다' }, gainKrw: null, totalKrw: null, netPaidInKrw: null });
     await route.fulfill({ json: body });
   });
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('returns-notices')).toContainText('달러 현금을 모릅니다');
   await expect(returns).toBeHidden();
 });
@@ -1233,7 +1244,7 @@ test('alerts show what goes on and what is over, and the trend shows the drawdow
     asOf: '2026-12-04T01:00:00Z', since: '2026-12-01', records: 4, decision: { state: 'allowed', reason: '' },
     risk: { drawdownPct: '-16.62', peakDate: '2026-12-02', maxDrawdownPct: '-20', maxPeakDate: '2026-12-02', maxTroughDate: '2026-12-03', volatilityPct: null }
   } }));
-  await page.getByRole('button', { name: '새로고침' }).click();
+  await page.getByRole('button', { name: '계좌 새로 받기' }).click();
   await expect(page.getByTestId('drawdown')).toHaveText('-16.62%');
   await expect(risk).toContainText('계산 안 함');
 });

@@ -55,7 +55,7 @@
   const index = $derived(Math.min(hovered ?? Infinity, points.length - 1));
   const point = $derived(points[index]);
 
-  // Again after 새로고침 or a correction: `data` is replaced each time.
+  // Again after a new read of the account or a correction: `data` is replaced each time.
   $effect(() => {
     void retries;
     void data.snapshotId;

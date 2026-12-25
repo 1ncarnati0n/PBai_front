@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LedgerView, Portfolio } from '#lib/api/client.ts';
-  import { krw, native, qty, signClass } from '#lib/format.ts';
+  import { krw, money, native, qty, signClass } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
 
@@ -26,7 +26,7 @@
   let kind = $state('all');
   let shown = $state(PAGE);
 
-  // Again after 새로고침: `data` is replaced each time.
+  // Again after a new read of the account: `data` is replaced each time.
   $effect(() => {
     void retries;
     void data.snapshotId;
@@ -116,7 +116,7 @@
               <td class="text-left whitespace-nowrap">{e.name}</td>
               <td>{e.quantity == null ? '' : qty(e.quantity)}</td>
               <td>{e.price == null ? '' : native(e.price, e.currency)}</td>
-              <td class="whitespace-nowrap">{native(e.net, e.currency)}{e.net == null ? '' : e.currency === 'USD' ? ' 달러' : '원'}</td>
+              <td class="whitespace-nowrap">{money(e.net, e.currency)}</td>
               <td class="whitespace-nowrap">{native(e.commission, e.currency)} · {native(e.tax, e.currency)}</td>
             </tr>
           {/each}

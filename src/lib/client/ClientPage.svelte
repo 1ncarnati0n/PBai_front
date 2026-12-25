@@ -44,7 +44,7 @@
         {#if store.data}
           <div class="mb-3 flex flex-wrap items-center gap-3">
             <p class="text-muted-foreground">토스증권 {store.data.accountMasked} · 총평가 기준 {new Date(store.data.asOf).toLocaleString('ko-KR')}</p>
-            <button class="btn btn-outline ml-auto" onclick={() => store.capture()} disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '불러오는 중…' : '새로고침'}</button>
+            <button class="btn btn-outline ml-auto" onclick={() => store.capture()} disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '계좌 새로 받기'}</button>
           </div>
         {/if}
         {#if store.error}
