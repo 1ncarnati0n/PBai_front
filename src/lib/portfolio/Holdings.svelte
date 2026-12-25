@@ -10,6 +10,7 @@
   import Stat from '#lib/ui/Stat.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
+  import Risk from './Risk.svelte';
   import Returns from './Returns.svelte';
   import Targets from './Targets.svelte';
   import Trend from './Trend.svelte';
@@ -231,6 +232,7 @@
     {:else if view === 'change'}
       <Change {store} {data} {onchart} />
     {:else if view === 'trend'}
+      <Risk {store} {data} />
       <Trend {store} {data} />
     {:else}
     <div class="card overflow-x-auto">

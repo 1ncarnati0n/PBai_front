@@ -11,6 +11,7 @@
     saveConnection,
     type Connection
   } from '#lib/api/connection.ts';
+  import Alerts from '#lib/alerts/Alerts.svelte';
   import ClientPage from '#lib/client/ClientPage.svelte';
   import PrinciplesForm from '#lib/principles/PrinciplesForm.svelte';
   import { theme } from '#lib/theme.svelte.ts';
@@ -121,6 +122,7 @@
         ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
       <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      {#if principles?.version !== 0}<Alerts {api} />{/if}
       <span class="w-full sm:hidden" aria-hidden="true"></span><!-- a phone gets the buttons on a second line -->
       {#if !editing && principles?.version !== 0}<button class="btn btn-outline" onclick={edit}>클라이언트 관리</button>{/if}
       <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />

@@ -7,8 +7,8 @@ type Amounts = 'monthlyEssentialKrw' | 'nearTermGoalsKrw' | 'maxLossKrw';
 type OutsideAccount = Principles['outsideAccounts'][number];
 type AccountAmounts = 'totalKrw' | 'riskyKrw' | 'contributedKrw';
 export type AccountDraft = Omit<OutsideAccount, AccountAmounts> & Record<AccountAmounts, string>;
-export type Draft = Omit<Principles, Amounts | 'outsideAccounts' | 'emergencyMonths'> &
-  Record<Amounts, string> & { emergencyMonths: string; outsideAccounts: AccountDraft[] };
+export type Draft = Omit<Principles, Amounts | 'outsideAccounts' | 'emergencyMonths' | 'drawdownAlertPct'> &
+  Record<Amounts, string> & { emergencyMonths: string; drawdownAlertPct: string; outsideAccounts: AccountDraft[] };
 
 const group = (v: string) => v.replace(/\B(?=(\d{3})+$)/g, ',');
 const text = (v: string | null) => (v == null ? '' : group(v));
@@ -33,13 +33,14 @@ export function spoken(v: string): string {
 }
 
 export const moneyError = (v: string) => (/^\d{0,14}$/.test(digits(v)) ? '' : '0 이상의 숫자를 원 단위로 넣으세요. 예: 5,000,000');
-export const percentError = (v: string, min: number) =>
-  /^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) >= min && Number(v) <= 100 ? '' : `${min}에서 100 사이의 숫자를 넣으세요. 소수는 둘째 자리까지 됩니다.`;
+export const percentError = (v: string, min: number, max = 100) =>
+  /^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) >= min && Number(v) <= max ? '' : `${min}에서 ${max} 사이의 숫자를 넣으세요. 소수는 둘째 자리까지 됩니다.`;
 export const monthsError = (v: string) => (/^\d{1,2}$/.test(v) && Number(v) <= 60 ? '' : '0에서 60 사이의 개월 수를 넣으세요.');
 
 export const toDraft = (p: Principles): Draft => ({
   ...p,
   emergencyMonths: String(p.emergencyMonths),
+  drawdownAlertPct: p.drawdownAlertPct ?? '10', // saved before the setting existed: the backend uses 10
   monthlyEssentialKrw: text(p.monthlyEssentialKrw),
   nearTermGoalsKrw: text(p.nearTermGoalsKrw),
   maxLossKrw: text(p.maxLossKrw),
@@ -53,7 +54,7 @@ const amount = (v: string) => digits(v) || null; // '' is "not answered", never 
 /** The draft as the backend takes it, or null while a field cannot be read. */
 export function toPrinciples(d: Draft): Principles | null {
   const amounts = [d.monthlyEssentialKrw, d.nearTermGoalsKrw, d.maxLossKrw, ...d.outsideAccounts.flatMap((a) => [a.totalKrw, a.riskyKrw, a.contributedKrw])];
-  if (amounts.some(moneyError) || monthsError(d.emergencyMonths) || percentError(d.crashPct, 10) || percentError(d.satelliteMaxPct, 0)) return null;
+  if (amounts.some(moneyError) || monthsError(d.emergencyMonths) || percentError(d.crashPct, 10) || percentError(d.drawdownAlertPct, 3, 50) || percentError(d.satelliteMaxPct, 0)) return null;
   return {
     ...d,
     emergencyMonths: Number(d.emergencyMonths),

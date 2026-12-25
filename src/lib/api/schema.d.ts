@@ -89,6 +89,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far the account is below its highest point, and how much it moves, without deposits */
+        get: operations["getRisk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/snapshots": {
         parameters: {
             query?: never;
@@ -115,7 +132,7 @@ export interface paths {
         };
         /** The account's target weights and how far it is from them */
         get: operations["getTargets"];
-        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when targets above the risk cap need confirmed */
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when targets above the risk cap need confirmed, 423 when they add risk while the account is falling */
         put: operations["putTargets"];
         post?: never;
         delete?: never;
@@ -135,6 +152,40 @@ export interface paths {
         get: operations["getContribution"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the server noticed about the user's own rules and its daily record */
+        get: operations["listAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark alerts as read; they stay listed */
+        post: operations["readAlerts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -392,7 +443,7 @@ export interface paths {
         };
         /** The user's investment principles, or suggested values when none are saved */
         get: operations["getPrinciples"];
-        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when raising the risk cap needs confirmed */
+        /** Save a new version; earlier versions stay. 409 when another version was saved first, 428 when raising the risk cap needs confirmed, 423 when it has to wait while the account is falling */
         put: operations["putPrinciples"];
         post?: never;
         delete?: never;
@@ -631,6 +682,32 @@ export interface components {
             /** @enum {string} */
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
+        };
+        Alert: {
+            /** @description Empty when it is not about one account */
+            accountId: string;
+            /**
+             * Format: date-time
+             * @description When it was over; null while it goes on
+             */
+            closedAt: string | null;
+            id: string;
+            /** @enum {string} */
+            kind: "drawdown" | "risk_cap" | "concentration" | "drift" | "capture";
+            /** @description The figures as they were when it opened */
+            message: string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            readAt: string | null;
+            /** @description What within the kind, such as an underlying's id; may be empty */
+            subject: string;
+        };
+        AlertsView: {
+            /** @description Open ones first, then the newest; at most 100 */
+            alerts: components["schemas"]["Alert"][];
+            /** Format: int64 */
+            unread: number;
         };
         ArrangeInputBody: {
             /** @description Every group in the new order; one left out is gone. None when absent */
@@ -1399,6 +1476,8 @@ export interface components {
             confirmCapRaises: boolean;
             /** @description Assumed fall of risky assets in a crash, in percent */
             crashPct: string;
+            /** @description Tell the user when the account is this far below its highest point, in percent. Null or absent: 10 */
+            drawdownAlertPct?: string | null;
             /** Format: int64 */
             emergencyMonths: number;
             /** @description The loss in won the user can live with in a crash */
@@ -1553,6 +1632,10 @@ export interface components {
             /** @description In watchlist order; a security the provider has no price for is left out */
             quotes: components["schemas"]["QuoteView"][];
         };
+        ReadAlertsInputBody: {
+            /** @description Alerts the user has seen */
+            ids: string[];
+        };
         RecentView: {
             /** @description Finished trading days, oldest first */
             closes: string[];
@@ -1599,6 +1682,20 @@ export interface components {
             since: string;
             totalKrw: string | null;
         };
+        Risk: {
+            /** @description Now against the highest point on record; 0 at the top, negative below it */
+            drawdownPct: string;
+            /** @description Deepest fall on record. Not a limit on what may come */
+            maxDrawdownPct: string;
+            /** @description Empty when it never fell */
+            maxPeakDate: string;
+            /** @description Empty when it never fell */
+            maxTroughDate: string;
+            /** @description Day of that highest point */
+            peakDate: string;
+            /** @description Per year, over the last 90 days; null under 20 records in them */
+            volatilityPct: string | null;
+        };
         RiskCap: {
             /** @description All financial assets: the brokerage accounts plus the outside accounts */
             assetsKrw: string;
@@ -1619,6 +1716,23 @@ export interface components {
             riskyPct: string;
             /** @description The share whose crash loss equals maxLossKrw; null without maxLossKrw */
             tolerancePct: string | null;
+        };
+        RiskView: {
+            /**
+             * Format: date-time
+             * @description The last record used
+             */
+            asOf?: string;
+            /** @description withheld: risk is absent */
+            decision: components["schemas"]["Decision"];
+            /**
+             * Format: int64
+             * @description Days on record, one each
+             */
+            records: number;
+            risk?: components["schemas"]["Risk"];
+            /** @description Korean day of the first record; empty without one */
+            since: string;
         };
         SMALine: {
             /** @description One per bar; null during warm-up and on an unfinished bar */
@@ -1978,6 +2092,38 @@ export interface operations {
             };
         };
     };
+    getRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     captureSnapshot: {
         parameters: {
             query?: never;
@@ -2101,6 +2247,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadAlertsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsView"];
                 };
             };
             /** @description Error */

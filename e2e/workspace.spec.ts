@@ -1190,3 +1190,49 @@ test('the return counts when money went in, and is set against one simple fund',
   await expect(page.getByTestId('returns-notices')).toContainText('달러 현금을 모릅니다');
   await expect(returns).toBeHidden();
 });
+
+test('alerts show what goes on and what is over, and the trend shows the drawdown', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  // The real backend: the cap saved by the first test is 48%, and the mock account is far above it.
+  const bell = page.getByRole('button', { name: /^알림/ });
+  await expect(bell).toHaveAccessibleName(/안 읽은 것 \d+개/);
+  await bell.click();
+  const box = page.getByTestId('alerts');
+  await expect(box.getByText(/투자 원칙의 상한 48%를 넘었습니다/).first()).toBeVisible();
+  await expect(box.getByText('새 알림').first()).toBeVisible();
+  await expect(bell).toHaveAccessibleName('알림'); // seen, so no longer unread
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(bell).toBeFocused();
+
+  // A fall the mock account cannot have, in the backend's own shape.
+  const alert = { accountId: 'a', subject: '', readAt: null, closedAt: null };
+  await page.route('**/api/v1/alerts', (route) => route.fulfill({ json: { unread: 1, alerts: [
+    { ...alert, id: '1', kind: 'drawdown', message: '계좌가 가장 높았던 2026-12-02보다 16.62% 내렸습니다', openedAt: '2026-12-04T01:00:00Z' },
+    { ...alert, id: '2', kind: 'capture', message: '매일 자동 기록을 하지 못했습니다', openedAt: '2026-12-01T01:00:00Z', closedAt: '2026-12-02T01:00:00Z', readAt: '2026-12-01T02:00:00Z' }
+  ] } }));
+  await page.route('**/api/v1/alerts/read', (route) => route.abort());
+  await bell.click();
+  await expect(box).toContainText('16.62%');
+  await expect(box).toContainText('7일 뒤에 저장합니다');
+  await box.getByText('지난 것 1').click();
+  await expect(box).toContainText('끝남');
+  await page.screenshot({ path: 'test-results/alerts.png' });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => box.evaluate((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })).toBe(true);
+  await page.screenshot({ path: 'test-results/alerts-phone.png' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.keyboard.press('Escape');
+
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: '추이', exact: true }).click();
+  const risk = page.getByTestId('risk');
+  await expect(risk).toContainText('이틀 치 이상 쌓이면');
+  await page.route('**/risk', (route) => route.fulfill({ json: {
+    asOf: '2026-12-04T01:00:00Z', since: '2026-12-01', records: 4, decision: { state: 'allowed', reason: '' },
+    risk: { drawdownPct: '-16.62', peakDate: '2026-12-02', maxDrawdownPct: '-20', maxPeakDate: '2026-12-02', maxTroughDate: '2026-12-03', volatilityPct: null }
+  } }));
+  await page.getByRole('button', { name: '새로고침' }).click();
+  await expect(page.getByTestId('drawdown')).toHaveText('-16.62%');
+  await expect(risk).toContainText('계산 안 함');
+});

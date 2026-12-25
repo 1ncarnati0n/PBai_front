@@ -3,7 +3,7 @@ import type { Principles } from '#lib/api/client.ts';
 import { moneyError, monthsError, percentError, spoken, tidy, toDraft, toPrinciples } from './draft';
 
 const saved: Principles = {
-  monthlyEssentialKrw: '5000000', emergencyMonths: 3, nearTermGoalsKrw: '0', maxLossKrw: null, crashPct: '50',
+  monthlyEssentialKrw: '5000000', emergencyMonths: 3, nearTermGoalsKrw: '0', maxLossKrw: null, crashPct: '50', drawdownAlertPct: '12.5',
   confirmCapRaises: true, satelliteMaxPct: '0', strategyAutomation: 'paper', strategyIntervalMonths: 12,
   outsideAccounts: [{ kind: 'isa', held: 'yes', totalKrw: '1000', riskyKrw: null, contributedKrw: '0', asOf: '2026-12-24', neededBefore55: 'unknown' }]
 };
@@ -17,6 +17,8 @@ describe('principles draft', () => {
   it('is not sent while a field cannot be read', () => {
     expect(toPrinciples({ ...toDraft(saved), maxLossKrw: '천만' })).toBeNull();
     expect(toPrinciples({ ...toDraft(saved), crashPct: '' })).toBeNull();
+    expect(toPrinciples({ ...toDraft(saved), drawdownAlertPct: '51' })).toBeNull();
+    expect(toDraft({ ...saved, drawdownAlertPct: undefined }).drawdownAlertPct).toBe('10');
   });
   it('checks what is typed', () => {
     expect(['', '0', '5,000,000 원'].map(moneyError)).toEqual(['', '', '']);

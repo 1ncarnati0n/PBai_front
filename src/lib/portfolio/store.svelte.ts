@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -148,6 +148,11 @@ export class PortfolioStore {
   /** The return on the money put in, and the same money in one Korean-listed fund. Asks the broker for the record, as the ledger does. */
   returns(account: string, benchmark: string) {
     return this.#ask<ReturnsView>(() => this.#api.GET('/api/v1/accounts/{account}/returns', { params: { path: { account }, query: { benchmark } } }));
+  }
+
+  /** How far the account is below its highest point, and how much it moves. */
+  risk(account: string) {
+    return this.#ask<RiskView>(() => this.#api.GET('/api/v1/accounts/{account}/risk', { params: { path: { account } } }));
   }
 
   /** What the rest of a change is made of. */
