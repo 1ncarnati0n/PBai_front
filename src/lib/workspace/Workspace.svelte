@@ -126,11 +126,11 @@
 
 <div class="flex h-full max-sm:flex-col-reverse">
   <!-- Opens a panel or brings it forward; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 px-2 max-sm:w-full max-sm:flex-row max-sm:justify-center max-sm:py-1">
+  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto px-2 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:py-1">
     {#each NAMES as name (name)}
       {const on = $derived(visible.includes(name))}
       <button
-        class="flex min-h-13 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:flex-1 {on
+        class="flex min-h-13 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:min-w-13 max-sm:flex-1 {on
           ? 'bg-muted text-foreground'
           : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
         aria-current={on ? 'true' : undefined}

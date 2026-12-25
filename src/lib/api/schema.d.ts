@@ -158,6 +158,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a question can be asked, and what this month has cost */
+        get: operations["getAgent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the monthly limit */
+        put: operations["setAgentLimit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest questions with their answers */
+        get: operations["listAgentRuns"];
+        put?: never;
+        /** Ask a question. Returns at once with the run under way; may cost money. 409 when one is under way or the limit is reached */
+        post: operations["askAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One run, as far as it is */
+        get: operations["getAgentRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a run. What was already called is still paid for */
+        post: operations["cancelAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/alerts": {
         parameters: {
             query?: never;
@@ -480,6 +566,74 @@ export interface paths {
         get: operations["getDailyCapture"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every lesson and how well it is known */
+        get: operations["listLessons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A lesson's question, on the account's own figures where they fit. Records nothing */
+        get: operations["getLesson"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark an answer and keep it; the reply also holds the next question */
+        post: operations["answerLesson"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open the explanation. Answers on the same day are then practice */
+        post: operations["readLesson"];
         delete?: never;
         options?: never;
         head?: never;
@@ -855,6 +1009,15 @@ export interface components {
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
         };
+        AgentLimitInputBody: {
+            /**
+             * Format: int64
+             * @description Version the change was made on; 0 before the first save
+             */
+            base: number;
+            /** @description Dollars for a calendar month */
+            limitUsd: string;
+        };
         Alert: {
             /** @description Empty when it is not about one account */
             accountId: string;
@@ -881,6 +1044,15 @@ export interface components {
             /** Format: int64 */
             unread: number;
         };
+        AnswerLessonInputBody: {
+            /**
+             * Format: int64
+             * @description Index into the question's choices
+             */
+            choice: number;
+            /** @description From the question */
+            key: string;
+        };
         ApproveInput: {
             /** @description The user has read what a first request was refused with (428) */
             confirmed: boolean;
@@ -896,6 +1068,14 @@ export interface components {
             groups?: string[];
             /** @description Every item of the watchlist once, in the new order */
             items: components["schemas"]["WatchPlaceBody"][];
+        };
+        AskInput: {
+            accountId: string;
+            /** @description Of an earlier run, to go on from it; empty starts anew */
+            conversationId: string;
+            question: string;
+            /** @description The lesson the user is on; its question goes along so that the agent can give a hint. May be empty */
+            topic: string;
         };
         Assessment: {
             /** @description withheld: riskCap is absent and reason says what is missing */
@@ -1467,6 +1647,17 @@ export interface components {
              */
             type: string;
         };
+        Fact: {
+            /** @description An amount of money: its value was not sent to the model */
+            amount: boolean;
+            /** @description Korean day; may be empty */
+            asOf: string;
+            id: string;
+            label: string;
+            /** @description Where it comes from */
+            source: string;
+            value: string;
+        };
         Gain: {
             /**
              * Format: date-time
@@ -1631,6 +1822,9 @@ export interface components {
             market: "KR" | "US";
             name: string;
         };
+        LearningView: {
+            topics: components["schemas"]["LessonStanding"][];
+        };
         LedgerEntry: {
             /** @description Reverses a row that is no longer listed */
             cancelled: boolean;
@@ -1694,6 +1888,87 @@ export interface components {
             paidInKrw: string;
             withdrawnKrw: string;
             year: string;
+        };
+        LessonQuestion: {
+            /** @description Where its figures come from */
+            basis: string;
+            choices: string[];
+            /** @description Send it back with the answer */
+            key: string;
+            /** @description The figures are the account's */
+            own: boolean;
+            prompt: string;
+        };
+        LessonResult: {
+            answer: string;
+            chosen: string;
+            /** @description It does not count towards knowing it */
+            helped: boolean;
+            /** @description The question that was answered */
+            prompt: string;
+            right: boolean;
+            working: string;
+        };
+        LessonStanding: {
+            /** Format: int64 */
+            answers: number;
+            /**
+             * Format: int64
+             * @description rightDays that make it known
+             */
+            daysNeeded: number;
+            /** @description Time to try it again */
+            due: boolean;
+            id: string;
+            /** @description Korean day to try it again; empty when new */
+            nextDate: string;
+            /**
+             * Format: int64
+             * @description Days on which it was answered right without help
+             */
+            rightDays: number;
+            /**
+             * @description known: answered right without help on enough separate days, and the last time too
+             * @enum {string}
+             */
+            state: "new" | "learning" | "known";
+            title: string;
+            /** @description What knowing it is good for */
+            why: string;
+        };
+        LessonView: {
+            /** Format: int64 */
+            answers: number;
+            /**
+             * Format: int64
+             * @description rightDays that make it known
+             */
+            daysNeeded: number;
+            /** @description Time to try it again */
+            due: boolean;
+            /** @description The explanation, the agent or an answer was seen today, so an answer now is practice */
+            helped: boolean;
+            id: string;
+            /** @description Korean day to try it again; empty when new */
+            nextDate: string;
+            question: components["schemas"]["LessonQuestion"];
+            /** @description Only right after an answer */
+            result?: components["schemas"]["LessonResult"];
+            /**
+             * Format: int64
+             * @description Days on which it was answered right without help
+             */
+            rightDays: number;
+            /**
+             * @description known: answered right without help on enough separate days, and the last time too
+             * @enum {string}
+             */
+            state: "new" | "learning" | "known";
+            /** @description The explanation, in paragraphs; empty until it was opened today */
+            text: string;
+            title: string;
+            /** @description What knowing it is good for */
+            why: string;
         };
         LineDef: {
             id: string;
@@ -2133,6 +2408,37 @@ export interface components {
             /** @description Korean day of the first record; empty without one */
             since: string;
         };
+        RunView: {
+            accountId: string;
+            answer: components["schemas"]["Segment"][];
+            conversationId: string;
+            /** @description False when a call's cost never came back and its most is counted */
+            costKnown: boolean;
+            costUsd: string;
+            /** @description The figures the answer cites */
+            facts: components["schemas"]["Fact"][];
+            id: string;
+            /** @description Who answered */
+            model: string;
+            question: string;
+            /** @description Why there is no answer; empty otherwise */
+            reason: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * @description stopped: by the spending limit. interrupted: the server went down
+             * @enum {string}
+             */
+            state: "running" | "done" | "failed" | "stopped" | "cancelled" | "interrupted";
+            /** @description What was handed to the model, in order */
+            steps: components["schemas"]["Step"][];
+            /** @description The lesson it was about; may be empty */
+            topic: string;
+        };
+        RunsView: {
+            /** @description Newest first; at most 50 */
+            items: components["schemas"]["RunView"][];
+        };
         SMALine: {
             /** @description One per bar; null during warm-up and on an unfinished bar */
             values: (string | null)[];
@@ -2160,6 +2466,45 @@ export interface components {
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
+        };
+        Segment: {
+            /** @description Id of the fact; empty for other kinds */
+            fact: string;
+            /**
+             * @description fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here
+             * @enum {string}
+             */
+            kind: "text" | "fact" | "example" | "removed";
+            /** @description Empty when removed */
+            text: string;
+        };
+        StatusView: {
+            /** @description Answers are made up and cost nothing */
+            invented: boolean;
+            /** @description For a calendar month, Korean time */
+            limitUsd: string;
+            /** @description Empty when none is set up */
+            model: string;
+            /** @description A question can be asked now */
+            ready: boolean;
+            /** @description Why not; empty when ready */
+            reason: string;
+            /** @description Id of the run under way; empty for none */
+            running: string;
+            /** @description This month. A call whose cost never came back counts as the most it could cost */
+            spentUsd: string;
+            /**
+             * Format: int64
+             * @description Of the settings; 0 before the first save
+             */
+            version: number;
+        };
+        Step: {
+            /** Format: date-time */
+            at: string;
+            label: string;
+            /** @description As it was sent */
+            text: string;
         };
         StrategiesView: {
             /**
@@ -2760,6 +3105,192 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setAgentLimit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLimitInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAgentRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    askAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunView"];
                 };
             };
             /** @description Error */
@@ -3543,6 +4074,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyCaptureStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listLessons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearningView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the question may use; empty for made-up ones */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    answerLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the next question may use */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerLessonInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readLesson: {
+        parameters: {
+            query?: {
+                /** @description Whose figures the question may use; empty for made-up ones */
+                accountId?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LessonView"];
                 };
             };
             /** @description Error */

@@ -1381,3 +1381,82 @@ test('approving a strategy says what it means first, and it can be taken back', 
   await now.getByRole('button', { name: '되돌리기' }).click();
   await expect(now).toContainText('투자 원칙과 목표 비중만으로 운용합니다');
 });
+
+test('the agent answers with the figures of the server, leaves out one without evidence, and shows what was sent', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByText('시험용으로 지어낸 답입니다')).toBeVisible();
+  await page.getByRole('button', { name: '지금 내 계좌를 설명해 주세요' }).click();
+  await expect(page.getByTestId('agent-run')).toHaveCount(0); // an example is only filled in
+  await page.getByLabel('질문', { exact: true }).press('Enter');
+  const first = page.getByTestId('agent-run').first();
+  await expect(first.getByTestId('agent-answer')).toContainText(/총자산: [\d,]+원/);
+  await first.getByText(/^근거 \d+/).click();
+  await expect(first.getByRole('list')).toContainText('계좌 구성');
+  // The amount on the screen is not in what went out.
+  await first.getByText(/^AI에 보낸 것/).click();
+  await expect(first.locator('pre').last()).toContainText('총자산 | (금액');
+  const total = /총자산: ([\d,]+원)/.exec(await first.getByTestId('agent-answer').innerText())![1];
+  for (const sent of await first.locator('pre').allInnerTexts()) expect(sent).not.toContain(total);
+
+  await page.getByLabel('이어서 묻기').fill('근거 없는 숫자도 써 주세요');
+  await page.getByRole('button', { name: '묻기', exact: true }).click();
+  const second = page.getByTestId('agent-run').nth(1);
+  await expect(second.getByTestId('agent-answer')).toContainText('근거 없는 숫자 뺌');
+  await expect(second.getByTestId('agent-answer')).not.toContainText('98,765,432');
+  await page.screenshot({ path: 'test-results/agent.png' });
+
+  await page.getByText('이번 달').click();
+  await page.getByLabel('한 달 한도(달러)').fill('5');
+  await page.getByRole('button', { name: '한도 저장' }).click();
+  await expect(page.getByTestId('agent-spent')).toHaveText('0.00 / 5.00');
+  await page.getByRole('button', { name: '새 대화' }).click();
+  await page.getByText('지난 대화 1').click();
+  await page.getByRole('button', { name: /지금 내 계좌를 설명해 주세요/ }).last().click();
+  await expect(page.getByTestId('agent-run')).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => first.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/agent-phone.png' });
+});
+
+test('a stopped agent says why and asks nothing', async ({ page }) => {
+  await page.route('**/api/v1/agent', async (route) => {
+    const res = await route.fetch();
+    if (!res.ok()) return route.fulfill({ response: res });
+    await route.fulfill({ response: res, json: { ...(await res.json()), invented: false, ready: false, reason: '이번 달 비용 한도 10달러에 닿아 멈췄습니다.' } });
+  });
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' }).click();
+  await expect(page.getByText('한도 10달러에 닿아 멈췄습니다')).toBeVisible();
+  await page.getByLabel('질문', { exact: true }).fill('질문');
+  await expect(page.getByRole('button', { name: '묻기', exact: true })).toBeDisabled();
+});
+
+test('a lesson is asked before it is explained, marked by the server, and help makes it practice', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '배우기' }).click();
+  const lessons = page.getByTestId('lessons').getByRole('button');
+  await expect(lessons).toHaveCount(7);
+  await page.screenshot({ path: 'test-results/learning.png' });
+  await lessons.nth(0).click();
+  const form = page.getByRole('form', { name: '문제' });
+  await expect(form.getByRole('button', { name: '답하기' })).toBeDisabled();
+  await form.getByRole('radio').first().check();
+  await form.getByRole('button', { name: '답하기' }).click();
+  const result = page.getByTestId('lesson-result');
+  await expect(result).toContainText(/맞습니다|틀렸습니다/);
+  await expect(result).not.toContainText('연습으로 칩니다'); // nothing was seen before it
+  await page.getByRole('button', { name: '설명 보기' }).click();
+  await expect(page.getByRole('region', { name: '설명' })).toBeVisible();
+  await result.getByRole('button', { name: '한 문제 더(연습)' }).click();
+  await expect(form).toContainText('연습으로 칩니다');
+  await page.getByRole('textbox', { name: /AI에게 묻기/ }).fill('어디서 시작하나요?');
+  await page.getByRole('button', { name: '묻기', exact: true }).click();
+  await expect(page.getByTestId('agent-answer')).toContainText('힌트');
+  await page.screenshot({ path: 'test-results/lesson.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect.poll(() => form.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/lesson-phone.png' });
+  await page.getByRole('button', { name: '목록으로' }).click();
+  await expect(page.getByTestId('lessons').getByRole('button').nth(0)).toContainText('배우는 중');
+});

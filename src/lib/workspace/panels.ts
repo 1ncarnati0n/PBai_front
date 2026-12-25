@@ -1,12 +1,14 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
+import Agent from '#lib/agent/Agent.svelte';
 import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
 import Compare from '#lib/compare/Compare.svelte';
 import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
+import Learning from '#lib/learning/Learning.svelte';
 import Classification from '#lib/portfolio/Classification.svelte';
 import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
@@ -24,7 +26,9 @@ export const PANELS = {
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' },
   backtest: { title: '백테스트', note: '' },
-  strategies: { title: '전략', note: '' }
+  strategies: { title: '전략', note: '' },
+  agent: { title: '에이전트', note: '' },
+  learning: { title: '배우기', note: '' }
 } as const;
 
 export type PanelName = keyof typeof PANELS;
@@ -82,6 +86,14 @@ export function createPanel(name: string, { api, store, chart, compare, open, sh
       }
       if (name === 'strategies') {
         instance = mount(Strategies, { target: element, props: { api, onbacktest: () => open('backtest') } });
+        return;
+      }
+      if (name === 'agent') {
+        instance = mount(Agent, { target: element, props: { api, portfolio: store } });
+        return;
+      }
+      if (name === 'learning') {
+        instance = mount(Learning, { target: element, props: { api, portfolio: store } });
         return;
       }
       // A layout saved by a newer build may name a panel this build lacks.
