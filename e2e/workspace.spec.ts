@@ -1237,3 +1237,40 @@ test('alerts show what goes on and what is over, and the trend shows the drawdow
   await expect(page.getByTestId('drawdown')).toHaveText('-16.62%');
   await expect(risk).toContainText('계산 안 함');
 });
+
+test('a backtest is run, compared, kept, and judged by how many were tried', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '백테스트' }).click();
+  await page.getByRole('button', { name: '자료 내려받기' }).click();
+  const form = page.getByRole('form', { name: '백테스트 설정' });
+  await form.getByLabel('미국 주식', { exact: true }).fill('70');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  await expect(page.getByText('비중의 합이 100%여야 합니다. 지금 110%입니다')).toBeVisible();
+  await form.getByLabel('미국 주식', { exact: true }).fill('60');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  const result = page.getByTestId('backtest-result');
+  await expect(result.getByRole('heading')).toHaveText('미국 주식 60% + 10년 국채 40% · 해마다 되돌림');
+  await expect(result).toContainText('지어낸 자료로 돌린 결과입니다');
+  await expect(page.getByTestId('backtest-table').getByRole('columnheader')).toHaveCount(5);
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 1가지');
+  const after = await page.getByTestId('backtest-table').getByRole('row', { name: /한 해 수익률/ }).textContent();
+  await result.getByRole('button', { name: '세금 전' }).click();
+  await expect(page.getByTestId('backtest-table').getByRole('row', { name: /한 해 수익률/ })).not.toHaveText(after!);
+  await page.screenshot({ path: 'test-results/backtest.png' });
+
+  await form.getByLabel(/추세 규칙/).check();
+  await form.getByLabel('평균을 내는 기간').fill('1');
+  await expect(form.getByRole('button', { name: '돌려 보기' })).toBeDisabled();
+  await form.getByLabel('평균을 내는 기간').fill('8');
+  await form.getByRole('button', { name: '돌려 보기' }).click();
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 2가지');
+  // Kept: an earlier one opens again as it came out.
+  await page.getByRole('button', { name: /해마다 되돌림(?! · 8)/ }).click();
+  await expect(result.getByRole('heading')).toHaveText('미국 주식 60% + 10년 국채 40% · 해마다 되돌림');
+  await expect(page.getByTestId('confidence')).toContainText('해 본 설정 2가지');
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Only the table may scroll sideways, inside its card.
+  await expect.poll(() => result.evaluate((e) => e.scrollWidth <= e.clientWidth && e.parentElement!.parentElement!.scrollWidth <= e.parentElement!.parentElement!.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/backtest-phone.png' });
+});

@@ -1,6 +1,7 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
+import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
@@ -20,7 +21,8 @@ export const PANELS = {
   chart: { title: '차트', note: '' },
   compare: { title: '비교', note: '' },
   holdings: { title: '보유', note: '' },
-  classification: { title: '분류 · 가정', note: '' }
+  classification: { title: '분류 · 가정', note: '' },
+  backtest: { title: '백테스트', note: '' }
 } as const;
 
 export type PanelName = keyof typeof PANELS;
@@ -70,6 +72,10 @@ export function createPanel(name: string, { api, store, chart, compare, open, sh
       }
       if (name === 'classification') {
         instance = mount(Classification, { target: element, props: { api, store, onchart: showChart } });
+        return;
+      }
+      if (name === 'backtest') {
+        instance = mount(Backtest, { target: element, props: { api } });
         return;
       }
       // A layout saved by a newer build may name a panel this build lacks.

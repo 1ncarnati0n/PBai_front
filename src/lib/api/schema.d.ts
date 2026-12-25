@@ -192,6 +192,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/backtest-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What can be tested, from when, and the defaults */
+        get: operations["getBacktestData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtest-data/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Download the long history again and keep what changed */
+        post: operations["refreshBacktestData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every backtest run, newest first */
+        get: operations["listBacktests"];
+        put?: never;
+        /** Test a strategy on past data; every attempt is kept */
+        post: operations["runBacktest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/backtests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One backtest as it came out, its confidence judged by the attempts made since */
+        get: operations["getBacktest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bar-sets/{id}/chart": {
         parameters: {
             query?: never;
@@ -754,6 +823,154 @@ export interface components {
             /** @description Applied over saved classifications for this response only */
             assumptions: components["schemas"]["AssignedClassification"][];
         };
+        BacktestAssetView: {
+            from: string;
+            /** @enum {string} */
+            id: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            label: string;
+            /** @description What the figures are, and what they leave out */
+            note: string;
+            to: string;
+        };
+        BacktestDataView: {
+            /** @description What can be held; empty until data is downloaded */
+            assets: components["schemas"]["BacktestAssetView"][];
+            defaults: components["schemas"]["BacktestSpec"];
+            /** @description What was downloaded, and whom to cite */
+            sources: components["schemas"]["HistorySource"][];
+            /**
+             * Format: int64
+             * @description Different specs run so far
+             */
+            tries: number;
+            /** @description First date results can be measured in won; empty without data */
+            wonFrom: string;
+        };
+        BacktestFigures: {
+            /** @description A year, compounded */
+            cagrPct: string;
+            /** @description A year, in the first half of the period */
+            firstHalfPct: string;
+            /** @description Between daily closes */
+            maxDrawdownPct: string;
+            /** @description End over start */
+            multiple: string;
+            peakDate: string;
+            secondHalfPct: string;
+            /** @description Return over US bills for each unit of volatility, a year */
+            sharpe: string;
+            troughDate: string;
+            /** @description Swapped a year, of what was held */
+            turnoverPct: string;
+            /**
+             * Format: int64
+             * @description Longest time below an earlier month end
+             */
+            underwaterMonths: number;
+            /** @description Of monthly returns, a year */
+            volatilityPct: string;
+            /** @description Empty when no calendar year is whole */
+            worstYear: string;
+            worstYearPct: string;
+        };
+        BacktestRun: {
+            /** @description With tax each year, and on selling everything at the end */
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description After trading costs only */
+            beforeTax: components["schemas"]["BacktestFigures"];
+            /** @enum {string} */
+            id: "strategy" | "left_alone" | "equal" | "us_stock";
+            label: string;
+            /** @description Before tax, 100 at the start, one per date */
+            values: string[];
+        };
+        BacktestSpec: {
+            /** @description Of each amount bought or sold */
+            costPct: string;
+            /**
+             * @description What results are measured in
+             * @enum {string}
+             */
+            currency: "KRW" | "USD";
+            /** @description Yearly; not applied when measured in dollars */
+            deductionKrw: string;
+            /** @description Assumed part of the stock return paid as dividends each year; the data does not say */
+            dividendYieldPct: string;
+            /** @description First month, 2006-01; empty for the earliest the data allows */
+            from: string;
+            /** @description On a year's net realised gains over the deduction */
+            gainsTaxPct: string;
+            /** @description On dividends and interest */
+            incomeTaxPct: string;
+            /**
+             * @description When weights are brought back
+             * @enum {string}
+             */
+            rebalance: "none" | "monthly" | "yearly";
+            /** @description Money at the start; decides how much the yearly deduction is worth */
+            startKrw: string;
+            /** @description Last month; empty for the latest */
+            to: string;
+            /**
+             * Format: int64
+             * @description At each month's end, hold bills instead of any asset at or below its average over this many month ends; 0 is off
+             */
+            trendMonths: number;
+            /** @description Adds up to 100 */
+            weights: components["schemas"]["BacktestWeight"][];
+        };
+        BacktestSummary: {
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description How probable it is that the strategy truly earns more than the same weights left alone, after tax, given how many specs were tried (deflated Sharpe ratio). Null when it is not compared: it is the same thing */
+            confidencePct: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The day before the first return */
+            from: string;
+            id: string;
+            /** @description Run on invented data */
+            mock: boolean;
+            /** Format: int64 */
+            months: number;
+            spec: components["schemas"]["BacktestSpec"];
+            to: string;
+        };
+        BacktestView: {
+            afterTax: components["schemas"]["BacktestFigures"];
+            /** @description How probable it is that the strategy truly earns more than the same weights left alone, after tax, given how many specs were tried (deflated Sharpe ratio). Null when it is not compared: it is the same thing */
+            confidencePct: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Month ends of values, the start first */
+            dates: string[];
+            /** @description The day before the first return */
+            from: string;
+            id: string;
+            /** @description Run on invented data */
+            mock: boolean;
+            /** Format: int64 */
+            months: number;
+            /** @description What the figures assume or leave out */
+            notes: string[];
+            /** @description The strategy, then what it is compared with */
+            runs: components["schemas"]["BacktestRun"][];
+            sources: components["schemas"]["HistorySource"][];
+            spec: components["schemas"]["BacktestSpec"];
+            to: string;
+            /** Format: int64 */
+            tries: number;
+        };
+        BacktestWeight: {
+            /** @enum {string} */
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            pct: string;
+        };
+        BacktestsView: {
+            /** @description Newest first */
+            items: components["schemas"]["BacktestSummary"][];
+            /** Format: int64 */
+            tries: number;
+        };
         Baseline: {
             /** Format: date-time */
             capturedAt: string;
@@ -1197,6 +1414,16 @@ export interface components {
             /** @description Includes deposits and withdrawals, so its change is not a return */
             totalKrw: string;
             usdEffectivePct: string;
+        };
+        HistorySource: {
+            /** Format: date-time */
+            capturedAt: string;
+            key: string;
+            lastDate: string;
+            /** @enum {string} */
+            provider: "public" | "mock";
+            setId: string;
+            source: string;
         };
         HistoryView: {
             /** @description Days left out because every snapshot of the day lacks cash or the rate */
@@ -2309,6 +2536,157 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBacktestData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestDataView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    refreshBacktestData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestDataView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listBacktests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BacktestSpec"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getBacktest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BacktestView"];
                 };
             };
             /** @description Error */
