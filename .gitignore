@@ -1,8 +1,39 @@
+# Dependencies & build output
 node_modules/
-build/
+.pnpm-store/
 .svelte-kit/
+.vite/
+build/
+*.tsbuildinfo
+
+# Tests
 test-results/
 playwright-report/
-.DS_Store
+blob-report/
+playwright/.cache/
+coverage/
+
+# Secrets & environment files (keep .env.example trackable)
 .env
 .env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Logs & scratch
+*.log
+/tmp/
+
+# Claude Code: worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# OS & editor files
+.DS_Store
+.AppleDouble
+.LSOverride
+.idea/
+.vscode/
+*.swp
