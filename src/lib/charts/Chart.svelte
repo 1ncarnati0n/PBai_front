@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import {
+    AreaSeries,
+    BarSeries,
     CandlestickSeries,
     createChart,
-    createSeriesMarkers,
     HistogramSeries,
     LineSeries,
     LineStyle,
@@ -11,7 +12,6 @@
     type IChartApi,
     type IPriceLine,
     type ISeriesApi,
-    type ISeriesMarkersPluginApi,
     type LogicalRange,
     type SeriesType
   } from 'lightweight-charts';
@@ -23,6 +23,7 @@
   import { COLORS, DASHES, frame } from './colors.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
+  import { Extremes } from './extremes.ts';
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
   import { defOf, label, lineLook, type Interval, type Study } from './studies.ts';
@@ -40,13 +41,19 @@
     onmaximize
   }: { store: ChartStore; portfolio: PortfolioStore; compare: CompareStore; oncompare: () => void; onpick: () => void; onmaximize: () => void } = $props();
 
-  // Direction and lines never rest on colour alone: rising candles are hollow,
-  // and each indicator line has a dash.
   const INTERVALS = [
     { id: 'day', label: '일' },
     { id: 'week', label: '주' },
     { id: 'month', label: '월' }
   ] as const;
+  const STYLES = [
+    { id: 'candle', label: '캔들', icon: 'chart' },
+    { id: 'bar', label: '시가·고가·저가·종가 바', icon: 'bars' },
+    { id: 'line', label: '종가 선', icon: 'line' },
+    { id: 'area', label: '종가 영역', icon: 'area' }
+  ] as const;
+  const style = $derived(store.settings.style);
+  const closeOnly = $derived(style === 'line' || style === 'area');
   const BAR: Record<Interval, string> = { day: '일봉', week: '주봉', month: '월봉' };
   // Bars to show: about these spans, not exact dates. A chart opens with the second, or the only one.
   const SPANS: Record<Interval, [string, number][]> = {
@@ -59,11 +66,11 @@
 
   let host: HTMLDivElement;
   let chart: IChartApi | undefined;
-  let candles: ISeriesApi<'Candlestick'>;
+  let prices: ISeriesApi<'Candlestick' | 'Bar' | 'Area' | 'Line'>;
   let volume: ISeriesApi<'Histogram'>;
   let drawn: ISeriesApi<SeriesType>[] = []; // of the indicators
   let averageLine: IPriceLine | undefined;
-  let extremes: ISeriesMarkersPluginApi<string> | undefined;
+  const extremes = new Extremes();
   let studies: Studies;
   // The panes under the volume, one per indicator, and how high the user made them.
   let own = $state.raw<{ key: string; top: number }[]>([]);
@@ -122,19 +129,19 @@
     chart = createChart(host, {
       autoSize: true,
       layout: { background: { color: 'transparent' }, attributionLogo: true },
-      crosshair: { mode: 0 },
+      grid: { vertLines: { style: LineStyle.Dotted } },
+      crosshair: { mode: 0, vertLine: { style: LineStyle.Dashed }, horzLine: { style: LineStyle.Dashed } },
+      rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.14 } },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
-    candles = chart.addSeries(CandlestickSeries, { upColor: 'transparent' });
-    extremes = createSeriesMarkers(candles, []) as unknown as ISeriesMarkersPluginApi<string>;
+    switchSeries();
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       markExtremes(range);
       leaveSpan(range);
     });
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
-    candles.attachPrimitive(mark);
-    candles.attachPrimitive(marks);
+
     chart.subscribeCrosshairMove((e) => {
       if (e.sourceEvent && !moved) {
         chart!.clearCrosshairPosition();
@@ -159,31 +166,64 @@
     };
   });
 
+  function switchSeries() {
+    const previous = prices;
+    prices = style === 'candle' ? chart!.addSeries(CandlestickSeries, { upColor: 'transparent' })
+      : style === 'bar' ? chart!.addSeries(BarSeries)
+      : style === 'area' ? chart!.addSeries(AreaSeries, { lineWidth: 2, relativeGradient: true })
+      : chart!.addSeries(LineSeries, { lineWidth: 2 });
+    // Keep the price pane in place even when it has no studies.
+    if (previous) {
+      previous.detachPrimitive(mark);
+      previous.detachPrimitive(marks);
+      previous.detachPrimitive(extremes);
+      chart!.removeSeries(previous);
+      prices.setSeriesOrder(0);
+      averageLine = undefined;
+    }
+    prices.attachPrimitive(extremes);
+    prices.attachPrimitive(mark);
+    prices.attachPrimitive(marks);
+  }
+
   // Numbers here only place pixels. Every figure shown as text below comes from
   // the backend's decimal strings.
-  function draw(d: Chart | null) {
-    hovered = measured = null;
-    ends = [];
-    first = pointer = drag = null;
-    selected = '';
-    moved = false;
+  function draw(d: Chart | null, reset: boolean) {
+    if (reset) {
+      hovered = measured = null;
+      ends = [];
+      first = pointer = drag = null;
+      selected = '';
+      moved = false;
+    }
     const bars = d?.bars ?? [];
     const currency = d?.currency ?? 'KRW';
-    candles.applyOptions({ priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
-    candles.setData(bars.map((b) => ({ time: b.date, open: +b.open, high: +b.high, low: +b.low, close: +b.close })));
-    volume.setData(bars.map((b) => ({ time: b.date, value: +b.volume })));
+    prices.applyOptions({ priceFormat: { type: 'custom', minMove: currency === 'USD' ? 0.01 : 1, formatter: (p: number) => native(String(p), currency) } });
+    prices.setData(closeOnly
+      ? bars.map((b) => ({ time: b.date, value: +b.close }))
+      : bars.map((b) => ({ time: b.date, open: +b.open, high: +b.high, low: +b.low, close: +b.close })));
+    if (!reset) return;
     rangeDue = bars.length > 0;
     showRecent();
   }
 
   // Apart from draw(), so that changing the theme leaves the dates in view alone.
   function paint() {
-    const { up, down, volume: bars } = colors;
+    const { up, down } = colors;
+    const accent = theme.now === 'dark' ? '#5cd9f4' : '#007895';
     chart!.applyOptions(frame(theme.now));
     // A hollow candle has no fill to lend the price line, so its colour is set here.
     const last = data?.bars.at(-1);
-    candles.applyOptions({ borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor: last && +last.close < +last.open ? down : up });
-    volume.applyOptions({ color: bars });
+    const priceLineColor = last && +last.close < +last.open ? down : up;
+    if (style === 'candle') prices.applyOptions({ borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor });
+    else if (style === 'bar') prices.applyOptions({ upColor: up, downColor: down, priceLineColor });
+    else if (style === 'area') prices.applyOptions({ lineColor: accent, topColor: accent + '55', bottomColor: accent + '00' });
+    else prices.applyOptions({ color: accent });
+    volume.setData((data?.bars ?? []).map((b) => ({
+      time: b.date, value: +b.volume, color: (+b.close === +b.open ? colors.volume : +b.close < +b.open ? down : up) + '88'
+    })));
+    if (averageLine) prices.removePriceLine(averageLine);
+    averageLine = held ? prices.createPriceLine({ price: +held.avgPrice, color: colors.line, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: '평균단가' }) : undefined;
     markExtremes(chart!.timeScale().getVisibleLogicalRange(), true);
   }
 
@@ -191,24 +231,22 @@
   let marked = '';
   function markExtremes(range: LogicalRange | null, repaint = false) {
     const bars = data?.bars ?? [];
+    const top = closeOnly ? 'close' : 'high';
+    const bottom = closeOnly ? 'close' : 'low';
     let [high, low] = [-1, -1];
     if (range) {
       for (let i = Math.max(0, Math.ceil(range.from)); i <= Math.min(bars.length - 1, Math.floor(range.to)); i++) {
-        if (high < 0 || +bars[i]!.high > +bars[high]!.high) high = i;
-        if (low < 0 || +bars[i]!.low < +bars[low]!.low) low = i;
+        if (high < 0 || +bars[i]![top] > +bars[high]![top]) high = i;
+        if (low < 0 || +bars[i]![bottom] < +bars[low]![bottom]) low = i;
       }
     }
     const key = `${data?.barSetId} ${data?.interval} ${high} ${low}`;
     if (key === marked && !repaint) return;
     marked = key;
-    extremes?.setMarkers(
-      high < 0
-        ? []
-        : [
-            { time: bars[high]!.date, position: 'aboveBar' as const, shape: 'arrowDown' as const, size: 0.6, color: colors.text, text: `최고 ${price(bars[high]!.high)}` },
-            { time: bars[low]!.date, position: 'belowBar' as const, shape: 'arrowUp' as const, size: 0.6, color: colors.text, text: `최저 ${price(bars[low]!.low)}` }
-          ].sort((a, b) => a.time.localeCompare(b.time))
-    );
+    extremes.set(high < 0 ? [] : [
+      { index: high, value: +bars[high]![top], text: `최고 ${price(bars[high]![top])}` },
+      { index: low, value: +bars[low]![bottom], text: `최저 ${price(bars[low]![bottom])}` }
+    ], colors);
   }
 
   let paneSizes: ResizeObserver | undefined;
@@ -299,7 +337,7 @@
     }));
     const n = data?.bars.length ?? 0;
     const ahead = Math.min(26, data?.futureDates.length ?? 0);
-    if (n) chart!.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - count), to: n + Math.max(2, ahead) });
+    if (n) chart!.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - count), to: n + Math.max(3, ahead) });
   }
 
   function showRecent() {
@@ -313,12 +351,15 @@
   }
 
   // New numbers for the same bars, as after adding an indicator, must not move the view.
-  let on: string | undefined;
+  let on: string | null = null;
+  let currentStyle: typeof style | undefined;
   $effect(() => {
     const next = data && `${data.barSetId} ${data.interval}`;
-    if (!ready || next === on) return;
-    on = next ?? undefined;
-    draw(data);
+    if (!ready || (next === on && currentStyle === style)) return;
+    if (currentStyle && currentStyle !== style) switchSeries();
+    currentStyle = style;
+    draw(data, next !== on);
+    on = next;
   });
   $effect(() => {
     if (ready) drawStudies(shown, data?.bars ?? [], data?.futureDates ?? []);
@@ -331,11 +372,6 @@
     chart!.priceScale('right', 0).applyOptions({ mode: store.settings.log ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal });
     // The library also keeps this as the default for panes made later, so the last word must be the plain scale.
     chart!.priceScale('right', 1).applyOptions({ mode: PriceScaleMode.Normal });
-  });
-  $effect(() => {
-    if (!ready) return;
-    if (averageLine) candles.removePriceLine(averageLine);
-    averageLine = held ? candles.createPriceLine({ price: +held.avgPrice, color: colors.line, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: '평균단가' }) : undefined;
   });
 
   /** Takes one end of the span to measure; a third choice starts over. */
@@ -373,15 +409,15 @@
     return [e.clientX - box.left, e.clientY - box.top];
   };
   const NEAR = 8;
-  /** The bar and price at a place over the candles. Close to its open, high, low or close, it is that one exactly. */
+  /** Snap to the nearest price visible in this style. */
   function spot(x: number, y: number): Point | null {
     const i = chart!.timeScale().coordinateToLogical(x);
-    const at = candles.coordinateToPrice(y);
+    const at = prices.coordinateToPrice(y);
     if (i === null || at === null || !data || y > chart!.panes()[0]!.getHeight() || x > chart!.timeScale().width()) return null;
     const bar = data.bars[Math.max(0, Math.min(data.bars.length - 1, i))]!;
     let [best, far] = [at.toFixed(data.currency === 'USD' ? 2 : 0), NEAR];
-    for (const v of [bar.close, bar.high, bar.low, bar.open]) {
-      const d = Math.abs((candles.priceToCoordinate(+v) ?? Infinity) - y);
+    for (const v of closeOnly ? [bar.close] : [bar.close, bar.high, bar.low, bar.open]) {
+      const d = Math.abs((prices.priceToCoordinate(+v) ?? Infinity) - y);
       if (d < far) [best, far] = [v, d];
     }
     return +best > 0 ? { date: bar.date, price: best } : null;
@@ -433,7 +469,7 @@
     const by = places[0]! < 0 ? 0 : Math.max(-places[0]!, Math.min(data.bars.length - 1 - places[1]!, wish));
     const digits = data.currency === 'USD' ? 2 : 0;
     const next = line.points.map((q, i) => {
-      const to = candles.coordinateToPrice((candles.priceToCoordinate(+q.price) ?? 0) + y - from.y) ?? +q.price;
+      const to = prices.coordinateToPrice((prices.priceToCoordinate(+q.price) ?? 0) + y - from.y) ?? +q.price;
       return { date: by ? data.bars[places[i]! + by]!.date : q.date, price: to.toFixed(digits) };
     });
     return next.every((q) => +q.price > 0) ? next : drag!.now.points;
@@ -499,7 +535,7 @@
       chart!.timeScale().setVisibleLogicalRange({ from: i - half, to: i + half });
     }
     const target = data.bars[i]!;
-    chart!.setCrosshairPosition(+target.close, target.date, candles);
+    chart!.setCrosshairPosition(+target.close, target.date, prices);
     hovered = i;
   }
 
@@ -554,33 +590,35 @@
   </span>
 {/snippet}
 
-<div class="@container flex h-full flex-col text-[13px] text-foreground/85">
+<div class="@container flex h-full flex-col overflow-y-auto text-[13px] text-foreground/85">
   {#if store.security}
-    <header class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3">
-      <h3 class="text-[15px] font-semibold tracking-tight text-foreground" data-testid="chart-title">
-        {store.security.name} <span class="text-xs font-normal text-muted-foreground">{store.security.code} · {BAR[data?.interval ?? store.settings.interval]}{data ? ` · ${UNIT[data.currency]}` : ''}</span>
+    <header class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2">
+      <h3 class="text-base font-semibold tracking-tight text-foreground" data-testid="chart-title">
+        {store.security.name} <span class="ml-1 text-xs font-normal text-muted-foreground">{store.security.code} · {BAR[data?.interval ?? store.settings.interval]}{data ? ` · ${UNIT[data.currency]}` : ''}</span>
       </h3>
       {#if data}
-        <span class="text-xs text-muted-foreground">
+        <span class="ml-auto text-xs text-muted-foreground">
           {PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {new Date(data.asOf).toLocaleString('ko-KR')} 받음
         </span>
       {/if}
       <button
-        class="btn btn-outline ml-auto"
+        class="btn btn-outline px-2 text-xs"
+        title="시세 새로 받기"
         onclick={() => store.refresh()}
-        disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '시세 새로 받기'}</button
+        disabled={store.busy}><Icon name="refresh" size={14} class={store.busy ? 'motion-safe:animate-spin' : ''} /><span class="@max-5xl:sr-only">{store.busy ? '받는 중…' : '시세 새로 받기'}</span></button
       >
     </header>
   {/if}
   {#if data}
-    <div class="flex flex-wrap items-center gap-x-1 @4xl:gap-x-2 gap-y-1 px-4 pt-2 text-xs" role="toolbar" aria-label="차트 도구">
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-y border-border bg-card px-4 py-1.5 text-xs" role="toolbar" aria-label="차트 도구">
+      <Segmented options={STYLES} label="차트 유형" bind:value={() => style, (style) => store.set({ style })} />
       <Segmented options={INTERVALS} label="봉 주기" bind:value={() => store.settings.interval, (interval) => store.set({ interval })} />
       <span class="flex" role="group" aria-label="보이는 기간">
         {#each SPANS[data.interval] as choice (choice[0])}<button class="btn px-2 {span === choice[0] ? 'bg-muted!' : 'text-muted-foreground'}" aria-pressed={span === choice[0]} onclick={() => view(choice)}>{choice[0]}</button>{/each}
       </span>
       <button class="btn px-2 {store.settings.log ? 'bg-muted' : 'text-muted-foreground'}" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
-      <span class="ml-auto flex gap-1.5">
-      <button class="btn btn-outline {measuring ? 'bg-muted!' : ''}" aria-pressed={measuring} aria-label="구간 재기" title="구간 재기: 두 봉 사이의 수익률, 최대 낙폭, 변동성" onclick={() => use('measure')}><Icon name="measure" size={14} /><span class="@max-4xl:hidden">구간 재기</span></button>
+      <span class="ml-auto flex flex-wrap gap-1">
+      <button class="btn btn-outline {measuring ? 'bg-muted!' : ''}" aria-pressed={measuring} aria-label="구간 재기" title="구간 재기: 두 봉 사이의 수익률, 최대 낙폭, 변동성" onclick={() => use('measure')}><Icon name="measure" size={14} /><span class="@max-5xl:hidden">구간 재기</span></button>
       <span class="flex rounded-lg border border-border" role="group" aria-label="선 긋기">
         <button class="btn px-2 {tool === 'horizontal' ? 'bg-muted!' : ''}" aria-pressed={tool === 'horizontal'} aria-label="수평선 긋기" title="수평선 긋기" onclick={() => use('horizontal')}><Icon name="horizontal" size={15} /></button>
         <button class="btn px-2 {tool === 'trend' ? 'bg-muted!' : ''}" aria-pressed={tool === 'trend'} aria-label="추세선 긋기" title="추세선 긋기" onclick={() => use('trend')}><Icon name="trend" size={15} /></button>
@@ -593,9 +631,9 @@
         onclick={() => {
           oncompare();
           if (store.security) compare.add(store.security);
-        }}><Icon name="compare" size={14} /><span class="@max-4xl:hidden">비교</span></button
+        }}><Icon name="compare" size={14} /><span class="@max-5xl:hidden">비교</span></button
       >
-      <button class="btn btn-outline" aria-label="지표" title="지표" onclick={() => studies.open()}><Icon name="study" size={14} /><span class="@max-3xl:hidden">지표</span></button>
+      <button class="btn btn-outline" aria-label="지표" title="지표" onclick={() => studies.open()}><Icon name="study" size={14} /><span class="@max-4xl:hidden">지표</span></button>
       <button class="btn btn-outline px-2" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}
         ><Icon name={store.maximized ? 'shrink' : 'expand'} size={14} /></button
       ></span>
@@ -607,17 +645,17 @@
   {/if}
 
   {#if data && bar}
-    <dl class="flex flex-wrap gap-x-3.5 gap-y-1 px-4 py-2 text-xs tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-1" data-testid="chart-values">
+    <dl class="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 pt-2 pb-1 text-xs tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:items-center [&>div]:gap-1 [&>div]:whitespace-nowrap" data-testid="chart-values">
       <div>
         <dt class="sr-only">거래일</dt>
         <dd data-testid="chart-date">{bar.date}</dd>
         {#if !bar.finished}<dd class="badge text-warn!">미완성 봉</dd>{/if}
       </div>
-      <div><dt>시</dt><dd>{price(bar.open)}</dd></div>
-      <div><dt>고</dt><dd>{price(bar.high)}</dd></div>
-      <div><dt>저</dt><dd>{price(bar.low)}</dd></div>
-      <div><dt>종</dt><dd data-testid="chart-close">{price(bar.close)}</dd>
-        {#if bar.changeRatePct != null}<dd title="앞 봉 종가와 견준 값" data-testid="chart-change"><span class={signClass(bar.change)}>{price(bar.change, true)} ({pct(bar.changeRatePct, true)})</span></dd>{/if}</div>
+      <div><dt>종가</dt><dd class="text-xl font-semibold tracking-tight" data-testid="chart-close">{price(bar.close)}</dd>
+        {#if bar.changeRatePct != null}<dd title="앞 봉 종가와 견준 값" data-testid="chart-change"><span class="badge ml-1 text-xs! {signClass(bar.change)}">{price(bar.change, true)} ({pct(bar.changeRatePct, true)})</span></dd>{/if}</div>
+      <div><dt>시가</dt><dd>{price(bar.open)}</dd></div>
+      <div><dt>고가</dt><dd>{price(bar.high)}</dd></div>
+      <div><dt>저가</dt><dd>{price(bar.low)}</dd></div>
       <div><dt>거래량</dt><dd>{qty(bar.volume)}</dd></div>
       {#if held}<div><dt>평균단가</dt><dd data-testid="average-price">{price(held.avgPrice)}</dd></div>{/if}
     </dl>
@@ -655,7 +693,7 @@
     </div>
   {:else if data && tool}
     <p class="mx-4 mb-2 flex min-h-9 items-center rounded-[10px] bg-muted/60 px-3 text-xs text-muted-foreground" role="status" data-testid="drawing">
-      {#if tool === 'horizontal'}차트에서 선을 그을 가격을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{:else if first}{first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.{:else}차트에서 시작 점을 누르세요. 고가 · 저가 · 시가 · 종가 가까이에서는 그 값에 맞춥니다.{/if}
+      {#if tool === 'horizontal'}차트에서 선을 그을 가격을 누르세요. {closeOnly ? '종가' : '고가 · 저가 · 시가 · 종가'} 가까이에서는 그 값에 맞춥니다.{:else if first}{first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.{:else}차트에서 시작 점을 누르세요. {closeOnly ? '종가' : '고가 · 저가 · 시가 · 종가'} 가까이에서는 그 값에 맞춥니다.{/if}
       <span class="ml-1 @max-4xl:hidden">키보드는 화살표로 옮기고 Enter를 누르면 종가에 놓입니다. Esc로 그만둡니다.</span>
     </p>
   {:else if data && (selected || (listing && (store.lines.length || store.erased)))}
@@ -663,13 +701,13 @@
   {/if}
   {#if data && store.lineError}<p role="alert" class="px-4 pb-1 text-xs text-danger">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
 
-  <div class="relative min-h-0 flex-1">
+  <div class="relative min-h-48 flex-1">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       bind:this={host}
       class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'pointer-events-none opacity-0'}"
       role="group"
-      aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
+      aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} {STYLES.find((s) => s.id === style)?.label} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
       onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
       onpointerdowncapture={press}
@@ -706,7 +744,11 @@
 
   {#if data}
     <footer class="flex flex-wrap justify-between gap-x-4 px-4 py-2 text-xs text-muted-foreground">
-      <span>상승 빈 봉(빨강) · 하락 찬 봉(파랑)</span>
+      <span class="flex items-center gap-2">
+        {#if closeOnly}종가 기준 · 거래량{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}캔들{/if}
+        <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 border border-up {style === 'candle' ? '' : 'bg-up'}"></span>상승</span>
+        <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 bg-down"></span>하락</span>
+      </span>
       <!-- Licence notice; keep it visible (docs/research/stack-versions.md). -->
       <a class="hover:text-foreground/85" href="https://www.tradingview.com/" target="_blank" rel="noreferrer"
         >TradingView Lightweight Charts™, Copyright (с) 2025 TradingView, Inc.</a

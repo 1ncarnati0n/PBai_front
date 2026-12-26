@@ -1,4 +1,4 @@
-import type { IChartApi, IPrimitivePaneRenderer, ISeriesApi, ISeriesPrimitive, ISeriesPrimitiveAxisView, Logical, PrimitiveHoveredItem, SeriesAttachedParameter, Time } from 'lightweight-charts';
+import type { IChartApi, IPrimitivePaneRenderer, ISeriesPrimitive, ISeriesPrimitiveAxisView, Logical, PrimitiveHoveredItem, SeriesAttachedParameter, Time } from 'lightweight-charts';
 import type { ChartLine } from '#lib/api/client.ts';
 import type { Interval } from './studies.ts';
 
@@ -36,14 +36,14 @@ export function distance([x, y]: [number, number], [ax, ay]: [number, number], [
 const NEAR = 6;
 const HANDLE = 4;
 
-/** Draws the user's lines over the candles, and says which one is at a place. */
+/** Draws the user's lines over the prices, and says which one is at a place. */
 export class LineMarks implements ISeriesPrimitive<Time> {
   #lines: Placed[] = [];
   #selected = '';
   #ink = { line: '', back: '' };
   #idle = true;
   #chart: IChartApi | undefined;
-  #series: ISeriesApi<'Candlestick'> | undefined;
+  #series: SeriesAttachedParameter['series'] | undefined;
   #redraw: (() => void) | undefined;
   #views = [{ zOrder: () => 'top' as const, renderer: (): IPrimitivePaneRenderer => ({ draw: (target) => this.#draw(target) }) }];
   #labels: ISeriesPrimitiveAxisView[] = [];
@@ -65,7 +65,7 @@ export class LineMarks implements ISeriesPrimitive<Time> {
   }
   attached(p: SeriesAttachedParameter<Time>) {
     this.#chart = p.chart as IChartApi;
-    this.#series = p.series as ISeriesApi<'Candlestick'>;
+    this.#series = p.series;
     this.#redraw = p.requestUpdate;
   }
   detached() {

@@ -3,12 +3,13 @@ import type { Chart, Indicator } from '#lib/api/client.ts';
 /** An indicator on the chart. The key is the server's text for it, such as "bb:20:2". */
 export type Study = { key: string; color: number; hidden?: boolean };
 export type Interval = Chart['interval'];
-export type Settings = { interval: Interval; log: boolean; studies: Study[]; /** The legend shows names without values. */ brief?: boolean };
+export type Settings = { interval: Interval; style: 'candle' | 'bar' | 'line' | 'area'; log: boolean; studies: Study[]; /** The legend shows names without values. */ brief?: boolean };
 export type Preset = { name: string; studies: Study[] };
 
 export const COLOR_COUNT = 6;
 export const DEFAULTS: Settings = {
   interval: 'day',
+  style: 'candle',
   log: false,
   studies: [
     { key: 'sma:20', color: 0 },
@@ -39,6 +40,7 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
   if (typeof s !== 'object' || s === null) return DEFAULTS;
   return {
     interval: s.interval === 'week' || s.interval === 'month' ? s.interval : 'day',
+    style: s.style === 'bar' || s.style === 'line' || s.style === 'area' ? s.style : 'candle',
     log: s.log === true,
     studies: Array.isArray(s.studies) ? studiesFrom(s.studies) : DEFAULTS.studies,
     ...(s.brief === true && { brief: true })

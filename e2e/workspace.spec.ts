@@ -258,23 +258,22 @@ test('a closed panel comes back from the side buttons, and a reload keeps the wi
   expect(Math.abs((await groupWidth()) - width)).toBeLessThan(1);
 });
 
-// The candles are really drawn: count hollow-red and solid-blue pixels.
+// Count the price colours on the canvas, including after a change of theme or style.
 const DARK = [0xf87171, 0x60a5fa];
 const LIGHT = [0xdc2626, 0x2563eb];
 const painted = (page: Page, colors = DARK) =>
-  page.getByTestId('chart').evaluate((el, [red, blue]) => {
-    let up = 0;
-    let down = 0;
+  page.getByTestId('chart').evaluate((el, colors) => {
+    const counts = colors.map(() => 0);
     for (const c of el.querySelectorAll('canvas')) {
       if (!c.width || !c.height) continue;
       const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
       for (let i = 0; i < px.length; i += 4) {
         const rgb = (px[i]! << 16) | (px[i + 1]! << 8) | px[i + 2]!;
-        if (rgb === red) up++;
-        if (rgb === blue) down++;
+        const at = colors.indexOf(rgb);
+        if (at >= 0 && px[i + 3] === 255) counts[at]!++;
       }
     }
-    return up > 200 && down > 200;
+    return counts.every((count) => count > 200);
   }, colors);
 
 test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
@@ -328,6 +327,34 @@ test('a holding opens its daily chart, which survives a reload', async ({ page }
   await page.screenshot({ path: 'test-results/chart-restored.png' });
   expect(posts).toEqual([]); // stored bars; the provider is not asked again
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('price styles keep the range and studies, and the layout remembers the choice', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await page.locator('.dv-tab', { hasText: '보유' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
+  const styles = page.getByRole('group', { name: '차트 유형' });
+  const span = page.getByRole('button', { name: '3개월' });
+  await span.click();
+  const areaSaved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.ok() && r.request().postDataJSON().layout?.panels?.chart?.params?.settings?.style === 'area');
+  for (const [name, file] of [['시가·고가·저가·종가 바', 'bar'], ['종가 선', 'line'], ['종가 영역', 'area']] as const) {
+    const button = styles.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => painted(page, file === 'bar' ? DARK : [0x5cd9f4])).toBe(true);
+    await expect(span).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('study-sma:20')).toBeVisible();
+    await page.screenshot({ path: `test-results/chart-${file}.png` });
+  }
+  await areaSaved;
+  await page.reload();
+  await expect(styles.getByRole('button', { name: '종가 영역' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('chart').press('ArrowLeft');
+  await expect(page.getByTestId('chart-close')).not.toHaveText('542.50');
+  const saved = layoutSaved(page);
+  await styles.getByRole('button', { name: '캔들' }).click();
+  await expect.poll(() => painted(page)).toBe(true);
+  await saved;
 });
 
 test('the theme follows the system until one is chosen, and the chart follows with it', async ({ page }) => {
