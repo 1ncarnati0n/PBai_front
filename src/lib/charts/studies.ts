@@ -3,13 +3,37 @@ import type { Chart, Indicator } from '#lib/api/client.ts';
 /** An indicator on the chart. The key is the server's text for it, such as "bb:20:2". */
 export type Study = { key: string; color: number; hidden?: boolean };
 export type Interval = Chart['interval'];
-export type Settings = { interval: Interval; style: 'candle' | 'bar' | 'line' | 'area'; log: boolean; studies: Study[]; /** The legend shows names without values. */ brief?: boolean };
+// The second span opens by default.
+export const SPANS: Record<Interval, [string, number][]> = {
+  day: [['3개월', 65], ['6개월', 130], ['1년', 250], ['전체', Infinity]],
+  week: [['1년', 52], ['2년', 104], ['전체', Infinity]],
+  month: [['1년', 12], ['3년', 36], ['전체', Infinity]]
+};
+export const STYLES = {
+  candle: { label: '캔들', icon: 'chart', detail: '상승 봉은 비우고 하락 봉은 채웁니다' },
+  solid: { label: '채운 캔들', icon: 'solid', detail: '상승과 하락 모두 색으로 채웁니다' },
+  heikin: { label: '하이킨아시', icon: 'heikin', detail: '평균 가격으로 추세를 부드럽게 봅니다' },
+  bar: { label: 'OHLC 바', icon: 'bars', detail: '왼쪽은 시가, 오른쪽은 종가입니다' },
+  line: { label: '종가 선', icon: 'line', detail: '종가를 직선으로 잇습니다' },
+  step: { label: '계단선', icon: 'step', detail: '다음 봉까지 종가를 수평으로 잇습니다' },
+  area: { label: '종가 영역', icon: 'area', detail: '종가 선 아래를 색으로 채웁니다' }
+} as const;
+export type Settings = {
+  interval: Interval;
+  style: keyof typeof STYLES;
+  palette: 'kr' | 'us';
+  log: boolean;
+  studies: Study[];
+  /** The legend shows names without values. */
+  brief?: boolean;
+};
 export type Preset = { name: string; studies: Study[] };
 
 export const COLOR_COUNT = 6;
 export const DEFAULTS: Settings = {
   interval: 'day',
   style: 'candle',
+  palette: 'kr',
   log: false,
   studies: [
     { key: 'sma:20', color: 0 },
@@ -40,7 +64,8 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
   if (typeof s !== 'object' || s === null) return DEFAULTS;
   return {
     interval: s.interval === 'week' || s.interval === 'month' ? s.interval : 'day',
-    style: s.style === 'bar' || s.style === 'line' || s.style === 'area' ? s.style : 'candle',
+    style: typeof s.style === 'string' && Object.hasOwn(STYLES, s.style) ? s.style : 'candle',
+    palette: s.palette === 'us' ? 'us' : 'kr',
     log: s.log === true,
     studies: Array.isArray(s.studies) ? studiesFrom(s.studies) : DEFAULTS.studies,
     ...(s.brief === true && { brief: true })

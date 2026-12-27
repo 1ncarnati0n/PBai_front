@@ -10,6 +10,27 @@ const api = (GET: Call, POST: Call) => ({ GET, POST }) as unknown as Api;
 const kr = (code: string) => ({ market: 'KR' as const, code, name: code });
 
 describe('ChartStore', () => {
+  it('sizes the initial page to the panel and prepends bars together with their study values', async () => {
+    const page = (date: string) => ({
+      response: new Response(),
+      data: {
+        barSetId: 'A', interval: 'day', totalBars: 2, bars: [{ date }],
+        sma: [{ values: [date] }], indicators: [{ lines: [{ values: [date] }] }]
+      }
+    });
+    const s = new ChartStore(api(async (path) => page(path.endsWith('/latest') ? '2026-01-05' : '2026-01-02'), async () => fail(500, 'unexpected')));
+    s.width = 480;
+    expect(s.initialLimit).toBe(162);
+    s.width = 1600;
+    expect(s.initialLimit).toBe(230);
+    await s.select(kr('A'));
+    await s.older(48);
+    const dates = ['2026-01-02', '2026-01-05'];
+    expect(s.data?.bars.map((b) => b.date)).toEqual(dates);
+    expect(s.data?.sma[0]?.values).toEqual(dates);
+    expect(s.data?.indicators[0]?.lines[0]?.values).toEqual(dates);
+  });
+
   it('downloads only when nothing is stored', async () => {
     let posts = 0;
     const post: Call = async (_, i) => (posts++, ok(i.params.path.code));

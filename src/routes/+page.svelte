@@ -15,6 +15,7 @@
   import ClientPage from '#lib/client/ClientPage.svelte';
   import PrinciplesForm from '#lib/principles/PrinciplesForm.svelte';
   import { theme } from '#lib/theme.svelte.ts';
+  import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import Workspace from '#lib/workspace/Workspace.svelte';
 
@@ -116,17 +117,25 @@
 
 {#if api && health}
   <div class="flex h-full flex-col">
-    <header class="flex h-12 shrink-0 items-center gap-3 px-4 text-[13px] max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-2 max-sm:py-2">
-      <span class="text-[15px] font-semibold tracking-tight">PBai</span>
+    <header class="flex h-13 shrink-0 items-center gap-2 px-4 max-sm:gap-1 max-sm:px-2 text-[13px] max-sm:h-auto max-sm:flex-wrap max-sm:py-2">
+      <span class="mr-1 inline-flex items-center gap-2 text-[17px] font-bold tracking-tight">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+          <path d="M3 18V9M10 13V4M17 17V8" stroke="var(--color-accent)" stroke-width="4.5" stroke-linecap="round" />
+          <path d="M3 20V8M10 16V1M17 19V5" stroke="var(--color-accent)" stroke-linecap="round" />
+        </svg><span class="max-[420px]:sr-only">PBai</span>
+      </span>
       <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"
         ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
       >
-      <span class="ml-auto text-xs text-muted-foreground" data-testid="layout-status" aria-live="polite">{layoutStatus}</span>
+      <span class="ml-auto"></span>
+      <span class="inline-flex items-center gap-1.5 text-xs text-muted-foreground sm:mr-2 {layoutStatus.includes('실패') || layoutStatus.includes('못함') ? 'text-warn' : 'max-sm:sr-only'}" data-testid="layout-status" aria-live="polite">
+        {#if layoutStatus === '저장됨' || layoutStatus === '레이아웃 복원됨'}<Icon name="check" size={13} />{/if}
+        {layoutStatus}
+      </span>
       {#if principles?.version !== 0}<Alerts {api} />{/if}
-      <span class="w-full sm:hidden" aria-hidden="true"></span><!-- a phone gets the buttons on a second line -->
-      {#if !editing && principles?.version !== 0}<button class="btn btn-outline" onclick={edit}>클라이언트 관리</button>{/if}
+      {#if !editing && principles?.version !== 0}<button class="btn btn-outline max-sm:px-2" aria-label="클라이언트 관리" title="클라이언트 관리" onclick={edit}><Icon name="user" size={14} /><span class="max-sm:hidden">클라이언트 관리</span></button>{/if}
       <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
-      <button class="btn btn-outline" onclick={disconnect}>연결 해제</button>
+      <button class="btn text-muted-foreground hover:text-foreground max-sm:px-2" title="연결 해제" aria-label="연결 해제" onclick={disconnect}><Icon name="exit" size={15} /><span class="max-sm:hidden">연결 해제</span></button>
     </header>
     <main class="relative min-h-0 flex-1">
       <!-- Covered, not removed: taking the dock away would drop its unsaved layout. -->

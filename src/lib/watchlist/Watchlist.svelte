@@ -151,7 +151,7 @@
     };
   });
 
-  const link = 'link';
+  const link = 'link font-medium no-underline';
   const button = 'btn';
 </script>
 
@@ -177,24 +177,26 @@
 
 <div bind:this={root} class="@container h-full overflow-auto p-3 text-[13px] text-foreground/85">
   <div class="flex items-center gap-2" role="search">
-    <label class="field flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[10px] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
-      <Icon name="search" size={14} class="text-muted-foreground" />
-    <input
-      bind:this={input}
-      bind:value={query}
-      oninput={typed}
-      onkeydown={(e) => e.key === 'Escape' && !e.isComposing && clear()}
-      aria-label="종목 검색"
-      placeholder="종목 이름이나 코드"
-      autocomplete="off"
-      maxlength="50"
-      class="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none!"
-    />
-    </label>
-    {#if query}<button class={button} onclick={clear}>지우기</button>{/if}
+    <div class="field flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-[10px] px-3 focus-within:text-accent">
+      <label class="flex min-w-0 flex-1 items-center gap-2">
+        <Icon name="search" size={16} />
+        <input
+          bind:this={input}
+          bind:value={query}
+          oninput={typed}
+          onkeydown={(e) => e.key === 'Escape' && !e.isComposing && clear()}
+          aria-label="종목 검색"
+          placeholder="종목 이름이나 코드"
+          autocomplete="off"
+          maxlength="50"
+          class="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none!"
+        />
+      </label>
+      {#if query}<button class="btn -mr-2 px-1.5 text-muted-foreground hover:text-foreground" aria-label="검색어 지우기" title="검색어 지우기 (Esc)" onclick={clear}><Icon name="close" /></button>{/if}
+    </div>
   </div>
 
-  <p role="status" class="mt-1 min-h-4 text-muted-foreground" data-testid="search-status">
+  <p role="status" class="my-2 text-xs text-muted-foreground empty:hidden" data-testid="search-status">
     {#if store.searching}
       찾는 중…{#if !store.result}&nbsp;서버를 켠 직후에는 종목 목록을 받느라 10초쯤 걸립니다.{/if}
     {:else if store.result}
@@ -207,10 +209,10 @@
   {#if store.result?.matches.length}
     <ul class="card mb-4 overflow-hidden" aria-label="검색 결과">
       {#each store.result.matches as m (m.market + m.code)}
-        <li class="flex items-center gap-2 border-b border-border px-3 py-1.5 last:border-b-0">
+        <li class="flex items-center gap-2 border-b border-border px-3 py-2 last:border-b-0 hover:bg-muted/40">
           {@render security(m, `· ${m.exchange} · ${KIND[m.kind] ?? m.kind}`)}
-          <button class={button} aria-label="{m.name} {store.has(m) ? '추가됨' : '추가'}" onclick={() => store.add(m)} disabled={store.has(m) || store.busy || !store.items}
-            >{store.has(m) ? '추가됨' : '추가'}</button
+          <button class="btn btn-toggle px-2 text-xs enabled:text-accent" aria-label="{m.name} {store.has(m) ? '추가됨' : '추가'}" onclick={() => store.add(m)} disabled={store.has(m) || store.busy || !store.items}
+            ><Icon name={store.has(m) ? 'check' : 'plus'} size={13} />{store.has(m) ? '추가됨' : '추가'}</button
           >
         </li>
       {/each}
@@ -218,14 +220,14 @@
   {/if}
 
   {#if store.items?.length}
-    <div class="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+    <div class="my-2 flex items-center gap-1 text-xs text-muted-foreground">
       <p class="flex-1" data-testid="quotes-as-of">
-        {#if store.quotesAsOf}현재가 {at(store.quotesAsOf)} 조회<span class="@max-2xs:hidden">{' · 30초마다 갱신'}</span>{:else if store.quoting}현재가를 받는 중…{/if}
+        {#if store.quotesAsOf}현재가 {at(store.quotesAsOf)} 조회<span class="@max-2xs:hidden @max-xs:block"> 30초마다 갱신</span>{:else if store.quoting}현재가를 받는 중…{/if}
       </p>
       <select class="field" aria-label="정렬" bind:value={order} onchange={() => localStorage.setItem(ORDER_KEY, order)}>
         {#each Object.entries(ORDERS) as [id, name] (id)}<option value={id}>{name}</option>{/each}
       </select>
-      <button class="btn px-2" aria-label="현재가 새로 받기" title="현재가 새로 받기" onclick={() => store.refreshQuotes()} disabled={store.quoting}><Icon name="refresh" size={14} /></button>
+      <button class="btn px-2" aria-label="현재가 새로 받기" title="현재가 새로 받기" onclick={() => store.refreshQuotes()} disabled={store.quoting}><Icon name="refresh" size={14} class={store.quoting ? 'motion-safe:animate-spin' : ''} /></button>
     </div>
     {#if store.quoteError}
       <p role="alert" class="mb-1 text-danger">현재가를 받지 못했습니다{store.quotesAsOf ? '. 아래는 이전 값입니다' : ''}: {store.quoteError}</p>
@@ -256,7 +258,7 @@
         {#each g.items as w, i (w.market + w.code)}
           <li
             data-row={id(w)}
-            class="flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors duration-[120ms] hover:bg-muted/40 {sameSecurity(current, w) ? 'bg-muted/60 shadow-[inset_3px_0_0_var(--color-foreground)]' : ''} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
+            class="flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors duration-[120ms] hover:bg-muted/40 {sameSecurity(current, w) ? 'bg-accent/10 shadow-[inset_3px_0_0_var(--color-accent)]' : ''} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
             ondragover={(e) => dragged && (e.preventDefault(), (over = spot(g.name, i)))}
             ondrop={(e) => drop(e, g.name, i)}
           >
@@ -296,7 +298,7 @@
               </span>
               {#if q}<span class="block text-right text-[11.5px] text-muted-foreground @max-sm:hidden">{at(q.tradedAt)} 체결</span>{/if}
             </span>
-            <button class={button} aria-label="{w.name} 빼기" onclick={() => remove(w)} disabled={store.busy} title="빼기"><Icon name="close" size={14} /></button>
+            <button class="btn -mr-1 px-1.5 text-muted-foreground hover:text-danger" aria-label="{w.name} 빼기" onclick={() => remove(w)} disabled={store.busy} title="빼기"><Icon name="close" size={14} /></button>
           </li>
         {:else}
           {#if g.name}<li class="px-2 py-1 text-xs text-muted-foreground">종목의 왼쪽 점을 끌어 묶음 제목에 놓으세요.</li>{/if}
@@ -306,14 +308,24 @@
     {#if naming === ''}
       {@render groupName()}
     {:else}
-      <button class="btn mt-3" data-make onclick={() => rename('')} disabled={store.busy}>묶음 만들기</button>
+      <button class="btn mt-3 w-full border-dashed border-border text-muted-foreground hover:text-foreground" data-make onclick={() => rename('')} disabled={store.busy}><Icon name="plus" size={14} />묶음 만들기</button>
     {/if}
-    <p class="mt-3 text-xs text-muted-foreground">
-      종목 이름에서 <kbd>↑</kbd> <kbd>↓</kbd>, 다른 곳에서는 <kbd>Alt(⌥)</kbd>+<kbd>↑</kbd> <kbd>↓</kbd>로 종목을 넘기며 차트를 봅니다. <span class="@max-[15rem]:hidden">작은 선은 최근 3개월 종가입니다.</span>
-      {#if store.groups.length}{order === 'mine' ? '왼쪽 점을 끌면 종목의 순서와 묶음이 바뀝니다.' : '종목의 묶음을 바꾸려면 정렬을 ‘내 순서’로 바꾸세요.'}{/if}
-    </p>
+    <div class="mt-4 space-y-1.5 border-t border-border px-1 pt-3 text-xs leading-5 text-muted-foreground">
+      <p class="flex flex-wrap items-center justify-between gap-1">종목 이동 <span><kbd>↑</kbd> <kbd>↓</kbd></span></p>
+      <p class="flex flex-wrap items-center justify-between gap-1">다른 패널에서 이동 <span><kbd>Alt(⌥)</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></span></p>
+      <p class="@max-[15rem]:hidden">작은 차트는 최근 3개월 종가입니다.</p>
+      {#if store.groups.length}<p>{order === 'mine' ? '왼쪽 점을 끌면 종목의 순서와 묶음이 바뀝니다.' : '종목의 묶음을 바꾸려면 정렬을 ‘내 순서’로 바꾸세요.'}</p>{/if}
+    </div>
+
   {:else if store.items}
-    <p class="py-6 text-center text-muted-foreground">아직 관심종목이 없습니다. 위에서 종목을 찾아 추가하세요.</p>
+    {#if !query}
+      <div class="flex flex-col items-center gap-2 px-1 py-12 text-center">
+        <span class="mb-1 rounded-full bg-accent/10 p-3 text-accent"><Icon name="watchlist" size={22} /></span>
+        <p class="font-semibold text-foreground">아직 관심종목이 없습니다.</p>
+        <p class="text-xs leading-5 text-muted-foreground">종목을 추가하면 현재가와<br />최근 3개월 흐름을 볼 수 있습니다.</p>
+        <button class="btn btn-outline mt-2 text-xs" onclick={() => input.focus()}><Icon name="plus" size={14} />관심종목 추가</button>
+      </div>
+    {/if}
   {:else if store.error}
     <button class={button} onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
   {:else}

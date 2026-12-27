@@ -162,7 +162,7 @@ export class PortfolioStore {
 
   /** Downloads and stores a security's daily bars. Returns an error message, '' when stored. */
   async captureBars(market: 'KR' | 'US', code: string) {
-    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code } } }))).error;
+    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code }, query: { limit: 1 } } }))).error;
   }
 
   async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {

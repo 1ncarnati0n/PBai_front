@@ -1,8 +1,15 @@
 <script lang="ts" module>
   // Drawn for PBai on a 16px grid.
   const PATHS = {
+    check: 'M2.8 8.2l3.4 3.5L13.4 4',
+    plus: 'M3 8h10M8 3v10',
+    user: 'M5 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2.5 14a5.5 4 0 0 1 11 0',
+    exit: 'M7 2.5H2.5v11H7M6 8h8M11 5l3 3-3 3',
     watchlist: 'M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6z',
     chart: 'M4.5 2v2.5M4.5 10.5V14M3 4.5h3v6H3zM11.5 2v4M11.5 12v2M10 6h3v6h-3z',
+    solid: 'M4.5 2v12M3 4.5h3v6H3zM4.5 5v5M11.5 2v12M10 6h3v6h-3zM11.5 6v6',
+    heikin: 'M3 8v6M1.7 9.5h2.6v3H1.7zM8 5v6M6.7 6h2.6v3H6.7zM13 1.5v6M11.7 3h2.6v3h-2.6z',
+    step: 'M1 13h4V8h5V3h5',
     bars: 'M4.5 3v11M1.8 10h2.7M4.5 6h2.7M11.5 2v10M8.8 5h2.7M11.5 9h2.7',
     line: 'M1.5 12l4.2-6 3.6 3.5L14.5 3',
     area: 'M1.5 12l4.2-6 3.6 3.5L14.5 3v10.5h-13zM5 10v3M8 11.5V13M11.5 9v4',

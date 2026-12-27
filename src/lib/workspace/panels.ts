@@ -62,7 +62,7 @@ export function createPanel(name: string, { api, store, chart, compare, open, sh
         const saved = securityFrom(params); // the layout remembers what was on the chart
         if (saved && !chart.security) {
           chart.settings = settingsFrom(params);
-          chart.select(saved);
+          chart.security = saved; // Load when the restored panel first has a visible width.
         }
         instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
         return;

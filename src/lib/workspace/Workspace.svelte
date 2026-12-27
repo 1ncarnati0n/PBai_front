@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import { createDockview, themeAbyssSpaced, type DockviewApi, type SerializedDockview } from 'dockview-core';
   // dockview-core 8.11.1 ships no stylesheet; the same-version `dockview` package does.
   // Keep both pinned to one version.
@@ -19,13 +20,15 @@
   let host: HTMLDivElement;
   let show = $state<(name: PanelName) => void>();
   let visible = $state.raw<string[]>([]); // panels not behind another tab
+  let active = $state<string>();
+  const phone = new MediaQuery('(width < 40rem)');
   const NAMES = Object.keys(PANELS) as PanelName[];
 
   function defaultLayout(dv: DockviewApi) {
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
-    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(280, Math.min(340, host.clientWidth * 0.26)) });
+    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(phone.current ? 0 : 280, Math.min(340, host.clientWidth * 0.26)) });
     dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
@@ -49,8 +52,9 @@
       return panel;
     };
     const showChart = (s: Security) => {
+      const panel = open('chart');
+      chart.width = phone.current ? host.clientWidth : panel.api.width || chart.width;
       chart.select(s);
-      open('chart');
       remember();
     };
     // What is on the chart, and how, is saved with the layout.
@@ -89,7 +93,10 @@
       clearTimeout(timer);
       timer = setTimeout(save, 500);
     }
-    const look = () => (visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id));
+    const look = () => {
+      active = dv.activePanel?.id;
+      visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id);
+    };
     const subs = [
       dv.onDidMaximizedGroupChange(() => (chart.maximized = !!dv.getPanel('chart')?.api.isMaximized())),
       dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
@@ -126,17 +133,17 @@
 
 <div class="flex h-full max-sm:flex-col-reverse">
   <!-- Opens a panel or brings it forward; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto px-2 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:py-1">
+  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto px-2 pt-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:py-1">
     {#each NAMES as name (name)}
-      {const on = $derived(visible.includes(name))}
+      {const on = $derived(phone.current ? name === active : visible.includes(name))}
       <button
-        class="flex min-h-13 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:min-w-13 max-sm:flex-1 {on
-          ? 'bg-muted text-foreground'
+        class="relative flex min-h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:min-w-13 max-sm:flex-1 {on
+          ? 'bg-accent/10 text-accent ring-1 ring-accent/15 ring-inset'
           : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
         aria-current={on ? 'true' : undefined}
-        onclick={() => show?.(name)}><Icon name={name} size={18} />{PANELS[name].title.split(' ')[0]}</button
+        onclick={() => show?.(name)}><Icon name={name} size={20} />{PANELS[name].title.split(' ')[0]}</button
       >
     {/each}
   </nav>
-  <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pr-1 pb-1" data-testid="workspace"></div>
+  <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pb-1 sm:pr-1" data-testid="workspace"></div>
 </div>

@@ -1474,6 +1474,8 @@ export interface components {
             date: string;
             /** @description False when the day, week or month was not over at asOf; indicators skip such a bar */
             finished: boolean;
+            /** @description Synthetic OHLC computed after grouping bars by interval */
+            heikinAshi: components["schemas"]["HeikinAshi"];
             high: string;
             low: string;
             open: string;
@@ -1503,9 +1505,18 @@ export interface components {
             barSetId: string;
             /** @description Oldest first. The first week or month may be partial, when the download began inside it */
             bars: components["schemas"]["ChartBar"][];
+            /** @description A deeper download may contain older dates */
+            canExtend: boolean;
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            /**
+             * Format: int64
+             * @description Number of 1000-day windows in the underlying set, including a partial last window
+             */
+            depth: number;
+            /** @description First available date in this stored set */
+            firstDate: string;
             /** @description Dates after the last bar for lines drawn ahead: weekdays, so holidays are not left out */
             futureDates: string[];
             indicatorVersion: string;
@@ -1520,6 +1531,11 @@ export interface components {
             sma: components["schemas"]["SMALine"][];
             /** @enum {string} */
             source: "mock" | "live";
+            /**
+             * Format: int64
+             * @description Bar count before paging, at this interval
+             */
+            totalBars: number;
         };
         Citation: {
             date: string;
@@ -1811,6 +1827,12 @@ export interface components {
             source: "mock" | "live";
             /** @description Server build version */
             version: string;
+        };
+        HeikinAshi: {
+            close: string;
+            high: string;
+            low: string;
+            open: string;
         };
         HistoryExposure: {
             grossPct: string | null;
@@ -3686,6 +3708,10 @@ export interface operations {
     getBarSetChart: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
@@ -3723,10 +3749,16 @@ export interface operations {
     captureBars: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
                 indicator?: string[];
+                /** @description Number of 1000-day windows to download together */
+                depth?: number;
             };
             header?: never;
             path: {
@@ -3761,6 +3793,10 @@ export interface operations {
     getLatestChart: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */

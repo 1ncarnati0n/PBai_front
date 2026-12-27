@@ -11,7 +11,8 @@ it('reads saved settings and drops what it cannot use', () => {
   expect(settingsFrom(undefined)).toEqual(DEFAULTS);
   expect(settingsFrom({ settings: 'x' })).toEqual(DEFAULTS);
   const studies = [{ key: 'bb:20:2.5', color: 3, hidden: true }, { key: 'bb:20:2.5', color: 1 }, { key: 'x y', color: 0 }, { key: 'sma:5' }, null];
-  expect(settingsFrom({ settings: { interval: 'year', style: 'invalid', log: true, studies } })).toEqual({ interval: 'day', style: 'candle', log: true, studies: [studies[0]] });
+  expect(settingsFrom({ settings: { interval: 'year', style: 'constructor', palette: 'invalid', log: true, studies } })).toEqual({ interval: 'day', style: 'candle', palette: 'kr', log: true, studies: [studies[0]] });
+  expect(settingsFrom({ settings: { style: 'heikin', palette: 'us' } })).toMatchObject({ style: 'heikin', palette: 'us' });
   expect(settingsFrom({ settings: { interval: 'week', studies: [] } }).studies).toEqual([]); // the user removed them all
 });
 
