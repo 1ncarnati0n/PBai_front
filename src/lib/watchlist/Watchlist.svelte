@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount, tick } from 'svelte';
   import type { Quote, WatchItem } from '#lib/api/client.ts';
   import type { ChartStore, Security } from '#lib/charts/store.svelte.ts';
@@ -26,8 +27,9 @@
 
   const ORDER_KEY = 'pbai.watch-order';
   const ORDERS: Record<Order, string> = { mine: '내 순서', name: '이름순', up: '많이 오른 순', down: '많이 내린 순' };
+  const choices = (Object.keys(ORDERS) as Order[]).map((id) => ({ id, label: ORDERS[id] }));
   const savedOrder = localStorage.getItem(ORDER_KEY) ?? '';
-  let order = $state<Order>(savedOrder in ORDERS ? (savedOrder as Order) : 'mine');
+  let order = $state<Order>(Object.hasOwn(ORDERS, savedOrder) ? (savedOrder as Order) : 'mine');
   const shown = $derived(sections(store.items ?? [], store.groups).map((g) => ({ ...g, items: arrange(g.items, order, store.quote) })));
   const flat = $derived(shown.flatMap((g) => g.items));
   let dragged = $state.raw<WatchItem | null>(null);
@@ -84,7 +86,7 @@
   /** Alt with an arrow works from anywhere, a chart in full view too, but not while typing or in a window. */
   function anywhere(e: KeyboardEvent) {
     if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-    if ((e.target as HTMLElement).closest?.('input, textarea, select, dialog')) return;
+    if ((e.target as HTMLElement).closest?.('input, textarea, select, dialog, [popover], [popovertarget]')) return;
     go(e, current);
   }
 
@@ -221,13 +223,23 @@
 
   {#if store.items?.length}
     <div class="my-2 flex items-center gap-1 text-xs text-muted-foreground">
-      <p class="flex-1" data-testid="quotes-as-of">
-        {#if store.quotesAsOf}현재가 {at(store.quotesAsOf)} 조회<span class="@max-2xs:hidden @max-xs:block"> 30초마다 갱신</span>{:else if store.quoting}현재가를 받는 중…{/if}
+      <p class="flex-1 break-keep" data-testid="quotes-as-of">
+        {#if store.quotesAsOf}현재가 {at(store.quotesAsOf)} 조회<span class="whitespace-nowrap @max-2xs:hidden @max-sm:block @sm:ml-2">30초마다 갱신</span>{:else if store.quoting}현재가를 받는 중…{/if}
       </p>
-      <select class="field" aria-label="정렬" bind:value={order} onchange={() => localStorage.setItem(ORDER_KEY, order)}>
-        {#each Object.entries(ORDERS) as [id, name] (id)}<option value={id}>{name}</option>{/each}
-      </select>
-      <button class="btn px-2" aria-label="현재가 새로 받기" title="현재가 새로 받기" onclick={() => store.refreshQuotes()} disabled={store.quoting}><Icon name="refresh" size={14} class={store.quoting ? 'motion-safe:animate-spin' : ''} /></button>
+      <Dropdown
+        label="정렬"
+        icon="sort"
+        align="end"
+        class="@max-[15rem]:[&>span]:sr-only"
+        options={choices}
+        value={order}
+        onchange={(key) => {
+          order = key;
+          localStorage.setItem(ORDER_KEY, key);
+        }}
+      />
+      <span aria-hidden="true" class="h-3.5 w-px bg-border"></span>
+      <button class="btn w-7 rounded-md px-0" aria-label="현재가 새로 받기" title="현재가 새로 받기" onclick={() => store.refreshQuotes()} disabled={store.quoting}><Icon name="refresh" size={14} class={store.quoting ? 'motion-safe:animate-spin' : ''} /></button>
     </div>
     {#if store.quoteError}
       <p role="alert" class="mb-1 text-danger">현재가를 받지 못했습니다{store.quotesAsOf ? '. 아래는 이전 값입니다' : ''}: {store.quoteError}</p>
@@ -258,7 +270,7 @@
         {#each g.items as w, i (w.market + w.code)}
           <li
             data-row={id(w)}
-            class="flex items-center gap-2 rounded-[10px] px-2 py-2 transition-colors duration-[120ms] hover:bg-muted/40 {sameSecurity(current, w) ? 'bg-accent/10 shadow-[inset_3px_0_0_var(--color-accent)]' : ''} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
+            class="flex items-center gap-2 px-2 py-2 transition-colors duration-[120ms] {sameSecurity(current, w) ? 'bg-card inset-ring-1 inset-ring-foreground/65 shadow-[2px_2px_0] shadow-foreground/65' : 'rounded-[4px] hover:bg-muted/40'} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
             ondragover={(e) => dragged && (e.preventDefault(), (over = spot(g.name, i)))}
             ondrop={(e) => drop(e, g.name, i)}
           >
@@ -281,17 +293,17 @@
             <span class="min-w-0 flex-1 tabular-nums" title={q ? `체결 ${at(q.tradedAt)} · 전일 정규장 종가 ${money(q.prevClose, q.currency)}` : undefined}>
               <span class="flex items-start gap-2">
                 <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <button class="{link} max-w-full text-left" title="차트 열기" data-name onkeydown={(e) => e.altKey || go(e, w)} aria-current={sameSecurity(chart.security, w) ? 'true' : undefined} onclick={() => onchart({ market: w.market, code: w.code, name: w.name })}
+                  <button class="link max-w-full font-normal no-underline" title="차트 열기" data-name onkeydown={(e) => e.altKey || go(e, w)} aria-current={sameSecurity(chart.security, w) ? 'true' : undefined} onclick={() => onchart({ market: w.market, code: w.code, name: w.name })}
                     >{w.name}</button
                   >
                 </span>
                 <span class="shrink-0 font-medium text-foreground">{q ? money(q.last, q.currency) : DASH}</span>
               </span>
               <span class="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span class="min-w-0 flex-1 truncate">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>
+                <span class="min-w-0 flex-1 truncate font-mono">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>
                 <Spark view={store.recent(w)?.view} failed={store.recent(w)?.view === null} />
                 {#if q}
-                  <span class="badge {signClass(q.change) || 'text-muted-foreground'}">
+                  <span class="shrink-0 text-[11.5px] font-medium whitespace-nowrap {signClass(q.change) || 'text-muted-foreground'}">
                     {#if q.change == null}전일 종가 없음{:else}<span class="@max-sm:hidden">{native(q.change, q.currency, true)} (</span>{pct(q.changeRatePct, true)}<span class="@max-sm:hidden">)</span>{/if}
                   </span>
                 {/if}

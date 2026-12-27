@@ -120,8 +120,8 @@
     <header class="flex h-13 shrink-0 items-center gap-2 px-4 max-sm:gap-1 max-sm:px-2 text-[13px] max-sm:h-auto max-sm:flex-wrap max-sm:py-2">
       <span class="mr-1 inline-flex items-center gap-2 text-[17px] font-bold tracking-tight">
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
-          <path d="M3 18V9M10 13V4M17 17V8" stroke="var(--color-accent)" stroke-width="4.5" stroke-linecap="round" />
-          <path d="M3 20V8M10 16V1M17 19V5" stroke="var(--color-accent)" stroke-linecap="round" />
+          <path d="M3 18V9M10 13V4M17 17V8" stroke="var(--color-brand)" stroke-width="4.5" stroke-linecap="round" />
+          <path d="M3 20V8M10 16V1M17 19V5" stroke="var(--color-brand)" stroke-linecap="round" />
         </svg><span class="max-[420px]:sr-only">PBai</span>
       </span>
       <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"

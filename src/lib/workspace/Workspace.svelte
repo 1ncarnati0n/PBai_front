@@ -18,11 +18,21 @@
 
   let { api, onstatus }: { api: Api; onstatus: (s: string) => void } = $props();
   let host: HTMLDivElement;
-  let show = $state<(name: PanelName) => void>();
+  let toggle = $state<(name: PanelName, on: boolean) => void>();
   let visible = $state.raw<string[]>([]); // panels not behind another tab
   let active = $state<string>();
   const phone = new MediaQuery('(width < 40rem)');
   const NAMES = Object.keys(PANELS) as PanelName[];
+
+  let hint = $state.raw<{ name: PanelName; x: number; y: number } | null>(null);
+
+  // Keep the label outside the scrolling rail, including when it runs along the bottom.
+  function label(name: PanelName, button: HTMLButtonElement) {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    hint = phone.current
+      ? { name, x: Math.max(52, Math.min(innerWidth - 52, left + width / 2)), y: top - 8 }
+      : { name, x: left + width + 8, y: top + height / 2 };
+  }
 
   function defaultLayout(dv: DockviewApi) {
     dv.clear();
@@ -39,15 +49,17 @@
     const store = new PortfolioStore(api);
     const chart = new ChartStore(api);
     const compare = new CompareStore(api);
+    let watchWidth = 340;
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
       // It joins the wide panels as a tab; the watchlist is a column of its own.
       const beside = NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
       const place =
         name === 'watchlist'
-          ? { position: { direction: 'left' as const }, initialWidth: 340 }
+          ? { position: { direction: 'left' as const }, initialWidth: watchWidth }
           : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const } };
-      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title, ...place });
+      const params = name === 'chart' ? { ...chart.security, settings: chart.settings } : name === 'compare' ? { ...compare.choice } : undefined;
+      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...place });
       panel.api.setActive();
       return panel;
     };
@@ -100,7 +112,14 @@
     const subs = [
       dv.onDidMaximizedGroupChange(() => (chart.maximized = !!dv.getPanel('chart')?.api.isMaximized())),
       dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
-    show = open;
+    // Only the navigation buttons toggle. Opening a chart from a security always shows it.
+    toggle = (name, on) => {
+      const panel = dv.getPanel(name);
+      if (on && panel) {
+        if (name === 'watchlist' && !phone.current && dv.groups.length > 1) watchWidth = panel.api.group.api.width;
+        panel.api.close();
+      } else open(name);
+    };
 
     (async () => {
       try {
@@ -131,19 +150,30 @@
   });
 </script>
 
+<svelte:window onresize={() => (hint = null)} onkeydown={(e) => { if (e.key === 'Escape') hint = null; }} />
+
 <div class="flex h-full max-sm:flex-col-reverse">
-  <!-- Opens a panel or brings it forward; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-[72px] shrink-0 flex-col gap-1 overflow-y-auto px-2 pt-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:py-1">
+  <!-- Toggles each visible panel; the only way back to one whose tab was closed. -->
+  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto p-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
     {#each NAMES as name (name)}
       {const on = $derived(phone.current ? name === active : visible.includes(name))}
       <button
-        class="relative flex min-h-14 shrink-0 flex-col items-center justify-center gap-1 rounded-[10px] text-[11px] font-medium transition-colors duration-[120ms] max-sm:min-w-13 max-sm:flex-1 {on
-          ? 'bg-accent/10 text-accent ring-1 ring-accent/15 ring-inset'
+        class="flex h-10 shrink-0 items-center justify-center rounded-md transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
+          ? 'bg-nav-active text-primary'
           : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+        aria-label={PANELS[name].title}
         aria-current={on ? 'true' : undefined}
-        onclick={() => show?.(name)}><Icon name={name} size={20} />{PANELS[name].title.split(' ')[0]}</button
+        onpointerenter={(e) => e.pointerType !== 'touch' && label(name, e.currentTarget)}
+        onpointerleave={() => (hint = null)}
+        onfocus={(e) => e.currentTarget.matches(':focus-visible') && label(name, e.currentTarget)}
+        onblur={() => (hint = null)}
+        onclick={() => { hint = null; toggle?.(name, on); }}><Icon name={name} size={20} /></button
       >
     {/each}
   </nav>
+  {#if hint}
+    <span role="tooltip" class="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-background shadow-sm max-sm:-translate-x-1/2 max-sm:-translate-y-full"
+      style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}</span>
+  {/if}
   <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pb-1 sm:pr-1" data-testid="workspace"></div>
 </div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { Portfolio, TargetsView } from '#lib/api/client.ts';
   import { pct } from '#lib/format.ts';
   import { percentError } from '#lib/principles/draft.ts';
@@ -72,18 +73,13 @@
     </tbody>
   </table>
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <select
-      class="field min-h-8 max-w-56"
-      aria-label="갖고 있지 않은 자산 더하기"
-      value=""
-      onchange={(e) => {
-        rows.push({ id: e.currentTarget.value, pct: '' });
-        e.currentTarget.value = '';
-      }}
-    >
-      <option value="" disabled>갖고 있지 않은 자산 더하기</option>
-      {#each addable as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
-    </select>
+    <Dropdown
+      label="갖고 있지 않은 자산 더하기"
+      icon="plus"
+      options={addable}
+      disabled={busy}
+      onchange={(id) => rows.push({ id, pct: '' })}
+    />
     <p role="status" class="font-medium tabular-nums {rest === 0 ? '' : 'text-warn'}" data-testid="targets-left">
       {#if rest === null}숫자가 아닌 칸이 있습니다. 소수는 둘째 자리까지 됩니다.{:else if rest === 0}합 100%{:else if rest > 0}{asPercent(rest)}% 남음{:else}{asPercent(-rest)}% 넘음{/if}
     </p>

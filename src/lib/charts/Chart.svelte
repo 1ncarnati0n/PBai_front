@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount } from 'svelte';
   import {
     AreaSeries,
@@ -25,7 +26,6 @@
   import Icon from '#lib/ui/Icon.svelte';
   import { moveChoice } from '#lib/ui/choices.ts';
   import StylePreview from './StylePreview.svelte';
-  import Segmented from '#lib/ui/Segmented.svelte';
   import { Extremes } from './extremes.ts';
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
@@ -49,8 +49,7 @@
     { id: 'week', label: '주' },
     { id: 'month', label: '월' }
   ] as const;
-  const menuId = $props.id();
-  const palettes = ['kr', 'us'] as const;
+  const palettes = [{ id: 'kr', label: '한국식' }, { id: 'us', label: '미국식' }] as const;
   const types = Object.keys(STYLES) as (keyof typeof STYLES)[];
   const data = $derived(store.data);
   const missingHA = $derived(!!data?.bars.some((b) => !b.heikinAshi));
@@ -106,6 +105,7 @@
   let drag = $state.raw<{ line: ChartLine; part: Part; from: { i: number; y: number }; now: ChartLine } | null>(null);
 
   const index = $derived(data ? Math.min(hovered ?? Infinity, data.bars.length - 1) : -1);
+  const latest = $derived(data?.bars.at(-1));
   const bar = $derived(data?.bars[index]);
   const price = (v: string | null | undefined, signed = false) => native(v, data?.currency ?? 'KRW', signed);
   const held = $derived(data && portfolio.data?.holdings.find((h) => h.market === data.market && h.code === data.code));
@@ -136,7 +136,7 @@
       autoSize: true,
       timeScale: { minBarSpacing: 0.05 },
       layout: { background: { color: 'transparent' }, attributionLogo: true },
-      grid: { vertLines: { style: LineStyle.Dotted } },
+      grid: { vertLines: { visible: false } },
       crosshair: { mode: 0, vertLine: { style: LineStyle.Dashed }, horzLine: { style: LineStyle.Dashed } },
       rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.14 } },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
@@ -235,8 +235,7 @@
 
   // Apart from draw(), so that changing the theme leaves the dates in view alone.
   function paint() {
-    const { up, down } = colors;
-    const accent = theme.now === 'dark' ? '#5cd9f4' : '#007895';
+    const { up, down, accent } = colors;
     chart!.applyOptions(frame(theme.now));
     // A hollow candle has no fill to lend the price line, so its colour is set here.
     const last = plotted.at(-1);
@@ -587,13 +586,19 @@
     hovered = i;
   }
 
-  // A line once chosen keeps the list open, so letting it go does not move the chart.
+  function toggleLines() {
+    const wasOpen = !tool && listing;
+    use(null);
+    listing = !wasOpen;
+  }
+
+  // Keep the list open after deselecting a line, including for undo.
   $effect(() => {
     if (selected) listing = true;
   });
   /** Escape also ends the full view, when nothing nearer took it. */
   function escape(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || e.defaultPrevented || !store.maximized || document.getElementById(menuId)?.matches(':popover-open')) return;
+    if (e.key !== 'Escape' || e.defaultPrevented || !store.maximized || document.querySelector('[popover]:popover-open')) return;
     if (!(e.target as HTMLElement).closest?.('input, select, textarea, dialog')) onmaximize();
   }
 
@@ -638,220 +643,234 @@
   </span>
 {/snippet}
 
-<div class="@container flex h-full flex-col overflow-y-auto text-[13px] text-foreground/85" style:--color-up={colors.up} style:--color-down={colors.down}>
+<div class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
   {#if store.security}
-    <header class="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2">
-      <h3 class="text-base font-semibold tracking-tight text-foreground" data-testid="chart-title">
-        {store.security.name} <span class="ml-1 text-xs font-normal text-muted-foreground">{store.security.code} · {BAR[data?.interval ?? store.settings.interval]}{data ? ` · ${UNIT[data.currency]}` : ''}</span>
-      </h3>
-      {#if data}
-        <span class="ml-auto text-xs text-muted-foreground" title={new Date(data.asOf).toLocaleString('ko-KR')}>
-          {PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 받음
-        </span>
-      {/if}
-      <button
-        class="btn btn-outline px-2 text-xs"
-        title="시세 새로 받기"
-        onclick={() => store.refresh()}
-        disabled={store.busy}><Icon name="refresh" size={14} class={store.busy ? 'motion-safe:animate-spin' : ''} /><span class="@max-5xl:sr-only">{store.busy ? '받는 중…' : '시세 새로 받기'}</span></button
-      >
-    </header>
-  {/if}
-  {#if data}
-    <div class="flex flex-wrap items-center gap-1.5 border-y border-border bg-card px-3 py-2 text-xs" role="toolbar" aria-label="차트 도구">
-      <button class="btn btn-outline min-h-8 px-2.5 @max-sm:mr-auto" style="anchor-name: --chart-type" popovertarget={menuId} aria-label="차트 유형: {STYLES[style].label}">
-        <Icon name={STYLES[style].icon} />{STYLES[style].label}<Icon name="fold" size={12} />
-      </button>
-      <div id={menuId} popover="auto" role="group" aria-label="차트 유형"
-        ontoggle={(e) => {
-          if (e.newState === 'open') e.currentTarget.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
-        }}
-        class="style-menu card m-auto max-h-[80vh] w-[min(340px,94vw)] overflow-y-auto bg-popover p-1.5 text-xs text-foreground shadow-xl">
-        <p class="px-3 py-2 font-medium text-muted-foreground">차트 유형</p>
-        {#each types as key (key)}
-          {const option = STYLES[key]}
-          <button class="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-offset-[-2px] hover:bg-muted/70 aria-pressed:bg-accent/10 disabled:opacity-50"
-            onkeydown={(e) => moveChoice(e, 'vertical')}
-            aria-pressed={style === key} disabled={key === 'heikin' && missingHA}
-            popovertarget={menuId} popovertargetaction="hide" onclick={() => store.set({ style: key })}>
-            <StylePreview type={key} />
-            <span class="flex flex-col gap-0.5">
-              <span class="text-[13px] font-semibold">{option.label}</span>
-              <span class="text-muted-foreground">{key === 'heikin' && missingHA ? '백엔드를 업데이트하면 사용할 수 있습니다' : option.detail}</span>
-            </span>
-            {#if style === key}<Icon name="check" class="ml-auto text-accent" />{/if}
-          </button>
-        {/each}
+    <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2 py-2 @lg:px-4">
+      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 @max-4xl:basis-full">
+        <h3 class="flex min-w-0 items-baseline gap-1.5" data-testid="chart-title">
+          <span class="truncate text-base font-semibold tracking-tight" title={store.security.name}>{store.security.name}</span>
+          <span class="shrink-0 text-xs text-muted-foreground">{store.security.code}<span class="sr-only"> · {BAR[data?.interval ?? store.settings.interval]}</span></span>
+        </h3>
+        {#if data && latest}
+          <div class="flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums" data-testid="chart-latest" title="{latest.through} · {BAR[data.interval]} · 직전 봉 종가 대비">
+            <span class="text-muted-foreground">{latest.finished ? '종가' : '미완성 봉'}</span>
+            <span class="text-base font-semibold tracking-tight">{price(latest.close)}{UNIT[data.currency]}</span>
+            {#if latest.changeRatePct != null}<span class="font-medium {signClass(latest.change)}">{price(latest.change, true)} ({pct(latest.changeRatePct, true)})</span>{/if}
+          </div>
+        {/if}
       </div>
-      <span class="flex rounded-[9px] bg-muted/70 p-0.5 ring-1 ring-border ring-inset" role="group" aria-label="상승·하락 색상">
-        {#each palettes as palette (palette)}
-          {const kr = $derived(palette === 'kr')}
-          <button class="btn min-h-7 gap-1 px-2 text-muted-foreground aria-pressed:border-border aria-pressed:bg-popover! aria-pressed:font-semibold aria-pressed:shadow-sm aria-pressed:text-foreground"
-            title={kr ? '상승 빨강 · 하락 파랑' : '상승 초록 · 하락 빨강'}
-            tabindex={store.settings.palette === palette ? 0 : -1} onkeydown={(e) => moveChoice(e, 'horizontal')}
-            aria-pressed={store.settings.palette === palette} onclick={() => store.set({ palette })}>
-            <span class="flex items-center gap-0.5" aria-hidden="true">
-              <span class="h-3 w-1 rounded-xs" style:background={kr ? korea.up : usa.up}></span>
-              <span class="h-2 w-1 rounded-xs" style:background={kr ? korea.down : usa.down}></span>
-            </span>
-            {kr ? '한국식' : '미국식'}
+      <div class="flex flex-wrap items-center gap-0.5 @max-4xl:w-full @max-xs:gap-0" role="toolbar" aria-label="차트 도구">
+        {#if data}
+          <div class="flex" role="group" aria-label="봉 주기">
+            {#each INTERVALS as choice (choice.id)}
+              <button class="btn size-8 px-0 text-muted-foreground @max-xs:w-7 aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground"
+                title={BAR[choice.id]} aria-pressed={store.settings.interval === choice.id}
+                tabindex={store.settings.interval === choice.id ? 0 : -1} onkeydown={(e) => moveChoice(e, 'horizontal')}
+                onclick={() => store.set({ interval: choice.id })}>{choice.label}</button>
+            {/each}
+          </div>
+          <span class="mx-1 h-4 w-px bg-border @max-xs:w-0 @max-xs:mx-0" aria-hidden="true"></span>
+          <Dropdown
+            label="차트 유형"
+            class="min-h-8 @max-md:[&>span]:sr-only"
+            icon={STYLES[style].icon}
+            options={types.map((id) => ({ id, label: STYLES[id].label, disabled: id === 'heikin' && missingHA }))}
+            value={style}
+            onchange={(key) => store.set({ style: key })}
+          >
+            {#snippet option(key)}
+              <StylePreview type={key} />
+              <span class="flex min-w-0 flex-col gap-0.5 py-0.5">
+                <span class="font-medium">{STYLES[key].label}</span>
+                <span class="font-normal text-muted-foreground">{key === 'heikin' && missingHA ? '백엔드를 업데이트하면 사용할 수 있습니다' : STYLES[key].detail}</span>
+              </span>
+            {/snippet}
+          </Dropdown>
+          <Dropdown label="상승·하락 색상" class="min-h-8" options={palettes} value={store.settings.palette} onchange={(palette) => store.set({ palette })}>
+            {#snippet option(key)}
+              {const palette = $derived(key === 'kr' ? korea : usa)}
+              <span class="flex items-center gap-1" aria-hidden="true">
+                <span class="h-3.5 w-1 rounded-xs" style:background={palette.up}></span>
+                <span class="h-2.5 w-1 rounded-xs" style:background={palette.down}></span>
+              </span>
+              <span>{key === 'kr' ? '한국식' : '미국식'}</span>
+              <span class="text-muted-foreground">{key === 'kr' ? '상승 빨강 · 하락 파랑' : '상승 초록 · 하락 빨강'}</span>
+            {/snippet}
+          </Dropdown>
+          <span class="mx-1 h-4 w-px bg-border @max-xs:w-0 @max-xs:mx-0 @max-4xl:ml-auto" aria-hidden="true"></span>
+          <button class="btn min-h-8 px-2 @max-md:px-1.5" aria-label="지표" title="지표" onclick={() => studies.open()}><Icon name="study" /><span class="@max-md:hidden">지표</span></button>
+          <button class="btn min-h-8 px-2 @max-md:px-1.5" aria-label="비교" title="이 종목을 비교에 넣고 비교 화면을 엽니다"
+            onclick={() => {
+              oncompare();
+              if (store.security) compare.add(store.security);
+            }}><Icon name="compare" /><span class="@max-md:hidden">비교</span></button>
+        {/if}
+        <button class="btn size-8 px-0 text-muted-foreground" aria-label={store.busy ? '받는 중…' : '시세 새로 받기'} title="시세 새로 받기"
+          onclick={() => store.refresh()} disabled={store.busy}><Icon name="refresh" size={15} class={store.busy ? 'motion-safe:animate-spin' : ''} /></button>
+        {#if data}
+          <button class="btn size-8 px-0 text-muted-foreground max-sm:hidden" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}>
+            <Icon name={store.maximized ? 'shrink' : 'expand'} />
           </button>
-        {/each}
-      </span>
-      <Segmented options={INTERVALS} label="봉 주기" bind:value={() => store.settings.interval, (interval) => store.set({ interval })} />
-      <span class="flex @max-sm:flex-1 @max-sm:justify-between" role="group" aria-label="보이는 기간">
-        {#each SPANS[data.interval] as choice (choice[0])}<button class="btn btn-toggle px-2" aria-pressed={span === choice[0]} onclick={() => chooseSpan(choice)}>{choice[0]}</button>{/each}
-      </span>
-      <button class="btn btn-toggle px-2" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
-      <span class="ml-auto flex flex-wrap items-center gap-0.5 @max-sm:w-full @max-sm:justify-around rounded-[9px] border border-border bg-surface/70 p-0.5">
-      <button class="btn btn-toggle min-h-7 px-2" aria-pressed={measuring} aria-label="구간 재기" title="구간 재기: 두 봉 사이의 수익률, 최대 낙폭, 변동성" onclick={() => use('measure')}><Icon name="measure" size={15} /><span class="@max-5xl:hidden">구간 재기</span></button>
-      <span class="flex @max-sm:gap-4" role="group" aria-label="선 긋기">
-        <button class="btn btn-toggle min-h-7 px-2" aria-pressed={tool === 'horizontal'} aria-label="수평선 긋기" title="수평선 긋기" onclick={() => use('horizontal')}><Icon name="horizontal" size={15} /></button>
-        <button class="btn btn-toggle min-h-7 px-2" aria-pressed={tool === 'trend'} aria-label="추세선 긋기" title="추세선 긋기" onclick={() => use('trend')}><Icon name="trend" size={15} /></button>
-        {#if store.lines.length}<button class="btn btn-toggle min-h-7 px-2 tabular-nums" aria-expanded={listing} aria-label="선 목록 {store.lines.length}개" title="선 목록" onclick={() => (listing = !listing)}>{store.lines.length}</button>{/if}
-      </span>
-      <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
-      <button
-        class="btn btn-toggle min-h-7 px-2"
-        aria-label="비교"
-        title="이 종목을 비교에 넣고 비교 화면을 엽니다"
-        onclick={() => {
-          oncompare();
-          if (store.security) compare.add(store.security);
-        }}><Icon name="compare" size={15} /><span class="@max-5xl:hidden">비교</span></button
-      >
-      <button class="btn btn-toggle min-h-7 px-2" aria-label="지표" title="지표" onclick={() => studies.open()}><Icon name="study" size={15} /><span class="@max-4xl:hidden">지표</span></button>
-      <button class="btn btn-toggle min-h-7 px-2 max-sm:hidden" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}
-        ><Icon name={store.maximized ? 'shrink' : 'expand'} size={15} /></button
-      ></span>
-    </div>
+        {/if}
+      </div>
+    </header>
   {/if}
   <Studies bind:this={studies} {store} {sample} />
   {#if store.error}
     <p role="alert" class="px-4 pt-1 text-danger">일봉을 읽지 못했습니다: {store.error}</p>
   {/if}
 
-  {#if data && measuring}
-    <div class="mx-4 mb-2 flex min-h-9 items-center gap-3 rounded-[10px] bg-muted/60 py-1 pr-1 pl-3 text-xs" role="status" data-testid="measure">
-      {#if measured?.error}
-        <span class="flex-1 text-danger">재지 못했습니다: {measured.error}</span>
-      {:else if measured?.view}
-        {const { from, to } = $derived(measured.view)}
-        {const m = $derived(measured.view.items[0]!)}
-        <dl class="flex flex-1 flex-wrap gap-x-4 gap-y-1 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-1.5">
-          <div><dt class="sr-only">기간</dt><dd>{from} ~ {to}</dd><dd class="text-muted-foreground!">{m.days}거래일{data.bars[ends[1]!]?.finished === false ? ' · 미완성 봉 제외' : ''}</dd></div>
-          <div><dt>수익률</dt><dd><span class="font-medium {signClass(m.returnPct)}">{pct(m.returnPct, true)}</span></dd><dd class="text-muted-foreground!">{price(m.startClose)} → {price(m.endClose)}</dd></div>
-          <div><dt>최대 낙폭</dt><dd>{pct(m.maxDrawdownPct)}</dd>{#if m.peakDate}<dd class="text-muted-foreground!">{m.peakDate.slice(5)} → {m.troughDate.slice(5)}</dd>{/if}</div>
-          <div><dt>변동성(연)</dt><dd>{m.volatilityPct == null ? '20거래일 미만' : pct(m.volatilityPct)}</dd></div>
-        </dl>
-      {:else}
-        <span class="flex-1 text-muted-foreground">
-          {#if ends.length === 2}재는 중…{:else if ends.length}<span class="text-foreground">{data.bars[ends[0]!]?.through}</span> 종가부터입니다. 끝 봉을 누르세요.{:else}차트에서 시작 봉을 누르세요. 키보드는 화살표로 옮기고 Enter를 누릅니다.{/if}
-        </span>
-      {/if}
-      <button class="btn px-2" aria-label="구간 재기 끝내기" title="끝내기" onclick={() => use(null)}><Icon name="close" size={14} /></button>
-    </div>
-  {:else if data && tool}
-    <p class="mx-4 mb-2 flex min-h-9 items-center rounded-[10px] bg-muted/60 px-3 text-xs text-muted-foreground" role="status" data-testid="drawing">
-      {#if tool === 'horizontal'}차트에서 선을 그을 가격을 누르세요. {closeOnly ? '종가' : '고가 · 저가 · 시가 · 종가'} 가까이에서는 그 값에 맞춥니다.{:else if first}{first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.{:else}차트에서 시작 점을 누르세요. {closeOnly ? '종가' : '고가 · 저가 · 시가 · 종가'} 가까이에서는 그 값에 맞춥니다.{/if}
-      <span class="ml-1 @max-4xl:hidden">키보드는 화살표로 옮기고 Enter를 누르면 종가에 놓입니다. Esc로 그만둡니다.</span>
-    </p>
-  {:else if data && (selected || (listing && (store.lines.length || store.erased)))}
-    <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null), host.focus())} />
-  {/if}
-  {#if data && store.lineError}<p role="alert" class="px-4 pb-1 text-xs text-danger">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
-
-  <div class="relative min-h-48 flex-1">
-    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <div
-      bind:this={host}
-      class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'pointer-events-none opacity-0'}"
-      role="group"
-      aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} {STYLES[style].label} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
-      tabindex={data ? 0 : -1}
-      onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
-      onpointerdowncapture={press}
-      onpointermove={move}
-      onpointerup={() => release(true)}
-      onpointercancel={() => release(false)}
-      onpointerleave={() => (pointer = null)}
-      onclick={clicked}
-      onkeydown={step}
-      onblur={leave}
-      data-testid="chart"
-    ></div>
-    {#if data && bar}
-      <div bind:clientHeight={infoHeight} class="pointer-events-none absolute top-1.5 right-18 left-2 z-10 flex items-start gap-1 text-xs {tool || drag ? 'opacity-30' : listing && (store.lines.length || store.erased) ? 'opacity-60' : '[&_button]:pointer-events-auto'}">
-        <button class="btn min-h-6 bg-surface/85 px-1 text-muted-foreground {tool || drag ? '' : 'pointer-events-auto'}" aria-expanded={infoOpen} aria-label="차트 정보" title={infoOpen ? '차트 정보 접기' : '차트 정보 펼치기'} onclick={() => (infoOpen = !infoOpen)}>
-          <Icon name="fold" size={14} class={infoOpen ? 'rotate-180' : ''} />
-        </button>
-        {#if infoOpen}
-          <div class="min-w-0">
-            <dl class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs [&>div]:rounded [&>div]:bg-surface/80 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:items-center [&>div]:gap-1 [&>div]:whitespace-nowrap" data-testid="chart-values">
-              <div>
-                <dt class="sr-only">거래일</dt>
-                <dd data-testid="chart-date">{bar.date}</dd>
-                {#if !bar.finished}<dd class="badge text-warn!">미완성 봉</dd>{/if}
-              </div>
-              <div><dt>{style === 'heikin' ? '원시세 종가' : '종가'}</dt><dd class="text-base font-semibold tracking-tight" data-testid="chart-close">{price(bar.close)}</dd>
-                {#if bar.changeRatePct != null}<dd title="앞 봉 종가와 견준 값" data-testid="chart-change"><span class="badge ml-1 text-xs! {signClass(bar.change)}">{price(bar.change, true)} ({pct(bar.changeRatePct, true)})</span></dd>{/if}</div>
-              <div><dt>시가</dt><dd>{price(bar.open)}</dd></div>
-              <div><dt>고가</dt><dd>{price(bar.high)}</dd></div>
-              <div><dt>저가</dt><dd>{price(bar.low)}</dd></div>
-              <div><dt>거래량</dt><dd>{qty(bar.volume)}</dd></div>
-              {#if held}<div><dt>평균단가</dt><dd data-testid="average-price">{price(held.avgPrice)}</dd></div>{/if}
-            </dl>
-            {#if style === 'heikin'}
-              <div class="flex flex-wrap items-center gap-x-2.5 py-0.5 text-xs tabular-nums [&>span]:rounded [&>span]:bg-surface/80 text-muted-foreground" data-testid="heikin-values">
-                <span class="font-medium text-foreground">하이킨아시</span>
-                <span>시 {price(bar.heikinAshi.open)}</span><span>고 {price(bar.heikinAshi.high)}</span>
-                <span>저 {price(bar.heikinAshi.low)}</span><span>종 {price(bar.heikinAshi.close)}</span>
-                <span class="@max-2xl:sr-only">지표와 구간 재기는 원시세 기준입니다.</span>
-              </div>
-            {:else if missingHA && store.settings.style === 'heikin'}
-              <p class="px-4 text-xs text-warn">서버가 하이킨아시를 지원하지 않아 일반 캔들로 표시합니다.</p>
-            {/if}
-            {#if rows.some((r) => r.def.pane !== 'own')}
-              <ul class="flex flex-wrap items-center gap-x-2 text-xs [&>li]:rounded [&>li]:bg-surface/80" aria-label="가격과 거래량 위의 지표">
-                <li>
-                  <button class="btn min-h-6 px-1" aria-expanded={!brief} aria-label="지표 값" title={brief ? '지표 값 펴기' : '지표 값 접기'} onclick={() => narrow ? (narrowBrief = !brief) : store.set({ brief: !brief })}
-                    ><Icon name="fold" size={12} class={brief ? '-rotate-90' : ''} /></button
-                  >
-                </li>
-                {#each rows.filter((r) => r.def.pane !== 'own') as r (r.study.key)}<li>{@render legend(r)}</li>{/each}
-              </ul>
-            {/if}
-          </div>
-        {/if}
-      </div>
-    {/if}
+  <div class="flex min-h-60 flex-1 flex-col @lg:min-h-48 @lg:flex-row">
     {#if data}
-      {#if store.extending}
-        <span role="status" class="pointer-events-none absolute bottom-9 left-12 z-10 rounded-md bg-popover px-2 py-1 text-xs shadow">이전 시세를 불러오는 중…</span>
-      {/if}
-      {#each own as { key, top } (key)}
-        {const row = $derived(shown.find((r) => r.study.key === key))}
-        {#if row}
-          <div class="pointer-events-none absolute left-2 z-10 rounded bg-surface/80 px-1.5 text-xs [&_button]:pointer-events-auto" style:top="{top + 3}px">{@render legend(row)}</div>
-        {/if}
-      {/each}
-    {:else}
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-        {#if store.busy}
-          <p>일봉을 불러오는 중…</p>
-        {:else if store.security}
-          <button class="btn btn-outline" onclick={() => store.refresh()}>다시 시도</button>
-          {#if store.maximized}<button class="btn" onclick={onmaximize}>원래 크기로</button>{/if}
-        {:else}
-          <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
-          <button class="btn btn-outline" onclick={onpick}>보유 종목 보기</button>
+      <div role="group" aria-label="그리기 도구" class="drawing-tools z-30 flex shrink-0 items-center gap-1 border-border px-1 py-1 @max-lg:justify-evenly @max-lg:border-b @lg:flex-col @lg:border-r @lg:py-2">
+        <button class="btn btn-toggle h-8 px-1 text-xs @lg:w-8" aria-pressed={tool === 'trend'} aria-label="추세선 긋기" onclick={() => use('trend')}><Icon name="trend" /><span class="@lg:hidden">추세선</span></button>
+        <button class="btn btn-toggle h-8 px-1 text-xs @lg:w-8" aria-pressed={tool === 'horizontal'} aria-label="수평선 긋기" onclick={() => use('horizontal')}><Icon name="horizontal" /><span class="@lg:hidden">수평선</span></button>
+        <button class="btn btn-toggle h-8 px-1 text-xs @lg:w-8" aria-pressed={measuring} aria-label="구간 재기" onclick={() => use('measure')}><Icon name="measure" /><span class="@lg:hidden">구간 재기</span></button>
+        {#if store.lines.length}
+          <span class="h-4 w-px bg-border @lg:h-px @lg:w-4" aria-hidden="true"></span>
+          <button class="btn btn-toggle size-8 px-0 text-xs tabular-nums" aria-expanded={!tool && listing} aria-label="선 목록 {store.lines.length}개" onclick={toggleLines}>{store.lines.length}</button>
         {/if}
       </div>
     {/if}
+    <div class="relative min-h-48 min-w-0 flex-1">
+      <div class="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col items-end gap-1 text-xs text-foreground">
+        {#if data && tool}
+          <div class="flex max-w-full items-center gap-2 rounded-md border border-border bg-popover py-1 pr-1 pl-3 shadow-md" role="status" data-testid={measuring ? 'measure' : 'drawing'}>
+            {#if !measuring}
+              <span class="break-keep">
+                {#if first}
+                  {first.date} · {price(first.price)}부터입니다. 끝 점을 누르세요.
+                {:else}
+                  {tool === 'horizontal' ? '선을 그을 가격' : '시작 점'}을 누르세요.
+                  <span class="text-muted-foreground @max-4xl:hidden">가까운 {closeOnly ? '종가' : '시가·고가·저가·종가'}에 맞춥니다.</span>
+                {/if}
+                <span class="text-muted-foreground">← → 이동 · Enter 종가 선택</span>
+              </span>
+            {:else if measured?.error}
+              <span class="flex-1 text-danger">재지 못했습니다: {measured.error}</span>
+            {:else if measured?.view}
+              {const { from, to } = $derived(measured.view)}
+              {const m = $derived(measured.view.items[0]!)}
+              <dl class="flex min-w-0 flex-wrap gap-x-4 gap-y-1 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:flex-wrap [&>div]:gap-x-1.5">
+                <div><dt class="sr-only">기간</dt><dd>{from} ~ {to}</dd><dd class="text-muted-foreground!">{m.days}거래일{data.bars[ends[1]!]?.finished === false ? ' · 미완성 봉 제외' : ''}</dd></div>
+                <div><dt>수익률</dt><dd><span class="font-medium {signClass(m.returnPct)}">{pct(m.returnPct, true)}</span></dd><dd class="text-muted-foreground!">{price(m.startClose)} → {price(m.endClose)}</dd></div>
+                <div><dt>최대 낙폭</dt><dd>{pct(m.maxDrawdownPct)}</dd>{#if m.peakDate}<dd class="text-muted-foreground!">{m.peakDate.slice(5)} → {m.troughDate.slice(5)}</dd>{/if}</div>
+                <div><dt>변동성(연)</dt><dd>{m.volatilityPct == null ? '20거래일 미만' : pct(m.volatilityPct)}</dd></div>
+              </dl>
+            {:else}
+              <span class="break-keep">
+                {#if ends.length === 2}재는 중…{:else if ends.length}<span class="text-foreground">{data.bars[ends[0]!]?.through}</span> 종가부터입니다. 끝 봉을 누르세요.{:else}시작 봉을 누르세요. <span class="text-muted-foreground">← → 이동 · Enter 선택</span>{/if}
+              </span>
+            {/if}
+            <button class="btn pointer-events-auto min-h-6 px-1" aria-label={measuring ? '구간 재기 끝내기' : '선 긋기 끝내기'} title="끝내기 (Esc)" onclick={() => use(null)}><Icon name="close" size={14} /></button>
+          </div>
+        {:else if data && listing && (store.lines.length || store.erased)}
+          <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null), host.focus())} />
+        {/if}
+        {#if data && store.lineError}<p role="alert" class="rounded-md border border-border bg-popover px-3 py-2 text-danger shadow-md">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
+      </div>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        bind:this={host}
+        class="h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring {data ? '' : 'pointer-events-none opacity-0'}"
+        role="group"
+        aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} {STYLES[style].label} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
+        tabindex={data ? 0 : -1}
+        onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
+        onpointerdowncapture={press}
+        onpointermove={move}
+        onpointerup={() => release(true)}
+        onpointercancel={() => release(false)}
+        onpointerleave={() => (pointer = null)}
+        onclick={clicked}
+        onkeydown={step}
+        onblur={leave}
+        data-testid="chart"
+      ></div>
+      {#if data && bar}
+        <div bind:clientHeight={infoHeight} class="pointer-events-none absolute top-1.5 right-18 left-2 z-10 flex items-start gap-1 text-xs {tool || drag ? 'opacity-30' : listing && (store.lines.length || store.erased) ? 'opacity-60' : '[&_button]:pointer-events-auto'}">
+          <button class="btn min-h-6 bg-surface/85 px-1 text-muted-foreground {tool || drag ? '' : 'pointer-events-auto'}" aria-expanded={infoOpen} aria-label="차트 정보" title={infoOpen ? '차트 정보 접기' : '차트 정보 펼치기'} onclick={() => (infoOpen = !infoOpen)}>
+            <Icon name="fold" size={14} class={infoOpen ? 'rotate-180' : ''} />
+          </button>
+          {#if infoOpen}
+            <div class="min-w-0">
+              <dl class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs [&>div]:rounded [&>div]:bg-surface/80 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:items-center [&>div]:gap-1 [&>div]:whitespace-nowrap" data-testid="chart-values">
+                <div>
+                  <dt class="sr-only">거래일</dt>
+                  <dd data-testid="chart-date">{bar.date}</dd>
+                  {#if !bar.finished}<dd class="badge text-warn!">미완성 봉</dd>{/if}
+                </div>
+                <div><dt>시가</dt><dd>{price(bar.open)}</dd></div>
+                <div><dt>고가</dt><dd>{price(bar.high)}</dd></div>
+                <div><dt>저가</dt><dd>{price(bar.low)}</dd></div>
+                <div><dt>{style === 'heikin' ? '원시세 종가' : '종가'}</dt><dd class="font-medium" data-testid="chart-close">{price(bar.close)}</dd>
+                  {#if bar.changeRatePct != null}<dd title="앞 봉 종가와 견준 값" data-testid="chart-change"><span class="font-medium {signClass(bar.change)} {bar === latest ? 'sr-only' : ''}">{price(bar.change, true)} ({pct(bar.changeRatePct, true)})</span></dd>{/if}</div>
+                <div><dt>거래량</dt><dd>{qty(bar.volume)}</dd></div>
+                {#if held}<div><dt>평균단가</dt><dd data-testid="average-price">{price(held.avgPrice)}</dd></div>{/if}
+              </dl>
+              {#if style === 'heikin'}
+                <div class="flex flex-wrap items-center gap-x-2.5 py-0.5 text-xs tabular-nums [&>span]:rounded [&>span]:bg-surface/80 text-muted-foreground" data-testid="heikin-values">
+                  <span class="font-medium text-foreground">하이킨아시</span>
+                  <span>시 {price(bar.heikinAshi.open)}</span><span>고 {price(bar.heikinAshi.high)}</span>
+                  <span>저 {price(bar.heikinAshi.low)}</span><span>종 {price(bar.heikinAshi.close)}</span>
+                  <span class="@max-2xl:sr-only">지표와 구간 재기는 원시세 기준입니다.</span>
+                </div>
+              {:else if missingHA && store.settings.style === 'heikin'}
+                <p class="px-4 text-xs text-warn">서버가 하이킨아시를 지원하지 않아 일반 캔들로 표시합니다.</p>
+              {/if}
+              {#if rows.some((r) => r.def.pane !== 'own')}
+                <ul class="flex flex-wrap items-center gap-x-2 text-xs [&>li]:rounded [&>li]:bg-surface/80" aria-label="가격과 거래량 위의 지표">
+                  <li>
+                    <button class="btn min-h-6 px-1" aria-expanded={!brief} aria-label="지표 값" title={brief ? '지표 값 펴기' : '지표 값 접기'} onclick={() => narrow ? (narrowBrief = !brief) : store.set({ brief: !brief })}
+                      ><Icon name="fold" size={12} class={brief ? '-rotate-90' : ''} /></button
+                    >
+                  </li>
+                  {#each rows.filter((r) => r.def.pane !== 'own') as r (r.study.key)}<li>{@render legend(r)}</li>{/each}
+                </ul>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
+      {#if data}
+        {#if store.extending}
+          <span role="status" class="pointer-events-none absolute bottom-9 left-12 z-10 rounded-md bg-popover px-2 py-1 text-xs shadow">이전 시세를 불러오는 중…</span>
+        {/if}
+        {#each own as { key, top } (key)}
+          {const row = $derived(shown.find((r) => r.study.key === key))}
+          {#if row}
+            <div class="pointer-events-none absolute left-2 z-10 rounded bg-surface/80 px-1.5 text-xs [&_button]:pointer-events-auto" style:top="{top + 3}px">{@render legend(row)}</div>
+          {/if}
+        {/each}
+      {:else}
+        <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+          {#if store.busy}
+            <p>일봉을 불러오는 중…</p>
+          {:else if store.security}
+            <button class="btn btn-outline" onclick={() => store.refresh()}>다시 시도</button>
+            {#if store.maximized}<button class="btn" onclick={onmaximize}>원래 크기로</button>{/if}
+          {:else}
+            <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
+            <button class="btn btn-outline" onclick={onpick}>보유 종목 보기</button>
+          {/if}
+        </div>
+      {/if}
+    </div>
   </div>
 
   {#if data}
-    <footer class="flex flex-wrap justify-between gap-x-4 px-4 py-2 text-xs text-muted-foreground">
+    <div class="flex flex-wrap items-center gap-x-2 border-t border-border px-2 py-1 text-xs">
+      <div class="flex" role="group" aria-label="보이는 기간">
+        {#each SPANS[data.interval] as choice (choice[0])}
+          <button class="btn px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-accent" aria-pressed={span === choice[0]} onclick={() => chooseSpan(choice)}>{choice[0]}</button>
+        {/each}
+      </div>
+      <span class="order-last w-full px-2 text-muted-foreground @2xl:order-none @2xl:w-auto @2xl:border-l @2xl:border-border @2xl:pl-3" title={new Date(data.asOf).toLocaleString('ko-KR')}>
+        {PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 받음
+      </span>
+      <button class="btn ml-auto px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:text-accent" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
+    </div>
+    <footer class="flex flex-wrap justify-between gap-x-4 px-4 pb-2 text-[11px] text-muted-foreground">
       <span class="flex items-center gap-2">
         {#if closeOnly}종가 기준 · 거래량{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}{STYLES[style].label}{/if}
         <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 border border-up {style === 'candle' ? '' : 'bg-up'}"></span>상승</span>
@@ -869,15 +888,48 @@
 </div>
 
 <style>
-  @supports (top: anchor(bottom)) {
-    .style-menu {
-      position-anchor: --chart-type;
-      inset: auto;
-      top: anchor(bottom);
-      left: anchor(left);
-      margin: 6px 0;
-      position-try-fallbacks: flip-inline, flip-block;
-      max-height: min(80vh, 100dvh - 210px);
+  .chart-panel {
+    --color-surface: #171a20;
+    --color-foreground: #f1f3f6;
+    --color-muted-foreground: #aeb8c7;
+    --color-border: #2d333d;
+    --color-muted: #2b313c;
+    --color-selected: #223852;
+    --color-accent: #8bc0ff;
+    --color-ring: var(--color-accent);
+  }
+  :global([data-theme='light']) .chart-panel {
+    --color-surface: #fff;
+    --color-foreground: #202632;
+    --color-muted-foreground: #596575;
+    --color-border: #ebedf1;
+    --color-muted: #f1f3f6;
+    --color-selected: #eaf3ff;
+    --color-accent: #185ec4;
+  }
+  .drawing-tools button {
+    position: relative;
+    border-color: transparent;
+  }
+  .drawing-tools button:is([aria-pressed='true'], [aria-expanded='true']) {
+    color: var(--color-accent);
+  }
+  .drawing-tools button:is(:hover, :focus-visible)::after {
+    content: attr(aria-label);
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    pointer-events: none;
+    border-radius: 6px;
+    padding: 5px 8px;
+    background: var(--color-foreground);
+    color: var(--color-surface);
+    font-size: 12px;
+  }
+  @container (min-width: 32rem) {
+    .drawing-tools button:is(:hover, :focus-visible)::after {
+      top: auto;
+      left: calc(100% + 8px);
     }
   }
 </style>

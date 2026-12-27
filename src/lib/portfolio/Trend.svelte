@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount } from 'svelte';
   import { createChart, LineSeries, type IChartApi, type ISeriesApi } from 'lightweight-charts';
   import type { History, Portfolio } from '#lib/api/client.ts';
@@ -153,9 +154,7 @@
 {:else}
   <div class="mb-3 flex flex-wrap-reverse items-end gap-x-3 gap-y-2">
     <span class="order-2 ml-auto flex items-center gap-2"><label for="trend-measure" class="text-xs text-muted-foreground">보는 값</label>
-    <select id="trend-measure" class="field" bind:value={chosen}>
-      {#each measures as m (m.id)}<option value={m.id}>{m.label}</option>{/each}
-    </select></span>
+    <Dropdown id="trend-measure" label="보는 값" options={measures} value={measure.id} align="end" onchange={(id) => (chosen = id)} /></span>
     {#if point}
       <p class="tabular-nums" data-testid="trend-value">
         <span class="block text-xs text-muted-foreground">{point.date}</span>

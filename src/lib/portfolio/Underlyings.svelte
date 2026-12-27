@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import { tick } from 'svelte';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import type { Portfolio } from '#lib/api/client.ts';
@@ -36,11 +37,7 @@
     if (!failed && group) done = `${m.name}: ${group.label} 묶음에 있습니다.`;
     // The row moved to another group, so its control was rebuilt.
     await tick();
-    const select = document.getElementById(field(m)) as HTMLSelectElement | null;
-    if (select) {
-      if (failed) select.value = group?.id ?? own(m);
-      select.focus();
-    }
+    document.getElementById(field(m))?.focus();
   }
 </script>
 
@@ -71,7 +68,7 @@
       </div>
       {#if g.grossPct != null}
         <div class="relative mt-2 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-          <div class="h-full {over ? 'bg-warn-fill' : 'bg-primary'}" style:width="{g.grossPct}%"></div>
+          <div class="h-full {over ? 'bg-warn-fill' : 'bg-foreground'}" style:width="{g.grossPct}%"></div>
           {#if limit !== null}<div class="absolute inset-y-0 w-0.5 bg-foreground ring-2 ring-card" style:left="{limit}%"></div>{/if}
         </div>
       {/if}
@@ -102,16 +99,15 @@
               {/if}
             </span>
             <span class="text-right text-foreground/85 tabular-nums">{pct(m.weightPct)}{m.leverage !== '1' && m.exposurePct != null ? ` → ${pct(m.exposurePct)}` : ''}</span>
-            <select
+            <Dropdown
               id={field(m)}
-              aria-label="{m.name} 묶음"
-              class="field w-40"
+              label="{m.name} 묶음"
+              class="w-40"
+              options={data.underlyings.choices.map((c) => ({ id: c.id, label: c.id === own(m) ? '따로 보기' : c.label }))}
               value={g.id}
-              onchange={(e) => change(m, e.currentTarget.value)}
+              onchange={(id) => change(m, id)}
               disabled={store.busy}
-            >
-              {#each data.underlyings.choices as c (c.id)}<option value={c.id}>{c.id === own(m) ? '따로 보기' : c.label}</option>{/each}
-            </select>
+            />
             <span class="w-14 text-muted-foreground">{BASIS[m.basis]}</span>
             {#if m.basis === 'manual'}
               <button

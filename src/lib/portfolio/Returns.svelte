@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { Portfolio, ReturnsView } from '#lib/api/client.ts';
   import { krw, pct, signClass } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
@@ -7,11 +8,11 @@
   let { store, data }: { store: PortfolioStore; data: Portfolio } = $props();
   // Simple alternatives that trade in won, so the same won buys them on the same day.
   const ALTERNATIVES = [
-    { code: '360750', label: '미국 S&P 500 (TIGER 미국S&P500)' },
-    { code: '069500', label: '한국 KOSPI 200 (KODEX 200)' }
+    { id: '360750', label: '미국 S&P 500 (TIGER 미국S&P500)' },
+    { id: '069500', label: '한국 KOSPI 200 (KODEX 200)' }
   ];
 
-  let code = $state(ALTERNATIVES[0]!.code);
+  let code = $state(ALTERNATIVES[0]!.id);
   let view = $state.raw<ReturnsView | null>(null);
   let failed = $state('');
   let barsFailed = $state('');
@@ -86,9 +87,7 @@
         <h3 id="benchmark-title" class="font-medium text-foreground">같은 날 같은 돈을 하나에만 넣었다면</h3>
         <div class="my-2 flex flex-wrap items-center gap-2">
           <label for="benchmark">비교할 것</label>
-          <select id="benchmark" class="field max-w-full" bind:value={code}>
-            {#each ALTERNATIVES as a (a.code)}<option value={a.code}>{a.label}</option>{/each}
-          </select>
+          <Dropdown id="benchmark" label="비교할 것" options={ALTERNATIVES} value={code} onchange={(id) => (code = id)} />
         </div>
         {#if barsFailed}
           <p role="alert" class="mb-2 text-danger">비교할 일봉을 받지 못했습니다: {barsFailed}</p>

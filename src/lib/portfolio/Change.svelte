@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { ChangeView, Portfolio, RestView } from '#lib/api/client.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
@@ -53,14 +54,13 @@
   {#if view.baselines.length}
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <label for="change-from">비교할 기록</label>
-      <select
+      <Dropdown
         id="change-from"
-        class="field"
-        value={view.from?.snapshotId ?? ''}
-        onchange={(e) => (from = e.currentTarget.value)}
-      >
-        {#each view.baselines as b (b.snapshotId)}<option value={b.snapshotId}>{when(b.capturedAt)}</option>{/each}
-      </select>
+        label="비교할 기록"
+        options={view.baselines.map((b) => ({ id: b.snapshotId, label: when(b.capturedAt) }))}
+        value={view.from?.snapshotId}
+        onchange={(id) => (from = id)}
+      />
       <span class="text-muted-foreground">→ {when(view.to.capturedAt)}</span>
     </div>
   {/if}

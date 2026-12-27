@@ -6,19 +6,23 @@
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
 
-  --color-background: #0a0a0a;
-  --color-surface: #101215;
-  --color-card: #171a1e;
-  --color-popover: #1d2126;
-  --color-muted: #282d34;
-  --color-foreground: #f4f6f8;
-  --color-muted-foreground: #a5afbb;
-  --color-border: rgb(198 216 238 / 0.13);
-  --color-input: #697783;
-  --color-accent: #70d9ee;
+  --color-background: #10110f;
+  --color-surface: #171816;
+  --color-card: #1f201e;
+  --color-popover: #242522;
+  --color-muted: #30312d;
+  --color-foreground: #f6f6ef;
+  --color-muted-foreground: #b0b2a9;
+  --color-border: #383a34;
+  --color-input: #73756c;
+  /* Citrus fills and icons use dark ink in both themes. */
+  --color-primary: #e4f222;
+  --color-primary-foreground: #1a1919;
+  --color-accent: var(--color-primary);
   --color-ring: var(--color-accent);
-  --color-primary: #e5e5e5;
-  --color-primary-foreground: #171717;
+  --color-selected: #383c20;
+  --color-nav-active: #30312b;
+  --color-brand: var(--color-primary);
 
   /* Parts of a whole. Checked for colour blindness and contrast on the card. */
   --color-part-1: #199e70;
@@ -41,18 +45,19 @@
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --color-background: #f4f4f4;
-  --color-surface: #f8f9fb;
+  --color-background: #f4f2f0;
+  --color-surface: #fdfdfb;
   --color-card: #ffffff;
   --color-popover: #ffffff;
-  --color-muted: #e7ebf0;
-  --color-foreground: #17202a;
-  --color-muted-foreground: #566272;
-  --color-border: rgb(38 58 80 / 0.14);
-  --color-input: #808a97;
-  --color-accent: #00697e;
-  --color-primary: #262626;
-  --color-primary-foreground: #fafafa;
+  --color-muted: #eeeee9;
+  --color-foreground: #1a1919;
+  --color-muted-foreground: #61615c;
+  --color-border: #deded8;
+  --color-input: #888981;
+  --color-accent: #536009;
+  --color-selected: #f3f7bb;
+  --color-nav-active: var(--color-foreground);
+  --color-brand: var(--color-foreground);
   --color-part-1: #0f8a5f;
   --color-part-2: #7c6ee0;
   --color-part-rest: #8a8a92;
@@ -148,16 +153,17 @@ kbd {
     color: var(--color-foreground);
   }
   &[aria-pressed='true'], &[aria-expanded='true'] {
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-    border-color: color-mix(in srgb, var(--color-accent) 23%, transparent);
-    color: var(--color-accent);
+    background: var(--color-selected);
+    border-color: color-mix(in srgb, var(--color-accent) 20%, transparent);
+    color: var(--color-foreground);
   }
 }
 @utility btn-primary {
   background: var(--color-primary);
   color: var(--color-primary-foreground);
+  border-color: color-mix(in srgb, var(--color-primary-foreground) 14%, transparent);
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--color-primary) 88%, var(--color-background));
+    background: color-mix(in srgb, var(--color-primary) 90%, var(--color-primary-foreground));
   }
 }
 @utility field {
@@ -281,7 +287,7 @@ kbd {
   position: absolute;
   inset: auto 7px -7px;
   height: 2px;
-  background: var(--color-accent);
+  background: var(--color-brand);
   border-radius: 2px;
 }
 .dock .dv-tab .dv-default-tab-action:hover {

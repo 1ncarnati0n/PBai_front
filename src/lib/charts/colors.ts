@@ -4,15 +4,16 @@ import type { Theme } from '#lib/theme.svelte.ts';
 // The chart paints on a canvas, which cannot read the CSS tokens.
 // Red up and blue down in both themes; The six indicator colours are
 // checked for colour blindness next to each other, and each has a dash as well (studies.ts).
-export const COLORS: Record<Theme, { up: string; down: string; lines: string[]; volume: string; line: string; back: string; text: string; grid: string; edge: string }> = {
+export const COLORS: Record<Theme, { up: string; down: string; lines: string[]; volume: string; accent: string; line: string; back: string; text: string; grid: string; edge: string }> = {
   dark: {
     up: '#f87171',
     down: '#60a5fa',
     lines: ['#c98500', '#199e70', '#9085e9', '#d55181', '#0891b2', '#7a9a01'],
     volume: '#71717a',
-    line: '#e4e4e7',
-    back: '#101215',
-    text: '#a5afbb',
+    accent: '#78b4ff',
+    line: '#e7e7e1',
+    back: '#171816',
+    text: '#b0b2a9',
     grid: 'rgba(255,255,255,0.06)',
     edge: 'rgba(255,255,255,0.1)'
   },
@@ -21,9 +22,10 @@ export const COLORS: Record<Theme, { up: string; down: string; lines: string[]; 
     down: '#2563eb',
     lines: ['#b45309', '#059669', '#7c3aed', '#be185d', '#0284b0', '#4d7c0f'],
     volume: '#8a8a92',
-    line: '#27272a',
-    back: '#f8f9fb',
-    text: '#566272',
+    accent: '#226cdb',
+    line: '#1a1919',
+    back: '#fdfdfb',
+    text: '#61615c',
     grid: 'rgba(0,0,0,0.06)',
     edge: 'rgba(0,0,0,0.14)'
   }
