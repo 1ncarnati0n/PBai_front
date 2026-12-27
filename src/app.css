@@ -6,22 +6,20 @@
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui, sans-serif;
 
-  --color-background: #10110f;
-  --color-surface: #171816;
-  --color-card: #1f201e;
-  --color-popover: #242522;
-  --color-muted: #30312d;
-  --color-foreground: #f6f6ef;
-  --color-muted-foreground: #b0b2a9;
-  --color-border: #383a34;
-  --color-input: #73756c;
-  /* Citrus fills and icons use dark ink in both themes. */
-  --color-primary: #e4f222;
-  --color-primary-foreground: #1a1919;
+  --color-background: #101010;
+  --color-surface: #191919;
+  --color-card: #212121;
+  --color-popover: #262626;
+  --color-muted: #2e2e2e;
+  --color-foreground: #f5f5f5;
+  --color-muted-foreground: #b3b3b3;
+  --color-border: #373737;
+  --color-input: #787878;
+  --color-primary: #ededed;
+  --color-primary-foreground: #1c1c1c;
   --color-accent: var(--color-primary);
   --color-ring: var(--color-accent);
-  --color-selected: #383c20;
-  --color-nav-active: #30312b;
+  --color-selected: #3c3c3c;
   --color-brand: var(--color-primary);
 
   /* Parts of a whole. Checked for colour blindness and contrast on the card. */
@@ -45,19 +43,18 @@
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --color-background: #f4f2f0;
-  --color-surface: #fdfdfb;
+  --color-background: #f5f5f5;
+  --color-surface: #ffffff;
   --color-card: #ffffff;
   --color-popover: #ffffff;
-  --color-muted: #eeeee9;
-  --color-foreground: #1a1919;
-  --color-muted-foreground: #61615c;
-  --color-border: #deded8;
-  --color-input: #888981;
-  --color-accent: #536009;
-  --color-selected: #f3f7bb;
-  --color-nav-active: var(--color-foreground);
-  --color-brand: var(--color-foreground);
+  --color-muted: #f3f3f3;
+  --color-foreground: #1c1c1c;
+  --color-muted-foreground: #636363;
+  --color-border: #e4e4e4;
+  --color-input: #888888;
+  --color-primary: #303030;
+  --color-primary-foreground: #ffffff;
+  --color-selected: #e8e8e8;
   --color-part-1: #0f8a5f;
   --color-part-2: #7c6ee0;
   --color-part-rest: #8a8a92;

@@ -15,7 +15,7 @@
 </script>
 
 <!-- Empty until read, and as wide, so the row does not move. -->
-<span class="w-10 shrink-0 text-center text-muted-foreground @max-[15rem]:hidden" title={label}>
+<span class="w-10 shrink-0 text-center text-muted-foreground @max-[17.5rem]:hidden" title={label}>
   {#if path}
     <svg class={signClass(view?.returnPct) || 'text-muted-foreground'} width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label={label}
       ><path d={path} fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg

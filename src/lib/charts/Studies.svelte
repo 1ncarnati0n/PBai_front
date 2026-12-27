@@ -1,9 +1,12 @@
 <script lang="ts">
   import type { Indicator } from '#lib/api/client.ts';
   import type { Snippet } from 'svelte';
+  import { theme } from '#lib/theme.svelte.ts';
+  import { moveChoice } from '#lib/ui/choices.ts';
   import Icon from '#lib/ui/Icon.svelte';
+  import { COLORS, DASHES } from './colors.ts';
   import type { ChartStore } from './store.svelte.ts';
-  import { add, DEFAULTS, defOf, keyOf, label, paramError, paramsOf, type Study } from './studies.ts';
+  import { add, bandTone, BOLLINGER, DEFAULTS, defOf, isMovingAverage, keyOf, label, LINE_NAMES, LINE_WIDTHS, lineLook, paramError, paramsOf, type Study } from './studies.ts';
 
   // The one place to add, tune, hide and remove indicators. Changes show on the chart at once.
   let { store, sample }: { store: ChartStore; sample: Snippet<[Indicator, Study, number]> } = $props();
@@ -77,7 +80,7 @@
     <button class="btn btn-outline text-xs" onclick={() => save(DEFAULTS.studies)}>기본으로</button>
     <button class="btn px-2" aria-label="닫기" onclick={() => dialog.close()}><Icon name="close" size={14} /></button>
   </header>
-  <div data-scroll class="min-h-0 overflow-auto px-5 py-4">
+  <div data-scroll class="min-h-0 overflow-auto px-5 py-4 max-[380px]:px-2">
     <h4 class="mb-2 font-semibold text-foreground">차트에 있는 지표 <span class="badge ml-1 text-accent">{studies.length}/{store.max}</span></h4>
     {#if store.catalogError}
       <p role="alert" class="text-danger">지표 목록을 받지 못했습니다: {store.catalogError}</p>
@@ -88,8 +91,8 @@
       {#each studies as s, at (at)}
         {const def = $derived(defOf(store.catalog, s.key))}
         {const title = $derived(def?.name ?? s.key)}
-        <li class="flex scroll-mt-4 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2 last:border-b-0 hover:bg-muted/30 focus-within:bg-accent/5" data-key={s.key}>
-          <span class="flex min-w-28 flex-1 items-center gap-2 font-medium {s.hidden ? 'text-muted-foreground line-through' : 'text-foreground'}">
+        <li class="flex scroll-mt-4 flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2 max-[380px]:gap-x-1 max-[380px]:px-2 last:border-b-0 hover:bg-muted/30 focus-within:bg-accent/5" data-key={s.key}>
+          <span class="flex min-w-28 flex-1 items-center gap-2 font-medium max-[380px]:min-w-24 {s.hidden ? 'text-muted-foreground line-through' : 'text-foreground'}">
             {#if def?.lines.length}{@render sample(def, s, 0)}{/if}{title}
           </span>
           {#each def?.params ?? [] as p, i (p.label)}
@@ -97,7 +100,7 @@
               >{p.label}
               <input
                 type="number"
-                class="field w-16 scroll-mt-8 tabular-nums"
+                class="field w-16 scroll-mt-8 tabular-nums {def && isMovingAverage(def.id) ? 'max-[380px]:w-14 max-[380px]:px-1' : ''}"
                 aria-invalid={problem?.key === s.key && problem.field === i}
                 aria-describedby={problem?.key === s.key && problem.field === i ? 'study-error' : undefined}
                 min={p.min}
@@ -110,11 +113,83 @@
             >
           {/each}
           <span class="flex">
-            <button class="btn px-1.5" aria-label="{title} {s.hidden ? '보이기' : '숨기기'}" title={s.hidden ? '보이기' : '숨기기'} onclick={() => save(studies.map((x) => (x === s ? { key: x.key, color: x.color, ...(!x.hidden && { hidden: true }) } : x)))}
+            <button class="btn px-1.5" aria-label="{title} {s.hidden ? '보이기' : '숨기기'}" title={s.hidden ? '보이기' : '숨기기'} onclick={() => save(studies.with(at, { ...s, hidden: !s.hidden }))}
               ><Icon name={s.hidden ? 'hidden' : 'eye'} size={15} /></button
             >
             <button class="btn px-1.5 text-muted-foreground hover:text-danger" aria-label="{def ? label(def, s.key) : title} 빼기" title="빼기" onclick={() => save(studies.filter((x) => x !== s))}><Icon name="close" size={14} /></button>
           </span>
+          {#if def && isMovingAverage(def.id)}
+            {const look = $derived(lineLook(def, s, 0))}
+            <div class="flex w-full flex-wrap items-center justify-between gap-1 text-xs max-sm:justify-center">
+              <div class="flex items-center gap-0.5 max-sm:w-full max-sm:justify-center" role="group" aria-label="{label(def, s.key)} 색상">
+                {#each LINE_NAMES as name, lineColor (name)}
+                  {const active = $derived(lineColor === look.color)}
+                  <button
+                    class="flex size-7 items-center justify-center rounded-full hover:bg-muted max-sm:size-8"
+                    title={name}
+                    aria-label={name}
+                    aria-pressed={active}
+                    tabindex={active ? 0 : -1}
+                    onkeydown={(e) => moveChoice(e, 'horizontal')}
+                    onclick={() => save(studies.with(at, { ...s, lineColor }))}
+                  >
+                    <span
+                      class="flex size-4 items-center justify-center rounded-full bg-current {active ? 'outline outline-offset-2' : ''}"
+                      style:color={COLORS[theme.now].lines[lineColor]}
+                    >
+                      {#if active}<Icon name="check" size={12} class="text-white" />{/if}
+                    </span>
+                  </button>
+                {/each}
+              </div>
+              <div class="flex rounded-lg bg-muted/70 p-0.5" role="group" aria-label="{label(def, s.key)} 굵기">
+                {#each LINE_WIDTHS as lineWidth (lineWidth)}
+                  <button
+                    class="h-7 w-10 rounded-md tabular-nums text-muted-foreground hover:text-foreground aria-pressed:bg-popover aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-border max-sm:w-8"
+                    aria-pressed={look.width === lineWidth}
+                    tabindex={look.width === lineWidth ? 0 : -1}
+                    onkeydown={(e) => moveChoice(e, 'horizontal')}
+                    onclick={() => save(studies.with(at, { ...s, lineWidth }))}
+                  >{lineWidth}px</button>
+                {/each}
+              </div>
+              <div class="flex rounded-lg bg-muted/70 p-0.5" role="group" aria-label="{label(def, s.key)} 선 모양">
+                {#each DASHES as option (option.id)}
+                  <button
+                    class="flex h-7 w-12 items-center justify-center rounded-md text-muted-foreground hover:text-foreground aria-pressed:bg-popover aria-pressed:text-foreground aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-border max-sm:w-9"
+                    title={option.label}
+                    aria-label={option.label}
+                    aria-pressed={look.dash === option.id}
+                    tabindex={look.dash === option.id ? 0 : -1}
+                    onkeydown={(e) => moveChoice(e, 'horizontal')}
+                    onclick={() => save(studies.with(at, { ...s, lineDash: option.id }))}
+                  >
+                    <svg width="26" height="8" aria-hidden="true">
+                      <line x1="0" y1="4" x2="26" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray={option.dash} />
+                    </svg>
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/if}
+          {#if def?.id === 'bb'}
+            <div class="flex w-full flex-wrap items-center gap-1 text-xs" role="group" aria-label="{label(def, s.key)} 색상">
+              <span class="mr-2 text-muted-foreground max-sm:sr-only">밴드 색상</span>
+              {#each BOLLINGER as tone, color (tone.label)}
+                {const active = $derived(bandTone(s) === tone)}
+                <button
+                  class="btn gap-1.5 px-2 max-sm:gap-1 max-sm:px-1 text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground"
+                  aria-pressed={active}
+                  tabindex={active ? 0 : -1}
+                  onkeydown={(e) => moveChoice(e, 'horizontal')}
+                  onclick={() => save(studies.with(at, { ...s, color }))}
+                >
+                  <span class="size-3 rounded-full" style:background={tone[theme.now]}></span>{tone.label}
+                  <Icon name="check" size={12} class={active ? '' : 'invisible max-sm:hidden'} />
+                </button>
+              {/each}
+            </div>
+          {/if}
           {#if problem?.key === s.key}<p id="study-error" role="alert" class="w-full text-right text-xs text-danger">{problem.text}</p>{/if}
         </li>
       {:else}

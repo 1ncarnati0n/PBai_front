@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Indicator } from '#lib/api/client.ts';
-import { add, DEFAULTS, lineLook, paramError, presetsFrom, settingsFrom, type Study } from './studies.ts';
+import { add, BOLLINGER, DEFAULTS, lineLook, paramError, presetsFrom, query, settingsFrom, type Study } from './studies.ts';
 
 const def = (id: string, pane: Indicator['pane'], ...defaults: number[]) =>
   ({ id, pane, group: 'trend', params: defaults.map((d) => ({ label: '기간', default: d, min: 1, max: 22, step: 1 })), lines: [{ id: 'value', label: '', kind: 'line' }] }) as unknown as Indicator;
@@ -39,4 +39,56 @@ it('reads named sets and drops a broken one', () => {
   const studies = [{ key: 'rsi:14', color: 0 }];
   expect(presetsFrom({ presets: [{ name: 'A', studies: [...studies, { key: 3 }] }, { name: '', studies }, { name: 'B' }, null] })).toEqual([{ name: 'A', studies }]);
   expect(presetsFrom(undefined)).toEqual([]);
+});
+
+it('keeps Bollinger colours independent of moving averages and other bands', () => {
+  const bb: Indicator = { ...def('bb', 'price', 20, 2), group: 'band' };
+  const first = add(DEFAULTS.studies, bb, catalog)!;
+  const saved = { ...first, color: 3 };
+  expect(lineLook(bb, first, 0).color).toBe(BOLLINGER[0]);
+  expect(lineLook(bb, saved, 0).color).toBe(BOLLINGER[0]);
+  expect(add([saved], bb, catalog)?.color).toBe(1);
+  expect(add([first], sma, catalog)?.color).toBe(0);
+  expect(lineLook({ ...bb, id: 'donchian' }, saved, 0).color).toBe(3);
+});
+
+it('restores moving average colours without changing dashes or requesting new data', () => {
+  const averages = ['sma', 'ema', 'wma', 'vwma', 'volsma'];
+  const studies = averages.map((id, i) => ({ key: id + ':20', color: i, lineColor: 5 - i }));
+  const settings = settingsFrom({ settings: { studies } });
+  expect(settings.studies).toEqual(studies);
+  expect(query(settings)).toEqual(query({ ...settings, studies: studies.map(({ key, color }) => ({ key, color })) }));
+  for (const [i, study] of studies.entries()) {
+    const indicator = def(averages[i]!, 'price', 20);
+    const original = lineLook(indicator, { key: study.key, color: i }, 0);
+    expect(lineLook(indicator, study, 0)).toEqual({ ...original, color: study.lineColor });
+  }
+});
+
+it('ignores invalid colour overrides and leaves unrelated indicators alone', () => {
+  for (const lineColor of [-1, 6, 1.5, '0', null]) {
+    const studies = [{ key: 'sma:20', color: 1, lineColor }, { key: 'rsi:14', color: 0, lineColor: 2 }];
+    expect(settingsFrom({ settings: { studies } }).studies).toEqual([{ key: 'sma:20', color: 1 }, { key: 'rsi:14', color: 0 }]);
+  }
+});
+
+it('restores independent moving average strokes in layouts and presets without changing the data query', () => {
+  const studies = DEFAULTS.studies.map((s, i) => ({ ...s, lineWidth: i + 1, lineDash: (i + 2) % 3 }));
+  const settings = settingsFrom({ settings: { studies } });
+  expect(settings.studies).toEqual(studies);
+  expect(presetsFrom({ presets: [{ name: 'A', studies }] })).toEqual([{ name: 'A', studies }]);
+  expect(query(settings)).toEqual(query(DEFAULTS));
+  expect(lineLook(sma, DEFAULTS.studies[1]!, 0)).toEqual({ color: 1, width: 2, dash: 1 });
+  for (const [i, study] of settings.studies.entries()) {
+    expect(lineLook(sma, study, 0)).toEqual({ color: i, width: i + 1, dash: (i + 2) % 3 });
+  }
+});
+
+it('drops invalid stroke values while retaining valid settings', () => {
+  for (const value of [-1, 1.5, 5, '1', null]) {
+    const studies = [{ key: 'ema:10', color: 2, lineColor: 0, lineWidth: value, lineDash: value }];
+    expect(settingsFrom({ settings: { studies } }).studies).toEqual([{ key: 'ema:10', color: 2, lineColor: 0 }]);
+  }
+  const studies = [{ key: 'sma:5', color: 1, lineWidth: 0, lineDash: 3 }, { key: 'rsi:14', color: 0, lineWidth: 4, lineDash: 2 }];
+  expect(settingsFrom({ settings: { studies } }).studies).toEqual([{ key: 'sma:5', color: 1 }, { key: 'rsi:14', color: 0 }]);
 });

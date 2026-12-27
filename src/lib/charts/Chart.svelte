@@ -123,7 +123,11 @@
 
   const show = (def: Row['def'], v: string | null | undefined) =>
     def.pane === 'price' || def.id === 'atr' ? price(v) : def.pane === 'volume' || def.id === 'obv' ? krw(v) : num(v);
-  const ink = (c: ReturnType<typeof lineLook>['color']) => (typeof c === 'number' ? colors.lines[c]! : c === 'neutral' ? colors.volume : colors[c]);
+  function ink(c: ReturnType<typeof lineLook>['color']) {
+    if (typeof c === 'object') return c[theme.now];
+    if (typeof c === 'number') return colors.lines[c]!;
+    return c === 'neutral' ? colors.volume : colors[c];
+  }
 
   /** An unfinished bar has no value yet; the previous one is shown, and `before` says so. */
   function valueAt(line: Row['lines'][number]) {
@@ -305,7 +309,7 @@
                 {
                   ...common,
                   lineStyle: DASHES[look.dash].style,
-                  lineWidth: def.group === 'band' ? 1 : 2,
+                  lineWidth: look.width,
                   crosshairMarkerVisible: false,
                   ...(kind === 'dots' && { lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 1.5 })
                 },
@@ -319,7 +323,10 @@
       });
       for (const level of def.levels) made[0]!.createPriceLine({ price: level, color: colors.edge, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
       const [a, b] = def.fill.map((id) => edges.get(id));
-      if (a && b) made[0]!.attachPrimitive(new Fill(a, b, ink(def.group === 'band' ? lineLook(def, study, 0).color : 'neutral') + '1f'));
+      if (a && b) {
+        const tint = ink(def.group === 'band' ? lineLook(def, study, 0).color : 'neutral');
+        made[0]!.attachPrimitive(new Fill(a, b, tint + (def.id === 'bb' ? '0f' : '1f')));
+      }
     }
     const now = chart!.panes();
     keys.forEach((key, i) => now[i + 2]?.setStretchFactor(stretch.get(key) ?? 1.2));
@@ -613,7 +620,7 @@
 {#snippet sample(def: Row['def'], study: Study, i: number)}
   {const look = $derived(lineLook(def, study, i))}
   <svg width="16" height="8" aria-hidden="true"
-    >{#if def.lines[i]!.kind === 'histogram'}<rect x="5" width="6" height="8" fill={ink(look.color)} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width="2" stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
+    >{#if def.lines[i]!.kind === 'histogram'}<rect x="5" width="6" height="8" fill={ink(look.color)} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width={look.width} stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
   >
 {/snippet}
 
@@ -888,25 +895,6 @@
 </div>
 
 <style>
-  .chart-panel {
-    --color-surface: #171a20;
-    --color-foreground: #f1f3f6;
-    --color-muted-foreground: #aeb8c7;
-    --color-border: #2d333d;
-    --color-muted: #2b313c;
-    --color-selected: #223852;
-    --color-accent: #8bc0ff;
-    --color-ring: var(--color-accent);
-  }
-  :global([data-theme='light']) .chart-panel {
-    --color-surface: #fff;
-    --color-foreground: #202632;
-    --color-muted-foreground: #596575;
-    --color-border: #ebedf1;
-    --color-muted: #f1f3f6;
-    --color-selected: #eaf3ff;
-    --color-accent: #185ec4;
-  }
   .drawing-tools button {
     position: relative;
     border-color: transparent;

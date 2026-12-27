@@ -387,7 +387,7 @@ test('price styles keep the range and studies, and the layout remembers the choi
   };
   for (const [name, file] of [['OHLC 바', 'bar'], ['종가 선', 'line'], ['계단선', 'step'], ['종가 영역', 'area'], ['채운 캔들', 'solid']] as const) {
     await choose(name);
-    await expect.poll(() => painted(page, file === 'bar' || file === 'solid' ? DARK : [0x78b4ff])).toBe(true);
+    await expect.poll(() => painted(page, file === 'bar' || file === 'solid' ? DARK : [0xe1e1e1])).toBe(true);
     await expect(span).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('study-sma:20')).toBeVisible();
     await page.screenshot({ path: `test-results/chart-${file}.png` });
@@ -486,7 +486,7 @@ test('the theme follows the system until one is chosen, and the chart follows wi
   await page.emulateMedia({ colorScheme: 'light' });
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
-  await expect.poll(background).toBe('rgb(244, 242, 240)');
+  await expect.poll(background).toBe('rgb(245, 245, 245)');
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   await expect(page.getByTestId('total-krw')).toBeVisible();
   await page.screenshot({ path: 'test-results/light-holdings.png' });
@@ -497,18 +497,18 @@ test('the theme follows the system until one is chosen, and the chart follows wi
   await page.screenshot({ path: 'test-results/light-chart.png' });
 
   await page.emulateMedia({ colorScheme: 'dark' }); // the system changes while the page is open
-  await expect(panel).toHaveCSS('background-color', 'rgb(23, 26, 32)');
-  await expect.poll(background).toBe('rgb(16, 17, 15)');
+  await expect(panel).toHaveCSS('background-color', 'rgb(25, 25, 25)');
+  await expect.poll(background).toBe('rgb(16, 16, 16)');
   await expect.poll(() => painted(page)).toBe(true);
 
   await page.getByRole('button', { name: '시스템 설정 따르기' }).press('ArrowRight');
   await expect(page.getByRole('button', { name: '라이트 모드' })).toBeFocused();
-  await expect.poll(background).toBe('rgb(244, 242, 240)');
+  await expect.poll(background).toBe('rgb(245, 245, 245)');
   await page.reload(); // a choice outlives the page, whatever the system says
   await expect(page.getByRole('button', { name: '라이트 모드' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await background()).toBe('rgb(244, 242, 240)');
+  expect(await background()).toBe('rgb(245, 245, 245)');
   await page.getByRole('button', { name: '시스템 설정 따르기' }).click();
-  await expect.poll(background).toBe('rgb(16, 17, 15)');
+  await expect.poll(background).toBe('rgb(16, 16, 16)');
 });
 
 test('a phone shows one panel at a time and restores the split when widened', async ({ page }) => {
@@ -564,7 +564,10 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
   await expect(search).toBeFocused();
   await search.fill('naver');
   await expect(found).toHaveCount(1);
+  const naverLogo = 'img[src="/logos/naver.png"]';
+  await expect(found.locator(naverLogo)).toBeVisible();
   await page.getByRole('button', { name: 'NAVER 추가' }).click();
+  await expect.poll(() => watched.locator(naverLogo).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(watched).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'NAVER 추가됨' })).toBeDisabled();
   await search.fill('s&p');
@@ -575,9 +578,18 @@ test('a security is found, watched, charted and removed', async ({ page }) => {
   await expect(watched.first()).toContainText('212,500원');
   await expect(watched.first()).toContainText(/[+-][\d,]+ \([+-]\d+\.\d\d%\)/);
   await expect(watched.nth(1)).toContainText('590.20달러');
+  await expect(watched.nth(1).locator('img')).toHaveAttribute('src', '/logos/ssga.gif');
 
-  // Not held, and still charts.
-  await watched.getByRole('button', { name: 'NAVER', exact: true }).click();
+  const help = page.getByText('단축키와 사용법');
+  const shortcut = page.getByText('다른 패널에서 이동', { exact: false });
+  await expect(shortcut).toBeHidden();
+  await help.click();
+  await expect(shortcut).toBeVisible();
+  await help.click();
+
+  // The quote and name open the same chart. The drag handle and heart are separate.
+  await expect(watched.getByRole('button', { name: 'NAVER', exact: true })).toHaveAccessibleDescription(/035420.*212,500원/);
+  await watched.first().getByText('212,500원', { exact: true }).click();
   await expect(page.getByTestId('chart-title')).toContainText('NAVER');
   await expect(page.locator('.dv-tab', { hasText: '차트' })).toHaveClass(/dv-active-tab/);
   await expect(watched.getByRole('button', { name: 'NAVER', exact: true })).toHaveAttribute('aria-current', 'true');
@@ -640,8 +652,33 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await expect(study('sma:20')).toBeVisible();
 
   await page.getByRole('button', { name: '지표', exact: true }).click();
+  const ma60 = window.getByRole('group', { name: 'MA 60 색상', exact: true });
+  const sky = ma60.getByRole('button', { name: '하늘' });
+  const line60 = study('sma:60').locator('line');
+  await expect(ma60.getByRole('button', { name: '초록' })).toHaveAttribute('aria-pressed', 'true');
+  await sky.click();
+  await expect(sky).toHaveAttribute('aria-pressed', 'true');
+  await expect(line60).toHaveAttribute('stroke', '#0891b2');
+  await expect(line60).toHaveAttribute('stroke-dasharray', '6 4');
+  const width60 = window.getByRole('group', { name: 'MA 60 굵기' });
+  const dash60 = window.getByRole('group', { name: 'MA 60 선 모양' });
+  await width60.getByRole('button', { name: '2px' }).press('ArrowRight');
+  await expect(line60).toHaveAttribute('stroke-width', '3');
+  await dash60.getByRole('button', { name: '점선', exact: true }).click();
+  await expect(line60).toHaveAttribute('stroke-dasharray', '2 2');
+  await dash60.getByRole('button', { name: '실선' }).click();
+  await expect(line60).toHaveAttribute('stroke-dasharray', '');
+  await expect(study('sma:20').locator('line')).toHaveAttribute('stroke-width', '2');
+  await expect(study('sma:20').locator('line')).toHaveAttribute('stroke', '#c98500');
   await window.getByLabel('지표 찾기').fill('볼린저');
   await window.getByRole('button', { name: '볼린저밴드 추가', exact: true }).click();
+  const tones = window.getByRole('group', { name: 'BB 20, 2 색상' });
+  const slate = tones.getByRole('button', { name: '슬레이트' });
+  const sage = tones.getByRole('button', { name: '세이지' });
+  await expect(slate).toHaveAttribute('aria-pressed', 'true');
+  await slate.press('ArrowRight');
+  await expect(sage).toHaveAttribute('aria-pressed', 'true');
+  await expect(study('bb:20:2').locator('line').first()).toHaveAttribute('stroke', '#8db6a5');
   await window.getByLabel('지표 찾기').fill('');
   for (const name of ['RSI', 'MACD', '일목균형표', '거래량 이동평균']) await window.getByRole('button', { name: `${name} 추가`, exact: true }).click();
   const period = window.getByLabel('RSI 기간');
@@ -677,6 +714,13 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
 
   await study('rsi:9').getByRole('button').click();
   await expect(window.getByLabel('RSI 기간')).toBeFocused();
+  await expect(sky).toHaveAttribute('aria-pressed', 'true');
+  await expect(width60.getByRole('button', { name: '3px' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dash60.getByRole('button', { name: '실선' })).toHaveAttribute('aria-pressed', 'true');
+  const row60 = window.locator('[data-key="sma:60"]');
+  await row60.getByRole('button', { name: '단순이동평균 숨기기' }).click();
+  await row60.getByRole('button', { name: '단순이동평균 보이기' }).click();
+  await expect(line60).toHaveAttribute('stroke', '#0891b2');
   await window.getByRole('button', { name: 'RSI 숨기기' }).click();
   await expect(study('rsi:9')).toHaveCount(0);
   await window.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
@@ -693,6 +737,10 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await page.getByRole('button', { name: '지표', exact: true }).click();
   await window.getByRole('button', { name: /^밴드/ }).first().click();
   await expect(study('bb:20:2')).toBeVisible();
+  await expect(sky).toHaveAttribute('aria-pressed', 'true');
+  await expect(line60).toHaveAttribute('stroke-width', '3');
+  await expect(line60).toHaveAttribute('stroke-dasharray', '');
+  await expect(sage).toHaveAttribute('aria-pressed', 'true');
   await window.getByRole('button', { name: '밴드 조합 지우기' }).click();
   await expect(window.getByRole('list', { name: '저장한 조합' }).getByRole('listitem')).toHaveCount(0);
 

@@ -41,3 +41,22 @@ button) and only by following that provider's brand guidelines.
 Each logo's source and terms are listed in
 registry/knowns/lib/knowns/icons/LICENSES.md.
 ```
+
+## 기업 및 ETF 아이콘
+
+`static/logos/`에 각 기업과 운용사의 공식 사이트 아이콘을 원본 형식으로 보관합니다. 관심종목과 검색 결과에서 기업 또는 ETF 운용사를 식별하기 위한 표시이며 각 상표는 해당 권리자에게 귀속됩니다.
+
+| 파일 | 원본 |
+| --- | --- |
+| `samsung.png` | [삼성전자](https://www.samsung.com/etc.clientlibs/samsung/clientlibs/consumer/global/clientlib-common/resources/images/logo-square-letter.png) |
+| `apple.png` | [Apple](https://www.apple.com/apple-touch-icon.png) |
+| `sk-hynix.png` | [SK하이닉스](https://skhynix-prd-data.s3.ap-northeast-2.amazonaws.com/wp-content/uploads/2024/12/ico_favi-150x150.png) |
+| `naver.png` | [NAVER](https://s.pstatic.net/static/www/nFavicon96.png) |
+| `microsoft.ico` | [Microsoft](https://www.microsoft.com/favicon.ico?v2) |
+| `nvidia.ico` | [NVIDIA](https://www.nvidia.com/favicon.ico) |
+| `mirae-asset.ico` | [미래에셋자산운용](https://investments.miraeasset.com/favicon.ico) |
+| `samsung-etf.png` | [Samsung ETF](https://www.samsungetfhk.com/img/favicon.ico) |
+| `vanguard.ico` | [Vanguard](https://investor.vanguard.com/corporate-portal/assets/favicon.ico) |
+| `ishares.ico` | [iShares](https://www.ishares.com/favicon.ico) |
+| `ssga.gif` | [State Street](https://www.ssga.com/favicon.ico) |
+| `invesco.png` | [Invesco](https://www.invesco.com/etc.clientlibs/invesco/clientlibs/main/resources/images/apple-touch-icon.png) |

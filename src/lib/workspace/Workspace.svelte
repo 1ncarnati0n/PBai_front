@@ -154,25 +154,28 @@
 
 <div class="flex h-full max-sm:flex-col-reverse">
   <!-- Toggles each visible panel; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto p-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
+  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl bg-surface p-1 [scrollbar-width:none] sm:my-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
     {#each NAMES as name (name)}
+      {#if name === 'holdings' || name === 'agent'}
+        <span class="mx-2 my-1 h-px shrink-0 bg-border max-sm:hidden" aria-hidden="true"></span>
+      {/if}
       {const on = $derived(phone.current ? name === active : visible.includes(name))}
       <button
-        class="flex h-10 shrink-0 items-center justify-center rounded-md transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
-          ? 'bg-nav-active text-primary'
-          : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'}"
+        class="flex h-10 shrink-0 items-center justify-center rounded-[11px] transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
+          ? 'bg-selected text-accent'
+          : 'text-muted-foreground/85 hover:bg-muted hover:text-foreground'}"
         aria-label={PANELS[name].title}
         aria-current={on ? 'true' : undefined}
         onpointerenter={(e) => e.pointerType !== 'touch' && label(name, e.currentTarget)}
         onpointerleave={() => (hint = null)}
         onfocus={(e) => e.currentTarget.matches(':focus-visible') && label(name, e.currentTarget)}
         onblur={() => (hint = null)}
-        onclick={() => { hint = null; toggle?.(name, on); }}><Icon name={name} size={20} /></button
+        onclick={() => { hint = null; toggle?.(name, on); }}><Icon name={name} size={19} class={name === 'watchlist' && on ? 'fill-current' : ''} /></button
       >
     {/each}
   </nav>
   {#if hint}
-    <span role="tooltip" class="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-background shadow-sm max-sm:-translate-x-1/2 max-sm:-translate-y-full"
+    <span role="tooltip" class="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-surface shadow-sm max-sm:-translate-x-1/2 max-sm:-translate-y-full"
       style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}</span>
   {/if}
   <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pb-1 sm:pr-1" data-testid="workspace"></div>
