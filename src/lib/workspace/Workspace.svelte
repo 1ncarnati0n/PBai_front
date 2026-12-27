@@ -154,7 +154,7 @@
 
 <div class="flex h-full max-sm:flex-col-reverse">
   <!-- Toggles each visible panel; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl bg-surface p-1 [scrollbar-width:none] sm:my-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
+  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl bg-surface p-1 [scrollbar-width:none] sm:my-1 sm:bg-background max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
     {#each NAMES as name (name)}
       {#if name === 'holdings' || name === 'agent'}
         <span class="mx-2 my-1 h-px shrink-0 bg-border max-sm:hidden" aria-hidden="true"></span>
@@ -163,7 +163,7 @@
       <button
         class="flex h-10 shrink-0 items-center justify-center rounded-[11px] transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
           ? 'bg-selected text-accent'
-          : 'text-muted-foreground/85 hover:bg-muted hover:text-foreground'}"
+          : 'text-muted-foreground/85 hover:bg-muted sm:hover:bg-selected/60 hover:text-foreground'}"
         aria-label={PANELS[name].title}
         aria-current={on ? 'true' : undefined}
         onpointerenter={(e) => e.pointerType !== 'touch' && label(name, e.currentTarget)}

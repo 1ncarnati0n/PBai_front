@@ -483,10 +483,12 @@ test('zooming out fetches older history without jumping back to today', async ({
 
 test('the theme follows the system until one is chosen, and the chart follows with it', async ({ page }) => {
   const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const sidebar = page.getByRole('navigation', { name: '패널 열기' });
   await page.emulateMedia({ colorScheme: 'light' });
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
   await expect.poll(background).toBe('rgb(245, 245, 245)');
+  await expect(sidebar).toHaveCSS('background-color', await background());
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   await expect(page.getByTestId('total-krw')).toBeVisible();
   await page.screenshot({ path: 'test-results/light-holdings.png' });
@@ -499,6 +501,7 @@ test('the theme follows the system until one is chosen, and the chart follows wi
   await page.emulateMedia({ colorScheme: 'dark' }); // the system changes while the page is open
   await expect(panel).toHaveCSS('background-color', 'rgb(25, 25, 25)');
   await expect.poll(background).toBe('rgb(16, 16, 16)');
+  await expect(sidebar).toHaveCSS('background-color', await background());
   await expect.poll(() => painted(page)).toBe(true);
 
   await page.getByRole('button', { name: '시스템 설정 따르기' }).press('ArrowRight');
