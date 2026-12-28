@@ -158,6 +158,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/targets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview whole-share changes at marked prices. No orders or writes. 409 if the snapshot or targets changed */
+        post: operations["previewRebalance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent": {
         parameters: {
             query?: never;
@@ -1165,7 +1182,7 @@ export interface components {
         };
         AssetClassMetric: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "krw_cash" | "us_equity" | "us_etf" | "us_bond_etf" | "usd_cash";
             portfolioWeightPct: string | null;
             trackWeightPct: string | null;
             /** @description Null for a cash class whose balance is missing */
@@ -1173,7 +1190,7 @@ export interface components {
         };
         AssignedClassification: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "us_equity" | "us_etf" | "us_bond_etf";
             code: string;
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
@@ -1717,6 +1734,7 @@ export interface components {
         };
         DriftLine: {
             currentPct: string;
+            defensive: boolean;
             /** @description currentPct - targetPct, in percentage points */
             driftPct: string;
             /** @description The same with leverage counted; differs from currentPct with leveraged funds. Null when a factor is unknown */
@@ -1893,13 +1911,15 @@ export interface components {
         };
         HoldingMetric: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "krw_cash" | "us_equity" | "us_etf" | "us_bond_etf" | "usd_cash";
             avgPrice: string;
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
             dailyProfitLossKrw: string | null;
             dailyProfitLossRatePct: string | null;
+            /** @description Excluded from risky allocation only. Still invested and exposed to FX. */
+            defensive: boolean;
             evaluationKrw: string;
             evaluationNative: string;
             /** @description leverage x value as a share of total assets */
@@ -2231,6 +2251,14 @@ export interface components {
              */
             step: number;
         };
+        PendingTrades: {
+            /** Format: int64 */
+            count: number;
+            /** @description Unsettled won receipts less payments */
+            netKrw: string;
+            /** @description Unsettled dollar receipts less payments, not converted */
+            netUsd: string;
+        };
         PortfolioView: {
             accountId: string;
             accountMasked: string;
@@ -2363,7 +2391,7 @@ export interface components {
         };
         PutClassificationInputBody: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "us_equity" | "us_etf" | "us_bond_etf";
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
         };
@@ -2438,6 +2466,58 @@ export interface components {
             /** @description Alerts the user has seen */
             ids: string[];
         };
+        RebalanceInputBody: {
+            costs: components["schemas"]["TradingCosts"];
+            snapshotId: string;
+            /** Format: int64 */
+            version: number;
+        };
+        RebalanceLine: {
+            afterKrw: string;
+            afterPct: string;
+            beforePct: string;
+            id: string;
+            label: string;
+            note: string;
+            targetPct: string;
+        };
+        RebalancePlan: {
+            /** @description Recomputed after fees when the risk cap is known */
+            capAfter?: components["schemas"]["RiskCap"];
+            cashAfterKrw: string;
+            cashBeforeKrw: string;
+            feesKrw: string;
+            lines: components["schemas"]["RebalanceLine"][];
+            taxKrw: string;
+            totalAfterKrw: string;
+            totalBeforeKrw: string;
+            trades: components["schemas"]["RebalanceTrade"][];
+        };
+        RebalanceTrade: {
+            amountKrw: string;
+            code: string;
+            feeKrw: string;
+            id: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            priceKrw: string;
+            quantity: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            taxKrw: string;
+        };
+        RebalanceView: {
+            /** Format: date-time */
+            asOf: string;
+            capDecision: components["schemas"]["Decision"];
+            costs: components["schemas"]["TradingCosts"];
+            decision: components["schemas"]["Decision"];
+            plan?: components["schemas"]["RebalancePlan"];
+            snapshotId: string;
+            /** Format: int64 */
+            version: number;
+        };
         RecentView: {
             /** @description Finished trading days, oldest first */
             closes: string[];
@@ -2476,16 +2556,29 @@ export interface components {
             unread: number;
         };
         RestSplit: {
+            /** @description FX change on dollar cash flows since settlement */
+            cashFxKrw: string;
             /** @description Commissions, fees and taxes on trades */
             costsKrw: string;
             /** @description After tax */
             dividendsKrw: string;
+            /** @description Difference between the two legs of currency exchanges at booked rates */
+            exchangeKrw: string;
             /** @description After tax */
             interestKrw: string;
             /** @description Deposits less withdrawals */
             netPaidInKrw: string;
-            /** @description Not explained by the record: price moves after a buy or before a sale, trades not settled yet, currency exchange */
+            /** @description Unexplained amount, including rounding and incomplete records */
             restKrw: string;
+            /** @description FX change on gross trade flows since settlement */
+            tradeFxKrw: string;
+            /** @description Price effect of matched trades at the closing FX rate */
+            tradePriceKrw: string;
+            /**
+             * Format: int64
+             * @description Securities whose quantities do not reconcile
+             */
+            unmatched: number;
         };
         RestView: {
             /** @description withheld: split is absent */
@@ -2500,12 +2593,16 @@ export interface components {
             asOf: string;
             /** @description Absent unless asked for */
             benchmark?: components["schemas"]["Benchmark"];
+            /** @description All components except netPaidInKrw add to gainKrw, subtracting costs */
+            breakdown?: components["schemas"]["RestSplit"];
             /** Format: int64 */
             days: number;
             /** @description withheld: every figure is absent */
             decision: components["schemas"]["Decision"];
             gainKrw: string | null;
             netPaidInKrw: string | null;
+            /** @description Current unsettled trade cash flows, excluded from booked amounts */
+            pending: components["schemas"]["PendingTrades"];
             return?: components["schemas"]["MoneyReturn"];
             /** @description Korean day of the first deposit; empty when withheld */
             since: string;
@@ -2546,7 +2643,7 @@ export interface components {
             floorKrw: string;
             /** @description riskyPct is above capPct */
             over: boolean;
-            /** @description Risky assets now; every listed holding counts, bond funds included */
+            /** @description Risky assets now; excluding qualifying short Treasury funds */
             riskyKrw: string;
             riskyPct: string;
             /** @description The share whose crash loss equals maxLossKrw; null without maxLossKrw */
@@ -2875,6 +2972,12 @@ export interface components {
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
         };
+        TradingCosts: {
+            /** @description Percent of turnover, both directions */
+            feePct: string;
+            /** @description Percent of gross sale proceeds, excluding capital gains tax */
+            sellTaxPct: string;
+        };
         UncheckedLimit: {
             label: string;
             underlying: string;
@@ -2889,6 +2992,8 @@ export interface components {
             toPct: string | null;
         };
         UnderlyingGroup: {
+            /** @description Only a group made entirely of qualifying short Treasury funds */
+            defensive: boolean;
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
             grossPct: string | null;
             /** @description An asset such as silver, or a security such as US:RGTI */
@@ -3293,6 +3398,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewRebalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RebalanceInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebalanceView"];
                 };
             };
             /** @description Error */

@@ -1130,6 +1130,23 @@ test('targets are set per asset, drift is shown, and new money goes where it is 
   await expect(page.getByTestId('target-gold')).toContainText('모자람');
   await expect(page.getByTestId('target-US:NVDA')).toContainText('목표에 없음');
 
+  const preview = page.getByTestId('rebalance');
+  await preview.locator('summary').click();
+  await preview.getByLabel('매매 수수료율 (%)').fill('0.1');
+  await preview.getByLabel('매도세율 (%)').fill('0.2');
+  await preview.getByRole('button', { name: '미리 계산하기' }).click();
+  const plan = page.getByTestId('rebalance-result');
+  await expect(plan).toContainText('매도');
+  await expect(plan).toContainText('매수');
+  await expect(plan).toContainText('보유 종목과 가격이 없어');
+  await page.setViewportSize({ width: 1280, height: 1500 });
+  await preview.scrollIntoViewIfNeeded();
+  await preview.screenshot({ path: 'test-results/rebalance.png' });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await preview.getByLabel('매도세율 (%)').fill('0');
+  await expect(plan).toBeHidden();
+  await preview.locator('summary').click();
+
   // Risky assets are already above the cap, so nothing is bought.
   const split = page.getByTestId('contribution');
   await split.getByLabel('금액').fill('1000000');
@@ -1147,6 +1164,11 @@ test('targets are set per asset, drift is shown, and new money goes where it is 
   await expect.poll(() => wide.evaluateAll((all) => all.map((t) => t.scrollWidth <= t.parentElement!.clientWidth))).toEqual([true, true]);
   await page.getByTestId('targets').evaluate((e) => e.scrollIntoView());
   await page.screenshot({ path: 'test-results/targets-phone.png' });
+  await preview.locator('summary').click();
+  await preview.getByRole('button', { name: '미리 계산하기' }).click();
+  await expect(plan).toBeVisible();
+  expect(await plan.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await preview.locator('summary').click();
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // Above the cap: asked first. A reload keeps what was confirmed.
@@ -1479,6 +1501,9 @@ test('the return counts when money went in, and is set against one simple fund',
   const returns = page.getByTestId('returns');
   await expect(returns).toContainText('첫 입금 2025-03-04부터');
   await expect(returns).toContainText('+4,209,440원');
+  const attribution = page.getByTestId('attribution');
+  await expect(attribution).toContainText('배당 (세후)+74,618원');
+  await expect(attribution).toContainText('남은 금액0원');
   await expect(page.getByTestId('return-period')).toHaveText(/^\+\d+\.\d\d%$/);
   // The bars are downloaded once, without being asked for.
   const table = page.getByTestId('benchmark');

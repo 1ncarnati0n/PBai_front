@@ -112,9 +112,13 @@
             <div><dt>배당 (세후)</dt><dd>{krw(rest.split.dividendsKrw, true)}원</dd></div>
             <div><dt>이자 (세후)</dt><dd>{krw(rest.split.interestKrw, true)}원</dd></div>
             <div><dt>낸 수수료 · 세금 (빠짐)</dt><dd>{krw(rest.split.costsKrw)}원</dd></div>
+            <div><dt>매매에 따른 가격 변화</dt><dd>{krw(rest.split.tradePriceKrw, true)}원</dd></div>
+            <div><dt>매매분 환차손익</dt><dd>{krw(rest.split.tradeFxKrw, true)}원</dd></div>
+            <div><dt>달러 현금 변동분 환차손익</dt><dd>{krw(rest.split.cashFxKrw, true)}원</dd></div>
+            <div><dt>환전 차액</dt><dd>{krw(rest.split.exchangeKrw, true)}원</dd></div>
             <div><dt>남은 금액</dt><dd>{krw(rest.split.restKrw, true)}원</dd></div>
           </dl>
-          <p class="mt-1 text-xs text-muted-foreground">남은 금액은 새로 산 뒤나 팔기 전의 가격 변화, 아직 결제되지 않은 거래, 환전 차이입니다.</p>
+          <p class="mt-1 text-xs text-muted-foreground">기장된 거래만 계산합니다. 수량이 맞지 않는 종목과 미결제 거래의 영향, 반올림 차이는 남은 금액에 포함될 수 있습니다.</p>
         {/if}
       {/if}
     </div>

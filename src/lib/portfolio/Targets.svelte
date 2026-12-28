@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Portfolio, TargetsView } from '#lib/api/client.ts';
   import { krw, pct } from '#lib/format.ts';
+  import Rebalance from './Rebalance.svelte';
   import Contribution from './Contribution.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
   import TargetsForm from './TargetsForm.svelte';
@@ -75,6 +76,7 @@
               <tr data-testid="target-{l.id}">
                 <td class="wrap-anywhere">
                   {l.id === 'cash' ? '현금' : l.label}
+                  {#if l.defensive}<span class="block text-xs text-muted-foreground">위험자산 상한 계산에서 제외</span>{/if}
                   {#if !l.targeted}<span class="block text-xs text-muted-foreground @lg:ml-1 @lg:inline">목표에 없음</span>{/if}
                   {#if l.grossPct == null}<span class="block text-xs text-muted-foreground">배수 모름</span>
                   {:else if l.grossPct !== l.currentPct}<span class="block text-xs text-muted-foreground tabular-nums">배수 반영 노출 {pct(l.grossPct)}</span>{/if}
@@ -92,6 +94,9 @@
       {/if}
     </section>
     {#if view.decision.state !== 'withheld'}
+      {#key view}
+        <Rebalance {store} account={view.accountId} snapshotId={data.snapshotId} version={view.version} />
+      {/key}
       <Contribution {store} account={view.accountId} basis="{data.snapshotId} {view.version}" />
     {/if}
   </div>

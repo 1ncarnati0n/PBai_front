@@ -348,9 +348,11 @@
             "enum": [
               "kr_equity",
               "kr_listed_global_etf",
+              "kr_bond_etf",
               "krw_cash",
               "us_equity",
               "us_etf",
+              "us_bond_etf",
               "usd_cash"
             ],
             "type": "string"
@@ -390,8 +392,10 @@
             "enum": [
               "kr_equity",
               "kr_listed_global_etf",
+              "kr_bond_etf",
               "us_equity",
-              "us_etf"
+              "us_etf",
+              "us_bond_etf"
             ],
             "type": "string"
           },
@@ -2109,6 +2113,9 @@
           "currentPct": {
             "type": "string"
           },
+          "defensive": {
+            "type": "boolean"
+          },
           "driftPct": {
             "description": "currentPct - targetPct, in percentage points",
             "type": "string"
@@ -2148,6 +2155,7 @@
           }
         },
         "required": [
+          "defensive",
           "id",
           "label",
           "targeted",
@@ -2615,9 +2623,11 @@
             "enum": [
               "kr_equity",
               "kr_listed_global_etf",
+              "kr_bond_etf",
               "krw_cash",
               "us_equity",
               "us_etf",
+              "us_bond_etf",
               "usd_cash"
             ],
             "type": "string"
@@ -2646,6 +2656,10 @@
               "string",
               "null"
             ]
+          },
+          "defensive": {
+            "description": "Excluded from risky allocation only. Still invested and exposed to FX.",
+            "type": "boolean"
           },
           "evaluationKrw": {
             "type": "string"
@@ -2720,6 +2734,7 @@
           "code",
           "name",
           "currency",
+          "defensive",
           "quantity",
           "avgPrice",
           "lastPrice",
@@ -3737,6 +3752,29 @@
         ],
         "type": "object"
       },
+      "PendingTrades": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "netKrw": {
+            "description": "Unsettled won receipts less payments",
+            "type": "string"
+          },
+          "netUsd": {
+            "description": "Unsettled dollar receipts less payments, not converted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "netKrw",
+          "netUsd"
+        ],
+        "type": "object"
+      },
       "PortfolioView": {
         "additionalProperties": false,
         "properties": {
@@ -4155,8 +4193,10 @@
             "enum": [
               "kr_equity",
               "kr_listed_global_etf",
+              "kr_bond_etf",
               "us_equity",
-              "us_etf"
+              "us_etf",
+              "us_bond_etf"
             ],
             "type": "string"
           },
@@ -4382,6 +4422,209 @@
         ],
         "type": "object"
       },
+      "RebalanceInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "costs": {
+            "$ref": "#/components/schemas/TradingCosts"
+          },
+          "snapshotId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "snapshotId",
+          "version",
+          "costs"
+        ],
+        "type": "object"
+      },
+      "RebalanceLine": {
+        "additionalProperties": false,
+        "properties": {
+          "afterKrw": {
+            "type": "string"
+          },
+          "afterPct": {
+            "type": "string"
+          },
+          "beforePct": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "targetPct": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "targetPct",
+          "beforePct",
+          "afterPct",
+          "afterKrw",
+          "note"
+        ],
+        "type": "object"
+      },
+      "RebalancePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "capAfter": {
+            "$ref": "#/components/schemas/RiskCap",
+            "description": "Recomputed after fees when the risk cap is known"
+          },
+          "cashAfterKrw": {
+            "type": "string"
+          },
+          "cashBeforeKrw": {
+            "type": "string"
+          },
+          "feesKrw": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RebalanceLine"
+            },
+            "type": "array"
+          },
+          "taxKrw": {
+            "type": "string"
+          },
+          "totalAfterKrw": {
+            "type": "string"
+          },
+          "totalBeforeKrw": {
+            "type": "string"
+          },
+          "trades": {
+            "items": {
+              "$ref": "#/components/schemas/RebalanceTrade"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "trades",
+          "lines",
+          "cashBeforeKrw",
+          "cashAfterKrw",
+          "totalBeforeKrw",
+          "totalAfterKrw",
+          "feesKrw",
+          "taxKrw"
+        ],
+        "type": "object"
+      },
+      "RebalanceTrade": {
+        "additionalProperties": false,
+        "properties": {
+          "amountKrw": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "feeKrw": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "market": {
+            "enum": [
+              "KR",
+              "US"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceKrw": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "type": "string"
+          },
+          "taxKrw": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "market",
+          "code",
+          "name",
+          "side",
+          "quantity",
+          "priceKrw",
+          "amountKrw",
+          "feeKrw",
+          "taxKrw"
+        ],
+        "type": "object"
+      },
+      "RebalanceView": {
+        "additionalProperties": false,
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "capDecision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "costs": {
+            "$ref": "#/components/schemas/TradingCosts"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/RebalancePlan"
+          },
+          "snapshotId": {
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "snapshotId",
+          "version",
+          "asOf",
+          "decision",
+          "capDecision",
+          "costs"
+        ],
+        "type": "object"
+      },
       "RecentView": {
         "additionalProperties": false,
         "properties": {
@@ -4476,12 +4719,20 @@
       "RestSplit": {
         "additionalProperties": false,
         "properties": {
+          "cashFxKrw": {
+            "description": "FX change on dollar cash flows since settlement",
+            "type": "string"
+          },
           "costsKrw": {
             "description": "Commissions, fees and taxes on trades",
             "type": "string"
           },
           "dividendsKrw": {
             "description": "After tax",
+            "type": "string"
+          },
+          "exchangeKrw": {
+            "description": "Difference between the two legs of currency exchanges at booked rates",
             "type": "string"
           },
           "interestKrw": {
@@ -4493,8 +4744,21 @@
             "type": "string"
           },
           "restKrw": {
-            "description": "Not explained by the record: price moves after a buy or before a sale, trades not settled yet, currency exchange",
+            "description": "Unexplained amount, including rounding and incomplete records",
             "type": "string"
+          },
+          "tradeFxKrw": {
+            "description": "FX change on gross trade flows since settlement",
+            "type": "string"
+          },
+          "tradePriceKrw": {
+            "description": "Price effect of matched trades at the closing FX rate",
+            "type": "string"
+          },
+          "unmatched": {
+            "description": "Securities whose quantities do not reconcile",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -4502,6 +4766,11 @@
           "dividendsKrw",
           "interestKrw",
           "costsKrw",
+          "tradePriceKrw",
+          "tradeFxKrw",
+          "cashFxKrw",
+          "exchangeKrw",
+          "unmatched",
           "restKrw"
         ],
         "type": "object"
@@ -4534,6 +4803,10 @@
             "$ref": "#/components/schemas/Benchmark",
             "description": "Absent unless asked for"
           },
+          "breakdown": {
+            "$ref": "#/components/schemas/RestSplit",
+            "description": "All components except netPaidInKrw add to gainKrw, subtracting costs"
+          },
           "days": {
             "format": "int64",
             "type": "integer"
@@ -4553,6 +4826,10 @@
               "string",
               "null"
             ]
+          },
+          "pending": {
+            "$ref": "#/components/schemas/PendingTrades",
+            "description": "Current unsettled trade cash flows, excluded from booked amounts"
           },
           "return": {
             "$ref": "#/components/schemas/MoneyReturn"
@@ -4575,7 +4852,8 @@
           "decision",
           "netPaidInKrw",
           "totalKrw",
-          "gainKrw"
+          "gainKrw",
+          "pending"
         ],
         "type": "object"
       },
@@ -4674,7 +4952,7 @@
             "type": "boolean"
           },
           "riskyKrw": {
-            "description": "Risky assets now; every listed holding counts, bond funds included",
+            "description": "Risky assets now; excluding qualifying short Treasury funds",
             "type": "string"
           },
           "riskyPct": {
@@ -5692,6 +5970,26 @@
         ],
         "type": "object"
       },
+      "TradingCosts": {
+        "additionalProperties": false,
+        "properties": {
+          "feePct": {
+            "description": "Percent of turnover, both directions",
+            "pattern": "^[0-9]{1,2}([.][0-9]{1,4})?$",
+            "type": "string"
+          },
+          "sellTaxPct": {
+            "description": "Percent of gross sale proceeds, excluding capital gains tax",
+            "pattern": "^[0-9]{1,2}([.][0-9]{1,4})?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feePct",
+          "sellTaxPct"
+        ],
+        "type": "object"
+      },
       "UncheckedLimit": {
         "additionalProperties": false,
         "properties": {
@@ -5750,6 +6048,10 @@
       "UnderlyingGroup": {
         "additionalProperties": false,
         "properties": {
+          "defensive": {
+            "description": "Only a group made entirely of qualifying short Treasury funds",
+            "type": "boolean"
+          },
           "grossPct": {
             "description": "Sum of |factor| x value as a share of total assets; null when a factor is unknown",
             "type": [
@@ -5786,6 +6088,7 @@
           }
         },
         "required": [
+          "defensive",
           "id",
           "label",
           "valueKrw",
@@ -6486,6 +6789,58 @@
           }
         },
         "summary": "How to split money over what is short of its target, without selling; saves and orders nothing",
+        "tags": [
+          "targets"
+        ]
+      }
+    },
+    "/api/v1/accounts/{account}/targets/preview": {
+      "post": {
+        "operationId": "previewRebalance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebalanceInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebalanceView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Preview whole-share changes at marked prices. No orders or writes. 409 if the snapshot or targets changed",
         "tags": [
           "targets"
         ]

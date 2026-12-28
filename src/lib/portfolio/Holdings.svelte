@@ -24,6 +24,8 @@
   const ASSET_CLASS: Record<AssetClass, string> = {
     kr_equity: '국내 주식',
     kr_listed_global_etf: '국내 상장 해외 ETF',
+    kr_bond_etf: '국내 상장 채권 ETF',
+    us_bond_etf: '미국 상장 채권 ETF',
     krw_cash: '원화 현금',
     us_equity: '미국 주식',
     us_etf: '미국 ETF',
@@ -35,6 +37,8 @@
     us_equity: 'var(--color-part-1)',
     kr_listed_global_etf: 'var(--color-part-2)',
     us_etf: 'var(--color-part-2)',
+    kr_bond_etf: 'var(--color-part-3)',
+    us_bond_etf: 'var(--color-part-3)',
     krw_cash: 'var(--color-part-rest)',
     usd_cash: 'var(--color-part-rest)'
   };
@@ -117,7 +121,7 @@
     </div>
     <ShareBar parts={t.assetClasses.map((a) => ({ id: a.assetClass, label: ASSET_CLASS[a.assetClass], pct: a.trackWeightPct, color: PART[a.assetClass] }))} />
     <ul class="mt-2.5 space-y-1">
-      {#each t.assetClasses as a (a.assetClass)}
+      {#each t.assetClasses.filter((a) => !a.assetClass.endsWith('_bond_etf') || a.valueKrw !== '0') as a (a.assetClass)}
         <li class="flex items-center gap-2 tabular-nums">
           <span class="size-2 shrink-0 rounded-[3px]" style:background={PART[a.assetClass]} aria-hidden="true"></span>
           <span class="flex-1 text-muted-foreground">{ASSET_CLASS[a.assetClass]}</span>

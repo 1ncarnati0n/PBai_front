@@ -25,6 +25,7 @@
   /* Parts of a whole. Checked for colour blindness and contrast on the card. */
   --color-part-1: #199e70;
   --color-part-2: #9085e9;
+  --color-part-3: #38bdf8;
   --color-part-rest: #71717a;
 
   --color-up: var(--color-red-400);
@@ -57,6 +58,7 @@
   --color-selected: #e8e8e8;
   --color-part-1: #0f8a5f;
   --color-part-2: #7c6ee0;
+  --color-part-3: #0369a1;
   --color-part-rest: #8a8a92;
   --color-up: #b91c1c;
   --color-down: #1d4ed8;
