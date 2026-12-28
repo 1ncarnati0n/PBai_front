@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Minutes from './Minutes.svelte';
+  let intraday = $state(false);
   import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount } from 'svelte';
   import {
@@ -656,7 +658,8 @@
   </span>
 {/snippet}
 
-<div class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
+<div class="relative h-full">
+<div inert={intraday && !!store.security} class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
   {#if store.security}
     <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2 py-2 @max-[22rem]:px-1 @lg:px-4">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 @max-4xl:basis-full">
@@ -674,6 +677,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-0.5 @max-4xl:w-full @max-xl:gap-0" role="toolbar" aria-label="차트 도구">
         {#if data}
+          <button class="btn hidden min-h-8 px-2 text-muted-foreground @xl:inline-flex" onclick={() => intraday = true}>1분</button>
           <div class="flex" role="group" aria-label="봉 주기">
             {#each INTERVALS as choice (choice.id)}
               <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7 aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground"
@@ -886,6 +890,7 @@
 
   {#if data}
     <div class="flex flex-wrap items-center gap-x-2 border-t border-border px-2 py-1 text-xs">
+      <button class="btn px-2 text-muted-foreground @xl:hidden" onclick={() => intraday = true}>1분</button>
       <div class="flex" role="group" aria-label="보이는 기간">
         {#each SPANS[data.interval] as choice (choice[0])}
           <button class="btn px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-accent" aria-pressed={span === choice[0]} onclick={() => chooseSpan(choice)}>{choice[0]}</button>
@@ -911,4 +916,10 @@
       >
     </footer>
   {/if}
+</div>
+{#if intraday && store.security}
+  {#key store.security.market + store.security.code}
+    <Minutes api={store.api} security={store.security} close={() => intraday = false} />
+  {/key}
+{/if}
 </div>

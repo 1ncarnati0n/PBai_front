@@ -1306,6 +1306,11 @@ test('securities are compared over the days they share, and a reload keeps the c
   // 90 bars of one hold all of them to its first day.
   await expect(page.getByText(/KODEX 미국나스닥100\(H\) 자료가 .* 모두 그날부터 견줍니다/)).toBeVisible();
   await expect(rows.first()).toContainText(/[+-]\d+\.\d\d%/);
+  const factors = page.getByText('모멘텀 · 위험 · 최소분산 비중');
+  await factors.click();
+  await expect(page.getByRole('table', { name: '팩터 분석' }).locator('tbody tr')).toHaveCount(3);
+  await page.getByLabel('20일과 60일 모두 상승한 종목만 보기').check();
+  await factors.click();
 
   // Everything starts at nought on the first shared day.
   await page.getByTestId('compare-chart').focus();
@@ -1691,6 +1696,37 @@ test('a backtest is run, compared, kept, and judged by how many were tried', asy
   await page.screenshot({ path: 'test-results/backtest-phone.png' });
 });
 
+test('minute trades and Korean cash flows use the same chart security', async ({page}) => {
+  await connect(page,E2E_TOKEN);
+  await openPanel(page,'보유');
+  await page.getByRole('button',{name:'삼성전자',exact:true}).first().click();
+  await page.getByRole('button',{name:'1분',exact:true}).click();
+  const panel = page.getByRole('region',{name:'1분봉'});
+  await expect(panel).toContainText('거래량');
+  await expect(panel.getByTestId('trade')).toContainText('최근 체결');
+  await page.screenshot({path:'test-results/minutes.png'});
+  await panel.getByRole('button',{name:'기존 차트로'}).click();
+  await expect(panel).toHaveCount(0);
+  await openPanel(page,'백테스트');
+  const form = page.getByRole('form', { name: '백테스트 설정' });
+  const download = page.getByRole('button', { name: '자료 내려받기' });
+  await expect(form.or(download)).toBeVisible();
+  if (await download.isVisible()) await download.click();
+  await form.getByLabel(/국내 종목 · 월 적립/).check();
+  await form.getByLabel('국내 종목 코드').fill('005930');
+  await form.getByLabel('국내 비중').fill('20');
+  await form.getByLabel('미국 주식',{exact:true}).fill('40');
+  await form.getByLabel('월 적립금',{exact:true}).fill('100000');
+  await form.getByLabel('환전 비용',{exact:true}).fill('0.2');
+  await form.getByLabel('연 운용 보수',{exact:true}).fill('0.1');
+  await form.getByRole('button',{name:'돌려 보기'}).click();
+  const result=page.getByTestId('backtest-result');
+  await expect(result.getByRole('heading')).toContainText('국내 005930 20%');
+  await expect(result).toContainText('세후 잔액');
+  await expect(result).toContainText('납입 원금');
+  await expect(result).toContainText('거래·환전 비용 2배');
+});
+
 test('a strategy is written down, tested, followed on paper, and given up with a reason', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await openPanel(page, '전략');
@@ -1756,6 +1792,12 @@ test('a candidate from papers is taken to the form with its sources, and one fro
   await expect(research.getByRole('button', { name: '새 자료 3개에서 후보 찾기' })).toBeEnabled(); // the invented agent read nothing for good
 
   const good = research.getByRole('article', { name: '지어낸 후보: 추세로 줄이기' });
+  await good.getByText('판단 기록 0건').click();
+  await good.getByLabel('판단 근거').fill('근거 자료 추가 확인');
+  await good.getByRole('button', {name:'보류', exact:true}).click();
+  await expect(good.getByText('판단 기록 1건 · 보류')).toBeVisible();
+  await expect(good).toContainText('근거 자료 추가 확인');
+  await good.getByText('판단 기록 1건 · 보류').click();
   await expect(good.getByRole('link')).toHaveAttribute('href', /.+/);
   await page.screenshot({ path: 'test-results/research.png' });
   await page.setViewportSize({ width: 390, height: 800 });

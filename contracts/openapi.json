@@ -503,6 +503,26 @@
         ],
         "type": "object"
       },
+      "BacktestCash": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "type": "string"
+          },
+          "paid": {
+            "type": "string"
+          },
+          "profit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paid",
+          "end",
+          "profit"
+        ],
+        "type": "object"
+      },
       "BacktestDataView": {
         "additionalProperties": false,
         "properties": {
@@ -612,6 +632,35 @@
         ],
         "type": "object"
       },
+      "BacktestPlan": {
+        "additionalProperties": false,
+        "properties": {
+          "exchangePct": {
+            "type": "string"
+          },
+          "expensePct": {
+            "type": "string"
+          },
+          "koreaCode": {
+            "maxLength": 6,
+            "type": "string"
+          },
+          "koreaPct": {
+            "type": "string"
+          },
+          "monthlyKrw": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "koreaCode",
+          "koreaPct",
+          "monthlyKrw",
+          "exchangePct",
+          "expensePct"
+        ],
+        "type": "object"
+      },
       "BacktestRun": {
         "additionalProperties": false,
         "properties": {
@@ -623,6 +672,9 @@
             "$ref": "#/components/schemas/BacktestFigures",
             "description": "After trading costs only"
           },
+          "cash": {
+            "$ref": "#/components/schemas/BacktestCash"
+          },
           "id": {
             "enum": [
               "strategy",
@@ -633,6 +685,10 @@
             "type": "string"
           },
           "label": {
+            "type": "string"
+          },
+          "stressPct": {
+            "description": "After-tax CAGR with twice the trading and exchange fees",
             "type": "string"
           },
           "values": {
@@ -687,6 +743,9 @@
             "description": "On dividends and interest",
             "type": "string"
           },
+          "plan": {
+            "$ref": "#/components/schemas/BacktestPlan"
+          },
           "rebalance": {
             "description": "When weights are brought back",
             "enum": [
@@ -712,12 +771,12 @@
             "type": "integer"
           },
           "weights": {
-            "description": "Adds up to 100",
+            "description": "Adds up to 100 with plan.koreaPct",
             "items": {
               "$ref": "#/components/schemas/BacktestWeight"
             },
             "maxItems": 4,
-            "minItems": 1,
+            "minItems": 0,
             "type": "array"
           }
         },
@@ -1062,6 +1121,36 @@
         ],
         "type": "object"
       },
+      "CandidateReview": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "candidateId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "study",
+              "hold",
+              "discard"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidateId",
+          "at",
+          "verdict",
+          "reason"
+        ],
+        "type": "object"
+      },
       "CandidateView": {
         "additionalProperties": false,
         "properties": {
@@ -1086,6 +1175,12 @@
           "id": {
             "type": "string"
           },
+          "invented": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -1097,6 +1192,12 @@
             "description": "Why it was screened out; empty when it passed",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateReview"
             },
             "type": "array"
           },
@@ -1117,6 +1218,7 @@
           }
         },
         "required": [
+          "reviews",
           "id",
           "runId",
           "at",
@@ -1481,6 +1583,10 @@
             "description": "Who supplied and adjusted the prices: mock, toss or kis",
             "type": "string"
           },
+          "rawBarSetId": {
+            "description": "Matching original daily series, empty on legacy captures",
+            "type": "string"
+          },
           "sma": {
             "items": {
               "$ref": "#/components/schemas/SMALine"
@@ -1501,6 +1607,7 @@
           }
         },
         "required": [
+          "rawBarSetId",
           "totalBars",
           "firstDate",
           "depth",
@@ -1649,6 +1756,9 @@
           },
           "endClose": {
             "type": "string"
+          },
+          "factors": {
+            "$ref": "#/components/schemas/Factors"
           },
           "firstDate": {
             "description": "First stored date",
@@ -2272,6 +2382,34 @@
         ],
         "type": "object"
       },
+      "Factors": {
+        "additionalProperties": false,
+        "properties": {
+          "drawdown": {
+            "type": "string"
+          },
+          "momentum20": {
+            "type": "string"
+          },
+          "momentum60": {
+            "type": "string"
+          },
+          "volatility": {
+            "type": "string"
+          },
+          "weight": {
+            "description": "Minimum variance share in percent, only for one currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "momentum20",
+          "momentum60",
+          "volatility",
+          "drawdown"
+        ],
+        "type": "object"
+      },
       "Gain": {
         "additionalProperties": false,
         "properties": {
@@ -2498,7 +2636,9 @@
           "provider": {
             "enum": [
               "public",
-              "mock"
+              "mock",
+              "toss",
+              "kis"
             ],
             "type": "string"
           },
@@ -3422,6 +3562,116 @@
           "netPct",
           "leveraged",
           "unknown"
+        ],
+        "type": "object"
+      },
+      "Minute": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "close": {
+            "type": "string"
+          },
+          "high": {
+            "type": "string"
+          },
+          "low": {
+            "type": "string"
+          },
+          "open": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "type": "object"
+      },
+      "MinuteView": {
+        "additionalProperties": false,
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/Minute"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "market": {
+            "enum": [
+              "KR",
+              "US"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "mock",
+              "toss",
+              "kis"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "market",
+          "code",
+          "provider",
+          "bars",
+          "asOf"
+        ],
+        "type": "object"
+      },
+      "ModelEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "invented": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "passed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "registered": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reviewed": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "invented",
+          "total",
+          "passed",
+          "registered",
+          "reviewed"
         ],
         "type": "object"
       },
@@ -4666,6 +4916,12 @@
             },
             "type": "array"
           },
+          "evaluations": {
+            "items": {
+              "$ref": "#/components/schemas/ModelEvaluation"
+            },
+            "type": "array"
+          },
           "lastNone": {
             "description": "Why the latest search proposed nothing, in the agent's words; empty when it did",
             "type": "string"
@@ -4705,6 +4961,7 @@
           }
         },
         "required": [
+          "evaluations",
           "papers",
           "total",
           "unread",
@@ -4874,6 +5131,29 @@
         "required": [
           "current",
           "note"
+        ],
+        "type": "object"
+      },
+      "ReviewInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "study",
+              "hold",
+              "discard"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict",
+          "reason"
         ],
         "type": "object"
       },
@@ -8541,6 +8821,62 @@
         ]
       }
     },
+    "/api/v1/minutes/{market}/{code}": {
+      "get": {
+        "operationId": "getMinutes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "market",
+            "required": true,
+            "schema": {
+              "enum": [
+                "KR",
+                "US"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Security code; upper-cased",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "Security code; upper-cased",
+              "pattern": "^[A-Za-z0-9.-]{1,16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinuteView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Recent unadjusted one-minute candles, oldest first",
+        "tags": [
+          "charts"
+        ]
+      }
+    },
     "/api/v1/portfolio": {
       "get": {
         "operationId": "getPortfolio",
@@ -8841,6 +9177,57 @@
           }
         },
         "summary": "Have the agent read what is new and propose. Returns at once with the agent's run; may cost money. Registers nothing",
+        "tags": [
+          "research"
+        ]
+      }
+    },
+    "/api/v1/research/candidates/{id}/reviews": {
+      "post": {
+        "operationId": "reviewCandidate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Record a decision and reason without changing the strategy",
         "tags": [
           "research"
         ]

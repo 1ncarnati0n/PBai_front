@@ -3,7 +3,7 @@
   import { createChart, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi } from 'lightweight-charts';
   import type { Backtest } from '#lib/api/client.ts';
   import { COLORS, DASHES, frame } from '#lib/charts/colors.ts';
-  import { num, pct } from '#lib/format.ts';
+  import { krw, num, pct } from '#lib/format.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import Segmented from '#lib/ui/Segmented.svelte';
   import { describe } from './draft.ts';
@@ -79,6 +79,18 @@
             {/each}
           </tr>
         {/each}
+        {#if tax === 'afterTax' && view.runs[0]?.stressPct != null}
+          <tr class="text-right"><td class="text-left">거래·환전 비용 2배 시 연 수익률</td>
+            {#each view.runs as r (r.id)}<td>{pct(r.stressPct!, true)}</td>{/each}
+          </tr>
+          {#if view.runs[0]?.cash}
+            {#each ['paid', 'end', 'profit'] as key (key)}
+              <tr class="text-right"><td class="text-left">{key === 'paid' ? '납입 원금' : key === 'end' ? '세후 잔액' : '세후 손익'}</td>
+                {#each view.runs as r (r.id)}<td class="tabular-nums">{krw(r.cash![key as 'paid' | 'end' | 'profit'], key === 'profit')}원</td>{/each}
+              </tr>
+            {/each}
+          {/if}
+        {/if}
       </tbody>
     </table>
   </div>

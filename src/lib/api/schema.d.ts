@@ -657,6 +657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/minutes/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent unadjusted one-minute candles, oldest first */
+        get: operations["getMinutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -772,6 +789,23 @@ export interface paths {
         put?: never;
         /** Have the agent read what is new and propose. Returns at once with the agent's run; may cost money. Registers nothing */
         post: operations["findCandidates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research/candidates/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a decision and reason without changing the strategy */
+        post: operations["reviewCandidate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1216,6 +1250,11 @@ export interface components {
             note: string;
             to: string;
         };
+        BacktestCash: {
+            end: string;
+            paid: string;
+            profit: string;
+        };
         BacktestDataView: {
             /** @description What can be held; empty until data is downloaded */
             assets: components["schemas"]["BacktestAssetView"][];
@@ -1257,14 +1296,24 @@ export interface components {
             worstYear: string;
             worstYearPct: string;
         };
+        BacktestPlan: {
+            exchangePct: string;
+            expensePct: string;
+            koreaCode: string;
+            koreaPct: string;
+            monthlyKrw: string;
+        };
         BacktestRun: {
             /** @description With tax each year, and on selling everything at the end */
             afterTax: components["schemas"]["BacktestFigures"];
             /** @description After trading costs only */
             beforeTax: components["schemas"]["BacktestFigures"];
+            cash?: components["schemas"]["BacktestCash"];
             /** @enum {string} */
             id: "strategy" | "left_alone" | "equal" | "us_stock";
             label: string;
+            /** @description After-tax CAGR with twice the trading and exchange fees */
+            stressPct?: string;
             /** @description Before tax, 100 at the start, one per date */
             values: string[];
         };
@@ -1286,6 +1335,7 @@ export interface components {
             gainsTaxPct: string;
             /** @description On dividends and interest */
             incomeTaxPct: string;
+            plan?: components["schemas"]["BacktestPlan"];
             /**
              * @description When weights are brought back
              * @enum {string}
@@ -1300,7 +1350,7 @@ export interface components {
              * @description At each month's end, hold bills instead of any asset at or below its average over this many month ends; 0 is off
              */
             trendMonths: number;
-            /** @description Adds up to 100 */
+            /** @description Adds up to 100 with plan.koreaPct */
             weights: components["schemas"]["BacktestWeight"][];
         };
         BacktestSummary: {
@@ -1397,6 +1447,14 @@ export interface components {
             label: string;
             targetPct: string;
         };
+        CandidateReview: {
+            /** Format: date-time */
+            at: string;
+            candidateId: string;
+            reason: string;
+            /** @enum {string} */
+            verdict: "study" | "hold" | "discard";
+        };
         CandidateView: {
             /** @description Why it may not */
             against: string;
@@ -1406,11 +1464,14 @@ export interface components {
             /** @description Why it should work */
             hypothesis: string;
             id: string;
+            invented?: boolean;
+            model?: string;
             name: string;
             /** @description No cited source has been reviewed */
             preprintOnly: boolean;
             /** @description Why it was screened out; empty when it passed */
             problems: string[];
+            reviews: components["schemas"]["CandidateReview"][];
             /** @description Of the agent, to see what was sent */
             runId: string;
             spec: components["schemas"]["BacktestSpec"];
@@ -1545,6 +1606,8 @@ export interface components {
             market: "KR" | "US";
             /** @description Who supplied and adjusted the prices: mock, toss or kis */
             provider: string;
+            /** @description Matching original daily series, empty on legacy captures */
+            rawBarSetId: string;
             sma: components["schemas"]["SMALine"][];
             /** @enum {string} */
             source: "mock" | "live";
@@ -1600,6 +1663,7 @@ export interface components {
              */
             days: number;
             endClose: string;
+            factors?: components["schemas"]["Factors"];
             /** @description First stored date */
             firstDate: string;
             /** @description Last stored date with a finished bar */
@@ -1804,6 +1868,14 @@ export interface components {
             source: string;
             value: string;
         };
+        Factors: {
+            drawdown: string;
+            momentum20: string;
+            momentum60: string;
+            volatility: string;
+            /** @description Minimum variance share in percent, only for one currency */
+            weight?: string;
+        };
         Gain: {
             /**
              * Format: date-time
@@ -1877,7 +1949,7 @@ export interface components {
             key: string;
             lastDate: string;
             /** @enum {string} */
-            provider: "public" | "mock";
+            provider: "public" | "mock" | "toss" | "kis";
             setId: string;
             source: string;
         };
@@ -2156,6 +2228,37 @@ export interface components {
             netPct: string | null;
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
+        };
+        Minute: {
+            /** Format: date-time */
+            at: string;
+            close: string;
+            high: string;
+            low: string;
+            open: string;
+            volume: string;
+        };
+        MinuteView: {
+            /** Format: date-time */
+            asOf: string;
+            bars: components["schemas"]["Minute"][];
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @enum {string} */
+            provider: "mock" | "toss" | "kis";
+        };
+        ModelEvaluation: {
+            invented: boolean;
+            model: string;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            registered: number;
+            /** Format: int64 */
+            reviewed: number;
+            /** Format: int64 */
+            total: number;
         };
         MoneyReturn: {
             /** @description Money-weighted return over the whole period, not per year */
@@ -2531,6 +2634,7 @@ export interface components {
         ResearchView: {
             /** @description Latest first, screened-out ones too */
             candidates: components["schemas"]["CandidateView"][];
+            evaluations: components["schemas"]["ModelEvaluation"][];
             /** @description Why the latest search proposed nothing, in the agent's words; empty when it did */
             lastNone: string;
             /**
@@ -2613,6 +2717,11 @@ export interface components {
             current: string;
             /** @description Why */
             note: string;
+        };
+        ReviewInputBody: {
+            reason: string;
+            /** @enum {string} */
+            verdict: "study" | "hold" | "discard";
         };
         Risk: {
             /** @description Now against the highest point on record; 0 at the top, negative below it */
@@ -4564,6 +4673,39 @@ export interface operations {
             };
         };
     };
+    getMinutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinuteView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getPortfolio: {
         parameters: {
             query?: never;
@@ -4824,6 +4966,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    reviewCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
                 };
             };
             /** @description Error */

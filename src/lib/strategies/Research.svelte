@@ -42,6 +42,11 @@
       busy = '';
     }
   }
+  const decisions = { study: '추가 검토', hold: '보류', discard: '기각' } as const;
+  async function review(id: string, form: HTMLFormElement, verdict: keyof typeof decisions) {
+    const reason = String(new FormData(form).get('reason') ?? '').trim();
+    if (!busy && reason && await ask('review', () => api.POST('/api/v1/research/candidates/{id}/reviews', { params: { path: { id } }, body: { verdict, reason } }))) form.reset();
+  }
   export const read = () => ask('read', () => api.GET('/api/v1/research'));
 
   async function search() {
@@ -94,6 +99,22 @@
       <dt>통하지 않을 까닭</dt><dd>{c.against}</dd>
     </dl>
     {@render cites(c)}
+    <details class="mt-3">
+      <summary class="cursor-pointer">판단 기록 {c.reviews.length}건{c.reviews[0] ? ' · ' + decisions[c.reviews[0].verdict] : ''}</summary>
+      {#each c.reviews as r}
+        <p class="mt-2 break-words"><span class="text-muted-foreground">{day(r.at)} · {decisions[r.verdict]}</span> {r.reason}</p>
+      {/each}
+      <form class="mt-3 flex flex-wrap items-center gap-2" onsubmit={(e) => {
+        e.preventDefault();
+        if (e.submitter instanceof HTMLButtonElement) void review(c.id, e.currentTarget, e.submitter.value as keyof typeof decisions);
+      }}>
+        <input name="reason" class="field min-h-9 min-w-32 flex-1" aria-label="판단 근거" placeholder="근거를 적어 주세요" required maxlength="500" />
+        {#each Object.entries(decisions) as [key, label] (key)}
+          <button type="submit" class="btn btn-outline" value={key} disabled={!!busy}>{label}</button>
+        {/each}
+      </form>
+      <p class="mt-1 text-xs text-muted-foreground">기록은 AI에 보내지 않으며 전략 설정을 바꾸지 않습니다.</p>
+    </details>
     {#if c.strategyId}<p class="mt-3 text-muted-foreground">전략으로 적어 두었습니다.</p>
     {:else}<button class="btn btn-outline mt-3" disabled={blocked} onclick={() => onuse(c)}>전략 양식으로 옮기기</button>{/if}
   </article>
@@ -124,6 +145,15 @@
     {/if}
     {#if view.lastNone}<p class="mt-2">지난번에는 후보가 없었습니다. <span class="text-muted-foreground">AI가 적은 까닭: {view.lastNone}</span></p>{/if}
 
+    {#if view.evaluations.length}
+      <details class="mt-3">
+        <summary class="cursor-pointer">모델별 후보 검증 결과</summary>
+        {#each view.evaluations as e}
+          <p class="mt-2 tabular-nums">{e.invented ? '모의 · ' : ''}{e.model} · 후보 {e.total}개 중 출처와 규칙 통과 {e.passed}개 · 판단 기록 {e.reviewed}개 · 전략 등록 {e.registered}개</p>
+        {/each}
+        <p class="mt-1 text-xs text-muted-foreground">모델을 기록한 최종 후보만 집계합니다. 수익률과 논문 해석의 정확성은 별도로 확인하세요.</p>
+      </details>
+    {/if}
     {#each latest as c (c.id)}{@render candidate(c)}{/each}
     {#if passed.length}<p class="mt-2 text-xs text-muted-foreground">자료가 실제로 있고 문장이 그대로 있는지까지 확인했습니다. AI가 그 뜻을 맞게 읽었는지는 확인하지 못하니 원문을 보세요.</p>{/if}
 

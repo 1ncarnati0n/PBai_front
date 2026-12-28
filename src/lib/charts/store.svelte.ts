@@ -42,6 +42,7 @@ export class ChartStore {
   /** Told when the user changes the settings, to save them. */
   onsettings: (() => void) | undefined;
   #api: Api;
+  get api() { return this.#api; }
   #latest = 0;
   #lineTurn = 0;
   #downloading = $state(0);

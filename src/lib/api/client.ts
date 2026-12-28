@@ -55,5 +55,13 @@ export function createApi(c: Connection) {
       return request;
     }
   });
-  return api;
+  return Object.assign(api, { openTrades: (market: Chart['market'], code: string) => openTrades(c,market,code) });
+}
+
+function openTrades(c: Connection, market: Chart['market'], code: string) {
+  const url = new URL('/api/v1/stream/trades', c.baseUrl || location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const socket = new WebSocket(url);
+  socket.onopen = () => socket.send(JSON.stringify({ token: c.token, market, code }));
+  return socket;
 }
