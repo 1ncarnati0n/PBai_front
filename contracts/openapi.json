@@ -2043,12 +2043,25 @@
             "type": "boolean"
           },
           "last": {
-            "$ref": "#/components/schemas/CaptureRun",
-            "description": "The latest run since the server started; runs are not stored"
+            "$ref": "#/components/schemas/CaptureRun"
+          },
+          "missing": {
+            "description": "Korean calendar days without a finished run since the first available record, up to yesterday",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "next": {
             "format": "date-time",
             "type": "string"
+          },
+          "runs": {
+            "description": "Last 60 finished runs, newest first",
+            "items": {
+              "$ref": "#/components/schemas/CaptureRun"
+            },
+            "type": "array"
           },
           "timeZone": {
             "type": "string"
@@ -2057,7 +2070,9 @@
         "required": [
           "enabled",
           "at",
-          "timeZone"
+          "timeZone",
+          "runs",
+          "missing"
         ],
         "type": "object"
       },
@@ -3016,6 +3031,59 @@
         ],
         "type": "object"
       },
+      "InvestmentNote": {
+        "additionalProperties": false,
+        "properties": {
+          "barSetId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "condition": {
+            "type": "string"
+          },
+          "created": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "market": {
+            "enum": [
+              "KR",
+              "US"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewDate": {
+            "type": "string"
+          },
+          "reviewed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "snapshotId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "snapshotId",
+          "barSetId",
+          "market",
+          "code",
+          "reason",
+          "condition",
+          "reviewDate"
+        ],
+        "type": "object"
+      },
       "LearningView": {
         "additionalProperties": false,
         "properties": {
@@ -3724,6 +3792,70 @@
           "barSetId",
           "kind",
           "points"
+        ],
+        "type": "object"
+      },
+      "NewNote": {
+        "additionalProperties": false,
+        "properties": {
+          "barSetId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 16,
+            "type": "string"
+          },
+          "condition": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "market": {
+            "enum": [
+              "KR",
+              "US"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reviewDate": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "snapshotId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshotId",
+          "barSetId",
+          "market",
+          "code",
+          "reason",
+          "condition",
+          "reviewDate"
+        ],
+        "type": "object"
+      },
+      "NotesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/InvestmentNote"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "notes"
         ],
         "type": "object"
       },
@@ -6764,6 +6896,128 @@
         "tags": [
           "portfolio"
         ]
+      }
+    },
+    "/api/v1/accounts/{account}/notes": {
+      "get": {
+        "operationId": "get-api-v1-accounts-by-account-notes",
+        "parameters": [
+          {
+            "description": "Account id from listAccounts",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "description": "Account id from listAccounts",
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Get API v1 accounts by account notes"
+      },
+      "post": {
+        "operationId": "post-api-v1-accounts-by-account-notes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Post API v1 accounts by account notes"
+      }
+    },
+    "/api/v1/accounts/{account}/notes/{id}/review": {
+      "post": {
+        "operationId": "post-api-v1-accounts-by-account-notes-by-id-review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Post API v1 accounts by account notes by ID review"
       }
     },
     "/api/v1/accounts/{account}/returns": {

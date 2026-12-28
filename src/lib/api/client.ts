@@ -3,6 +3,7 @@ import type { components, paths } from './schema';
 import type { Connection } from './connection';
 
 export type Api = ReturnType<typeof createApi>;
+export type InvestmentNote = components['schemas']['InvestmentNote'];
 export type Health = components['schemas']['HealthOutputBody'];
 export type Portfolio = components['schemas']['PortfolioView'];
 export type ChangeView = components['schemas']['ChangeView'];

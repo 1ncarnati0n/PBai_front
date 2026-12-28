@@ -9,6 +9,7 @@
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { CompareStore } from '#lib/compare/store.svelte.ts';
   import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import { createPanel, PANELS, type PanelName } from './panels';
 
@@ -16,8 +17,9 @@
   const LAYOUT_VERSION = 1;
   const WORKSPACE_ID = 'default';
 
-  let { api, onstatus }: { api: Api; onstatus: (s: string) => void } = $props();
+  let { api, tabHost, onstatus }: { api: Api; tabHost?: HTMLDivElement; onstatus: (s: string) => void } = $props();
   let host: HTMLDivElement;
+  let dock = $state.raw<DockviewApi>();
   let toggle = $state<(name: PanelName, on: boolean) => void>();
   let visible = $state.raw<string[]>([]); // panels not behind another tab
   let active = $state<string>();
@@ -42,12 +44,74 @@
     dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
-    dv.getPanel('chart')?.api.setActive();
+    dv.addPanel({ id: 'today', component: 'today', title: PANELS.today.title, position: { referencePanel: 'chart', direction: 'within', index: 0 } });
+    dv.getPanel('today')?.api.setActive();
   }
+
+  // Keep Dockview's tab nodes, including their focus, drag and close handlers.
+  // Only docked groups share the top bar. Floating windows keep their own title bars.
+  $effect(() => {
+    const dv = dock;
+    const target = tabHost;
+    if (!dv || !target || phone.current) return;
+    const strips = new Map<HTMLElement, { home: HTMLElement; slot: HTMLElement; list: HTMLElement }>();
+    const reveal = (list: Element) => {
+      const tab = list.querySelector<HTMLElement>('.dv-active-tab');
+      if (tab && list.clientWidth && list.scrollWidth > list.clientWidth) {
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    const resize = new ResizeObserver((entries) => entries.forEach(({ target }) => reveal(target)));
+    function restore(strip: HTMLElement) {
+      const entry = strips.get(strip)!;
+      resize.unobserve(entry.list);
+      entry.home.prepend(strip);
+      entry.slot.remove();
+      strips.delete(strip);
+    }
+    const sync = () => {
+      const current = new Set<HTMLElement>();
+      // Match the visual order, including when a new column opens on the left.
+      const groups = dv.groups.filter((g) => g.api.location.type === 'grid' && !g.header.hidden);
+      groups.sort((a, b) => a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      for (const group of groups) {
+        const list = group.model.tabsListElement;
+        const strip = list.closest<HTMLElement>('.dv-tabs-and-actions-container');
+        if (!strip?.parentElement) continue;
+        current.add(strip);
+        if (!strips.has(strip)) {
+          const slot = document.createElement('div');
+          slot.className = 'workspace-tabset';
+          strips.set(strip, { home: strip.parentElement, slot, list });
+          slot.append(strip);
+          resize.observe(list);
+        }
+        const { slot } = strips.get(strip)!;
+        const next = target.children.item(current.size - 1);
+        if (slot !== next) target.insertBefore(slot, next);
+        slot.classList.toggle('is-current', group === dv.activeGroup);
+      }
+      for (const strip of strips.keys()) if (!current.has(strip)) restore(strip);
+    };
+    sync();
+    const layout = dv.onDidLayoutChange(sync);
+    const activeGroup = dv.onDidActiveGroupChange(sync);
+    const panel = dv.onDidActivePanelChange(() => {
+      if (dv.activeGroup) reveal(dv.activeGroup.model.tabsListElement);
+    });
+    return () => {
+      layout.dispose();
+      activeGroup.dispose();
+      panel.dispose();
+      resize.disconnect();
+      for (const strip of strips.keys()) restore(strip);
+    };
+  });
 
   onMount(() => {
     const store = new PortfolioStore(api);
     const chart = new ChartStore(api);
+    const watchlist = new WatchlistStore(api);
     const compare = new CompareStore(api);
     let watchWidth = 340;
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
@@ -85,7 +149,8 @@
       else panel?.api.maximize();
     };
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
-    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, compare, open, showChart, toggleMaximized }) });
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, watchlist, compare, open, showChart, toggleMaximized }) });
+    dock = dv;
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;

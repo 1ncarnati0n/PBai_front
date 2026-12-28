@@ -299,6 +299,122 @@ kbd {
   background: var(--color-background);
 }
 
+/* The title strip stays owned by Dockview. Its outer box must take zero
+   height in the panel measurement while its children fill the app header. */
+.workspace-tabs.dockview-theme-abyss-spaced {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  justify-content: safe center;
+  min-width: 0;
+  height: 36px;
+  margin-inline: 10px;
+  position: relative;
+  color-scheme: inherit;
+  --dv-tab-font-size: 13px;
+  --dv-tab-margin: 0;
+  --dv-spacing-padding: 0px;
+  --dv-group-view-background-color: transparent;
+  --dv-tab-border-radius: 9px;
+  --dv-tab-divider-color: transparent;
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-background-color: transparent;
+  --dv-tab-close-icon-size: 10px;
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-muted-foreground);
+  --dv-icon-hover-background-color: var(--color-selected);
+  --dv-icon-button-background-color: var(--color-selected);
+  --dv-tabs-container-scrollbar-color: var(--color-border);
+}
+.workspace-tabset + .workspace-tabset::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  height: 18px;
+  width: 1px;
+  background: var(--color-border);
+}
+.workspace-tabset {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  height: 100%;
+}
+.workspace-tabset + .workspace-tabset {
+  margin-left: 8px;
+  padding-left: 9px;
+}
+.workspace-tabset .dv-tabs-and-actions-container {
+  display: contents;
+}
+.workspace-tabset .dv-tabs-container {
+  align-items: center;
+  gap: 2px;
+  padding-inline: 2px;
+}
+.workspace-tabset .dv-tab {
+  color: var(--color-muted-foreground);
+  border-radius: 9px;
+  padding: 0 8px 0 12px;
+  height: 32px;
+  font-weight: 500;
+}
+.workspace-tabset .dv-tab:hover,
+.workspace-tabset .dv-active-tab {
+  color: var(--color-foreground);
+  background: var(--color-selected);
+}
+.workspace-tabset.is-current .dv-active-tab {
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 0 0 1px var(--color-border);
+  font-weight: 600;
+}
+.workspace-tabset .dv-default-tab-action {
+  color: var(--color-muted-foreground);
+}
+.workspace-tabset .dv-left-actions-container {
+  align-items: center;
+}
+.workspace-tabset .dv-tabs-overflow-dropdown-default {
+  align-self: center;
+  font-size: 12px;
+}
+.dock .dv-tabs-overflow-container {
+  border-color: var(--color-border);
+  box-shadow: 0 4px 16px rgb(0 0 0 / .1);
+}
+.dock .dv-tabs-overflow-container .dv-tab:hover {
+  background: var(--color-muted);
+}
+.workspace-tabset .dv-default-tab-action:hover {
+  background: var(--color-muted);
+  border-radius: 5px;
+}
+.workspace-tabset .dv-tab:focus-visible {
+  outline: 2px solid var(--color-ring);
+  outline-offset: -2px;
+}
+/* Preserve the watchlist label when the main group needs its overflow menu. */
+.workspace-tabset:first-child:nth-last-child(2):has(.dv-tab:only-child) {
+  flex-shrink: 0;
+}
+@media (40rem <= width < 90rem) {
+  .workspace-tabs.dockview-theme-abyss-spaced {
+    margin-inline: 0;
+  }
+  .workspace-tabset .dv-tab { padding-inline: 7px 4px; }
+}
+@media (40rem <= width < 64rem) {
+  .workspace-tabs.dockview-theme-abyss-spaced {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .workspace-tabs.dockview-theme-abyss-spaced:empty { display: none; }
+}
+@media (width < 40rem) {
+  .workspace-tabs.dockview-theme-abyss-spaced { display: none; }
+}
+
 /* Leave the saved dock tree intact while one group fills a phone screen. */
 @media (width < 40rem) {
   .dock .dv-view:has(.dv-groupview.dv-active-group) {

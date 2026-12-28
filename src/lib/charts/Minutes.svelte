@@ -43,9 +43,12 @@
     let retry: ReturnType<typeof setTimeout>;
     let socket: WebSocket | undefined;
     let delay = 1000;
+    let refreshing = false;
+    let resync = false;
     function reconnect() {
       if (abort.signal.aborted) return;
       status = '체결 재연결 중';
+      resync = true;
       retry = setTimeout(connect, delay);
       delay = Math.min(30000, delay * 2);
     }
@@ -53,8 +56,15 @@
       try {
         socket = api.openTrades(market, code);
         socket.onmessage = ({data}) => {
+          if (abort.signal.aborted) return;
           const tick = JSON.parse(data);
           if (!(+tick.price > 0) || !Number.isFinite(Date.parse(tick.at))) return;
+          if (trade && Date.parse(tick.at) < Date.parse(trade.at)) return;
+          if (resync) {
+            resync = false;
+            clearTimeout(refreshTimer);
+            void refresh();
+          }
           delay = 1000;
           status = '최근 체결';
           trade = tick;
@@ -64,6 +74,8 @@
     }
     // The trade stream may skip ticks. Only broker candles determine OHLCV.
     async function refresh() {
+      if (refreshing || abort.signal.aborted) return;
+      refreshing = true;
       try {
         const {data} = await api.GET('/api/v1/minutes/{market}/{code}', { params: { path: {market, code} }, signal: abort.signal });
         if (abort.signal.aborted) return;
@@ -77,6 +89,7 @@
         latest = data.bars.at(-1)!;
         failed = false;
       } catch { failed = true; }
+      refreshing = false;
       if (!abort.signal.aborted) refreshTimer = setTimeout(refresh, 15000);
     }
     void refresh();

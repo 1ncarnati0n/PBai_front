@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NoteEditor from '#lib/review/NoteEditor.svelte';
   import Minutes from './Minutes.svelte';
   let intraday = $state(false);
   import Dropdown from '#lib/ui/Dropdown.svelte';
@@ -88,7 +89,7 @@
   let hovered = $state<number | null>(null);
   // The chart opens under a mouse that just clicked a name. Until it really
   // moves, that is not a wish to read some past day.
-  let moved = false;
+  let cursorSource: 'idle' | 'pointer' | 'keyboard' = 'idle';
   // Behind another tab the chart has no width, and a range set then is lost.
   let rangeDue = false;
 
@@ -175,7 +176,9 @@
     chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
 
     chart.subscribeCrosshairMove((e) => {
-      if (e.sourceEvent && !moved) {
+      // A repaint can replay the last pointer coordinate after a key press.
+      if (cursorSource === 'keyboard') return;
+      if (e.sourceEvent && cursorSource === 'idle') {
         chart!.clearCrosshairPosition();
         return;
       }
@@ -189,7 +192,6 @@
         if (store.security && !store.data && !store.busy && !store.error) store.select(store.security);
         return showRecent();
       }
-      moved = false;
       leave();
     });
     onScreen.observe(host);
@@ -232,7 +234,7 @@
       ends = [];
       first = pointer = drag = null;
       selected = '';
-      moved = false;
+      cursorSource = 'idle';
     }
     const bars = plotted;
     const currency = d?.currency ?? 'KRW';
@@ -497,7 +499,7 @@
   }
 
   function press(e: PointerEvent) {
-    moved = true;
+    cursorSource = 'pointer';
     pressed = { x: e.clientX, y: e.clientY, on: '' };
     if (tool || e.button) return;
     const [x, y] = inside(e);
@@ -590,6 +592,8 @@
     const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last }[e.key];
     if (to === undefined) return;
     e.preventDefault();
+    cursorSource = 'keyboard';
+    pointer = null;
     const i = Math.max(0, Math.min(last, to));
     const range = chart!.timeScale().getVisibleLogicalRange();
     if (range && (i < range.from || i > range.to)) {
@@ -618,6 +622,7 @@
   }
 
   function leave() {
+    cursorSource = 'idle';
     chart?.clearCrosshairPosition();
     hovered = null;
   }
@@ -666,6 +671,9 @@
         <h3 class="flex min-w-0 items-baseline gap-1.5" data-testid="chart-title">
           <span class="truncate text-base font-semibold tracking-tight" title={store.security.name}>{store.security.name}</span>
           <span class="shrink-0 text-xs text-muted-foreground">{store.security.code}<span class="sr-only"> · {BAR[data?.interval ?? store.settings.interval]}</span></span>
+          {#if data && portfolio.data}
+            <NoteEditor chart={data} api={store.api} store={portfolio} />
+          {/if}
         </h3>
         {#if data && latest}
           <div class="flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums" data-testid="chart-latest" title="{latest.through} · {BAR[data.interval]} · 직전 봉 종가 대비">
@@ -807,7 +815,7 @@
       role="group"
       aria-label="{store.security?.name ?? ''} {BAR[data?.interval ?? store.settings.interval]} {STYLES[style].label} 차트. 왼쪽 · 오른쪽 화살표로 날짜를 옮깁니다."
       tabindex={data ? 0 : -1}
-      onpointermovecapture={(e) => (moved ||= e.movementX !== 0 || e.movementY !== 0)}
+      onpointermovecapture={(e) => { if (e.movementX || e.movementY) cursorSource = 'pointer'; }}
       onpointerdowncapture={press}
       onpointermove={move}
       onpointerup={() => release(true)}

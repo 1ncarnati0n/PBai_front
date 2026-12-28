@@ -1,6 +1,8 @@
 <script lang="ts" module>
   // Drawn for PBai on a 16px grid.
   const PATHS = {
+    today: 'M1.8 7.1 8 1.8l6.2 5.3v6.8H9.8V9.5H6.2v4.4H1.8z',
+    journal: 'M3 2h10v12H3zM1.8 5h2.4M1.8 8h2.4M1.8 11h2.4M6.5 5.5h4M6.5 8.5h3',
     check: 'M2.8 8.2l3.4 3.5L13.4 4',
     plus: 'M3 8h10M8 3v10',
     user: 'M5 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2.5 14a5.5 4 0 0 1 11 0',

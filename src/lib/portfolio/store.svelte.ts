@@ -16,6 +16,8 @@ export const problemText = (e: Problem | undefined, r: Response) =>
 export class PortfolioStore {
   data = $state.raw<Portfolio | null>(null);
   error = $state('');
+  notesRevision = $state(0);
+  holdingsView = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
   /** Whether the server records the account by itself; null until read or when it cannot be read. */
   daily = $state.raw<DailyCapture | null>(null);
   busy = $state(false);
@@ -29,6 +31,14 @@ export class PortfolioStore {
   async open() {
     void this.#readDaily();
     if (!this.data) await this.#run(() => this.#api.GET('/api/v1/portfolio'));
+  }
+
+  /** Pick up automatic records without asking the broker for a new reading. */
+  async readLatest() {
+    const account = this.data?.accountId;
+    if (!account) return this.open();
+    void this.#readDaily();
+    await this.#run(() => this.#api.GET('/api/v1/accounts/{account}/analytics/latest', { params: { path: { account } } }));
   }
 
   /** Asks the broker for a new snapshot. */

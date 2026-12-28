@@ -56,7 +56,7 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
+  const view = $derived(store.holdingsView);
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
@@ -140,7 +140,7 @@
 
   {#if data}
     <div class="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-muted-foreground">
-      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={view} /></span>
+      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={store.holdingsView} /></span>
       <p class="tabular-nums" title={new Date(data.asOf).toLocaleString('ko-KR')}>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p>
       {#if daily}
         <p data-testid="daily-capture">

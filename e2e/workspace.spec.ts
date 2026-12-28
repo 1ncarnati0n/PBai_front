@@ -68,6 +68,7 @@ test('the first run asks for the principles, computes the cap, and keeps every v
   await page.screenshot({ path: 'test-results/principles.png' });
   await page.getByRole('button', { name: '저장하고 시작' }).click();
   await expect(page.getByTestId('layout-status')).toHaveText('기본 레이아웃');
+  await expect(page.getByTestId('today')).toBeVisible();
 
   // Not asked again; client management holds what was saved.
   await page.reload();
@@ -134,10 +135,23 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await expect(page.getByTestId('source')).toHaveText('MOCK');
   const tab = (name: string) => page.locator('.dv-tab', { hasText: name });
   for (const name of ['관심종목', '차트', '보유']) await expect(tab(name)).toBeVisible();
-  // Docked, not stacked: without dockview's stylesheet the tabs fall into one column.
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('tablist')).toHaveCount(2);
+  await expect(page.getByTestId('workspace').getByRole('tablist')).toHaveCount(0);
+  await expect(header.getByRole('tab', { name: /보유/ })).toBeVisible();
+  // Both groups share the same header row.
   const [left, right] = [await tab('관심종목').boundingBox(), await tab('차트').boundingBox()];
   expect(right!.x).toBeGreaterThan(left!.x + 100);
   expect(right!.y).toBe(left!.y);
+  // Center the combined strip on the viewport, even with unequal header controls.
+  for (const width of [1840, 768, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect.poll(() => header.getByRole('tablist').evaluateAll((lists) => {
+      const start = lists[0]!.getBoundingClientRect().left;
+      const end = lists.at(-1)!.getBoundingClientRect().right;
+      return Math.abs((start + end - innerWidth) / 2);
+    })).toBeLessThan(2);
+  }
 
   // Not just any save: the default layout is saved too, moments after it appears.
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/v1/workspaces/default') && !!r.request().postData()?.includes('"activeView":"holdings"'));
@@ -252,7 +266,7 @@ test('a closed panel comes back from the side buttons, and a reload keeps the wi
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
   const tab = page.locator('.dv-tab', { hasText: '관심종목' });
   const side = page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '관심종목' });
-  const groupWidth = async () => (await page.locator('.dv-groupview', { has: tab }).boundingBox())!.width;
+  const groupWidth = async () => (await page.locator('.dv-groupview', { has: page.getByRole('search') }).boundingBox())!.width;
   await expect(side).toHaveAttribute('aria-current', 'true');
   const tip = page.getByRole('tooltip');
   await expect(side).toHaveText('');
@@ -523,6 +537,8 @@ test('a phone shows one panel at a time and restores the split when widened', as
   await expect(search).toBeVisible();
   await page.setViewportSize({ width: 390, height: 820 });
   await open('관심종목');
+  await expect(page.getByRole('banner').getByRole('tablist')).toHaveCount(0);
+  await expect(page.getByTestId('workspace').getByRole('tablist').first()).toBeAttached();
   await expect.poll(() => page.getByRole('banner').evaluate((el) => el.clientHeight)).toBeLessThan(60);
   await expect(search).toBeVisible();
   await expect(chart).toBeHidden();
@@ -572,6 +588,7 @@ test('a phone shows one panel at a time and restores the split when widened', as
   await expect(search).toBeVisible();
   await expect(chart).toBeVisible();
   await expect(page.getByRole('button', { name: '지표 값' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('banner').getByRole('tablist')).toHaveCount(2);
   // Dockview restores the split asynchronously. Read both boxes after the resize.
   const periods = page.getByRole('group', { name: '보이는 기간' });
   await expect(async () => {
@@ -1439,7 +1456,10 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await expect(hint).toHaveCount(0);
   await pickOption(drawing, '수평선 긋기');
   await page.getByTestId('chart').focus();
-  for (const key of ['End', 'Enter']) await page.keyboard.press(key);
+  await page.keyboard.press('End');
+  // A frame may redraw the crosshair between choosing the last bar and confirming it.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await page.keyboard.press('Enter');
   await expect(lines).toHaveCount(3);
   await expect(lines.nth(2)).toHaveText('수평선 73,500');
 
@@ -1697,12 +1717,29 @@ test('a backtest is run, compared, kept, and judged by how many were tried', asy
 });
 
 test('minute trades and Korean cash flows use the same chart security', async ({page}) => {
+  // Drop the first live connection. The replacement must refresh the broker candles immediately.
+  let minuteReads = 0;
+  page.on('request', (req) => { if (req.url().includes('/minutes/KR/005930')) minuteReads++; });
+  await page.addInitScript(() => {
+    const Native = window.WebSocket;
+    let first = true;
+    window.WebSocket = class extends Native {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        if (first && String(url).includes('/stream/trades')) {
+          first = false;
+          this.addEventListener('open', () => setTimeout(() => this.close(), 100));
+        }
+      }
+    };
+  });
   await connect(page,E2E_TOKEN);
   await openPanel(page,'보유');
   await page.getByRole('button',{name:'삼성전자',exact:true}).first().click();
   await page.getByRole('button',{name:'1분',exact:true}).click();
   const panel = page.getByRole('region',{name:'1분봉'});
   await expect(panel).toContainText('거래량');
+  await expect.poll(() => minuteReads).toBeGreaterThanOrEqual(2);
   await expect(panel.getByTestId('trade')).toContainText('최근 체결');
   await page.screenshot({path:'test-results/minutes.png'});
   await panel.getByRole('button',{name:'기존 차트로'}).click();
@@ -1962,4 +1999,44 @@ test('a lesson is asked before it is explained, marked by the server, and help m
   await page.screenshot({ path: 'test-results/lesson-phone.png' });
   await page.getByRole('button', { name: '목록으로' }).click();
   await expect(page.getByTestId('lessons').getByRole('button').nth(0)).toContainText('배우는 중');
+});
+
+test('today keeps the chart evidence and the review across reloads', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '오늘의 점검');
+  const home = page.getByTestId('today');
+  await expect(home).toContainText('총자산');
+  await expect(home).toContainText('자동 기록');
+  await expect(home.getByTestId('today-return')).toContainText('%');
+  await expect(home).toContainText('보유 종목 평가 수익률');
+  await home.getByRole('button', { name: '전체 보유 →' }).click();
+  await page.getByRole('button', { name: '삼성전자', exact: true }).first().click();
+  await expect(page.getByTestId('chart-title')).toContainText('삼성전자');
+  await page.getByRole('button', { name: '판단 노트 쓰기' }).click();
+  const editor = page.getByRole('dialog', { name: '판단 노트' });
+  await editor.getByLabel('판단과 이유').fill('실적 확인 전까지 판단을 보류합니다.');
+  const save = editor.getByRole('button', { name: '노트 저장' });
+  await expect(save).toBeDisabled();
+  await editor.getByLabel('다시 확인할 조건').fill('다음 실적 발표');
+  await editor.getByLabel('재검토 날짜').fill('2025-01-01');
+  await save.click();
+  await expect(editor).toBeHidden();
+  await page.getByRole('button', { name: '시세 새로 받기' }).click();
+  await openPanel(page, '오늘의 점검');
+  const notes = home.getByRole('region', { name: '판단 노트' });
+  await expect(notes).toContainText('재검토 1건');
+  await notes.getByRole('button', { name: '당시 근거 열기' }).click();
+  await expect(notes.getByRole('img', { name: '기록 당시 일봉 추이' })).toBeVisible();
+  await expect(notes).toContainText('당시 총평가');
+  await page.screenshot({ path: 'test-results/today.png' });
+  await notes.getByRole('button', { name: '검토 완료' }).click();
+  await expect(notes).toContainText('검토 완료 ·');
+  await page.reload();
+  await openPanel(page, '오늘의 점검');
+  await expect(notes).toContainText('검토 완료 ·');
+  await expect(notes).toContainText('다음 실적 발표');
+  await page.setViewportSize({ width: 390, height: 820 });
+  await expect(home).toBeVisible();
+  await expect.poll(() => home.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.screenshot({ path: 'test-results/today-mobile.png' });
 });

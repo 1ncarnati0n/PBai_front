@@ -72,6 +72,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 accounts by account notes */
+        get: operations["get-api-v1-accounts-by-account-notes"];
+        put?: never;
+        /** Post API v1 accounts by account notes */
+        post: operations["post-api-v1-accounts-by-account-notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/notes/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post API v1 accounts by account notes by ID review */
+        post: operations["post-api-v1-accounts-by-account-notes-by-id-review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/returns": {
         parameters: {
             query?: never;
@@ -1750,10 +1785,13 @@ export interface components {
             /** @description HH:MM in timeZone; empty when disabled */
             at: string;
             enabled: boolean;
-            /** @description The latest run since the server started; runs are not stored */
             last?: components["schemas"]["CaptureRun"];
+            /** @description Korean calendar days without a finished run since the first available record, up to yesterday */
+            missing: string[];
             /** Format: date-time */
             next?: string;
+            /** @description Last 60 finished runs, newest first */
+            runs: components["schemas"]["CaptureRun"][];
             timeZone: string;
         };
         DataQuality: {
@@ -2048,6 +2086,21 @@ export interface components {
             market: "KR" | "US";
             name: string;
         };
+        InvestmentNote: {
+            barSetId: string;
+            code: string;
+            condition: string;
+            /** Format: date-time */
+            created: string;
+            id: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            reason: string;
+            reviewDate: string;
+            /** Format: date-time */
+            reviewed?: string;
+            snapshotId: string;
+        };
         LearningView: {
             topics: components["schemas"]["LessonStanding"][];
         };
@@ -2272,6 +2325,19 @@ export interface components {
             /** @enum {string} */
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
+        };
+        NewNote: {
+            barSetId: string;
+            code: string;
+            condition: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            reason: string;
+            reviewDate: string;
+            snapshotId: string;
+        };
+        NotesOutputBody: {
+            notes: components["schemas"]["InvestmentNote"][];
         };
         OutsideAccount: {
             /** @description Date the amounts were true; empty when none were given */
@@ -3305,6 +3371,101 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LedgerView"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-api-v1-accounts-by-account-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-api-v1-accounts-by-account-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewNote"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-api-v1-accounts-by-account-notes-by-id-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
