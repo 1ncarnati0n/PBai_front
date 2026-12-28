@@ -534,9 +534,40 @@ test('a phone shows one panel at a time and restores the split when widened', as
   await expect(nav.locator('[aria-current]')).toHaveAccessibleName('차트');
   await expect(page.getByRole('button', { name: '지표 값' })).toHaveAttribute('aria-expanded', 'false');
   await expect.poll(() => painted(page)).toBe(true);
-  const tools = page.getByRole('group', { name: '그리기 도구' });
-  expect((await tools.boundingBox())!.y).toBeLessThan((await chart.boundingBox())!.y);
+  const tools = page.getByRole('button', { name: '그리기', exact: true });
+  const indicators = page.getByRole('button', { name: '지표', exact: true });
+  const plot = (await chart.boundingBox())!;
+  expect((await tools.boundingBox())!.y).toBeLessThan(plot.y);
+  expect((await tools.boundingBox())!.y).toBe((await indicators.boundingBox())!.y);
+  const toolbar = page.getByRole('toolbar', { name: '차트 도구' });
+  await expect(toolbar).toHaveCSS('height', '32px');
   await page.screenshot({ path: 'test-results/chart-phone.png' });
+  await indicators.click();
+  const menu = page.getByRole('group', { name: '지표 도구' });
+  await expect(menu).toBeVisible();
+  const bounds = (await menu.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await menu.getByRole('button', { name: '단순이동평균', exact: true }).click();
+  await menu.getByRole('button', { name: 'MA 60 선 설정' }).click();
+  await expect(menu.getByRole('group', { name: 'MA 60 굵기' })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/chart-indicators-phone.png' });
+  await menu.getByRole('button', { name: '지표 목록으로' }).click();
+  await expect(menu.getByLabel('지표 찾기')).toBeVisible();
+  await tools.click();
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('button', { name: '추세선 긋기' })).toBeVisible();
+  expect(await chart.boundingBox()).toEqual(plot);
+  await page.keyboard.press('Escape');
+  await expect(tools).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect.poll(() => toolbar.evaluate((el) => el.clientWidth)).toBeLessThan(320);
+  await expect(toolbar).toHaveCSS('height', '32px');
+  await tools.click();
+  const drawing = page.getByRole('group', { name: '그리기 도구' });
+  await expect(drawing).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'test-results/chart-drawing-phone.png' });
+  await tools.click();
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(search).toBeVisible();
   await expect(chart).toBeVisible();
@@ -545,7 +576,9 @@ test('a phone shows one panel at a time and restores the split when widened', as
   const periods = page.getByRole('group', { name: '보이는 기간' });
   await expect(async () => {
     const plot = (await chart.boundingBox())!;
-    expect((await tools.boundingBox())!.x).toBeLessThan(plot.x);
+    expect((await tools.boundingBox())!.y).toBeLessThan(plot.y);
+    expect((await tools.boundingBox())!.x).toBeGreaterThan((await indicators.boundingBox())!.x);
+    expect(plot.x).toBe((await toolbar.locator('..').boundingBox())!.x);
     expect((await periods.boundingBox())!.y).toBeGreaterThanOrEqual(plot.y + plot.height);
   }).toPass({ timeout: 5000 });
 });
@@ -651,11 +684,29 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await page.locator('.dv-tab', { hasText: '보유' }).click();
   await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
   const study = (key: string) => page.getByTestId(`study-${key}`);
-  const window = page.getByRole('dialog', { name: '지표' });
+  const dialog = page.getByRole('dialog', { name: '지표' });
   await expect(study('sma:20')).toBeVisible();
 
-  await page.getByRole('button', { name: '지표', exact: true }).click();
-  const ma60 = window.getByRole('group', { name: 'MA 60 색상', exact: true });
+  const indicators = page.getByRole('button', { name: '지표', exact: true });
+  const menu = page.getByRole('group', { name: '지표 도구' });
+  const initial = await page.getByTestId('chart').boundingBox();
+  await indicators.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(menu).toBeVisible();
+  expect(await page.getByTestId('chart').boundingBox()).toEqual(initial);
+  await page.screenshot({ path: 'test-results/chart-indicators.png' });
+  const select = (name: string) => menu.getByRole('button', { name, exact: true }).click();
+  const presets = menu.getByRole('button', { name: /^저장한 조합/ });
+  const ma20 = menu.locator('[data-key="sma:20"]');
+  await ma20.getByRole('button', { name: '단순이동평균 숨기기' }).click();
+  await expect(study('sma:20')).toContainText('숨김');
+  await ma20.getByRole('button', { name: '단순이동평균 보이기' }).click();
+  await expect(study('sma:20')).not.toContainText('숨김');
+  await select('기간 추가');
+  await expect(menu.locator('[data-key="sma:21"] input')).toBeFocused();
+  await select('MA 21 빼기');
+  await select('MA 60 선 설정');
+  const ma60 = menu.getByRole('group', { name: 'MA 60 색상', exact: true });
   const sky = ma60.getByRole('button', { name: '하늘' });
   const line60 = study('sma:60').locator('line');
   await expect(ma60.getByRole('button', { name: '초록' })).toHaveAttribute('aria-pressed', 'true');
@@ -663,8 +714,8 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await expect(sky).toHaveAttribute('aria-pressed', 'true');
   await expect(line60).toHaveAttribute('stroke', '#0891b2');
   await expect(line60).toHaveAttribute('stroke-dasharray', '6 4');
-  const width60 = window.getByRole('group', { name: 'MA 60 굵기' });
-  const dash60 = window.getByRole('group', { name: 'MA 60 선 모양' });
+  const width60 = menu.getByRole('group', { name: 'MA 60 굵기' });
+  const dash60 = menu.getByRole('group', { name: 'MA 60 선 모양' });
   await width60.getByRole('button', { name: '2px' }).press('ArrowRight');
   await expect(line60).toHaveAttribute('stroke-width', '3');
   await dash60.getByRole('button', { name: '점선', exact: true }).click();
@@ -673,28 +724,31 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await expect(line60).toHaveAttribute('stroke-dasharray', '');
   await expect(study('sma:20').locator('line')).toHaveAttribute('stroke-width', '2');
   await expect(study('sma:20').locator('line')).toHaveAttribute('stroke', '#c98500');
-  await window.getByLabel('지표 찾기').fill('볼린저');
-  await window.getByRole('button', { name: '볼린저밴드 추가', exact: true }).click();
-  const tones = window.getByRole('group', { name: 'BB 20, 2 색상' });
+  await menu.getByLabel('지표 찾기').fill('볼린저');
+  await select('볼린저밴드 추가');
+  await expect(menu).toBeVisible();
+  await expect(study('bb:20:2')).toBeVisible();
+  const tones = menu.getByRole('group', { name: 'BB 20, 2 색상' });
   const slate = tones.getByRole('button', { name: '슬레이트' });
   const sage = tones.getByRole('button', { name: '세이지' });
   await expect(slate).toHaveAttribute('aria-pressed', 'true');
   await slate.press('ArrowRight');
   await expect(sage).toHaveAttribute('aria-pressed', 'true');
   await expect(study('bb:20:2').locator('line').first()).toHaveAttribute('stroke', '#8db6a5');
-  await window.getByLabel('지표 찾기').fill('');
-  for (const name of ['RSI', 'MACD', '일목균형표', '거래량 이동평균']) await window.getByRole('button', { name: `${name} 추가`, exact: true }).click();
-  const period = window.getByLabel('RSI 기간');
+  await menu.getByLabel('지표 찾기').fill('');
+  for (const name of ['RSI', 'MACD', '일목균형표', '거래량 이동평균']) await menu.getByRole('button', { name: `${name} 추가`, exact: true }).click();
+  await select('RSI');
+  const period = menu.getByLabel('RSI 기간');
   await period.fill('9');
   await period.press('Enter');
   await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d+\.\d\d/);
   await period.fill('0');
   await period.press('Enter');
   await expect(period).toHaveAttribute('aria-invalid', 'true');
-  await expect(window.getByRole('alert')).toContainText('1부터 400까지의 정수');
+  await expect(menu.getByRole('alert')).toContainText('1부터 400까지의 정수');
   await page.screenshot({ path: 'test-results/indicators.png' });
   await page.keyboard.press('Escape');
-  await expect(window).toBeHidden();
+  await expect(menu).toBeHidden();
   await expect(study('bb:20:2')).toHaveText(/상단\s+[\d.]+\s+중심\s+[\d.]+\s+하단\s+[\d.]+/);
   await expect(study('macd:12:26:9')).toHaveText(/차이.+MACD.+신호/s);
 
@@ -716,39 +770,50 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await expect(study('rsi:9')).toHaveText(/RSI 9\s+\d/);
 
   await study('rsi:9').getByRole('button').click();
-  await expect(window.getByLabel('RSI 기간')).toBeFocused();
+  await expect(menu.getByLabel('RSI 기간')).toBeFocused();
+  await select('단순이동평균');
+  await select('MA 60 선 설정');
   await expect(sky).toHaveAttribute('aria-pressed', 'true');
   await expect(width60.getByRole('button', { name: '3px' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dash60.getByRole('button', { name: '실선' })).toHaveAttribute('aria-pressed', 'true');
-  const row60 = window.locator('[data-key="sma:60"]');
+  const row60 = menu.locator('[data-key="sma:60"]');
   await row60.getByRole('button', { name: '단순이동평균 숨기기' }).click();
   await row60.getByRole('button', { name: '단순이동평균 보이기' }).click();
   await expect(line60).toHaveAttribute('stroke', '#0891b2');
-  await window.getByRole('button', { name: 'RSI 숨기기' }).click();
+  await select('RSI');
+  await menu.getByRole('button', { name: 'RSI 숨기기' }).click();
   await expect(study('rsi:9')).toHaveCount(0);
-  await window.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
+  await select('MACD');
+  await menu.getByRole('button', { name: 'MACD 12, 26, 9 빼기' }).click();
   await expect(study('macd:12:26:9')).toHaveCount(0);
 
   // A named set comes back after a reload, and replaces what is on the chart.
-  await window.getByLabel('조합 이름').fill('밴드');
+  await presets.click();
+  await expect(dialog).toHaveCount(0);
+  await menu.getByLabel('조합 이름').fill('밴드');
   const kept = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/workspaces/chart-presets') && r.ok());
-  await window.getByRole('button', { name: '저장', exact: true }).click();
+  await menu.getByRole('button', { name: '저장', exact: true }).click();
   await kept;
-  await window.getByRole('button', { name: '기본으로' }).click();
+  await menu.getByRole('button', { name: '기본으로' }).click();
   await expect(study('bb:20:2')).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: '지표', exact: true }).click();
-  await window.getByRole('button', { name: /^밴드/ }).first().click();
+  await presets.click();
+  await menu.getByRole('button', { name: /^밴드/ }).first().click();
   await expect(study('bb:20:2')).toBeVisible();
+  await select('단순이동평균');
+  await select('MA 60 선 설정');
   await expect(sky).toHaveAttribute('aria-pressed', 'true');
   await expect(line60).toHaveAttribute('stroke-width', '3');
   await expect(line60).toHaveAttribute('stroke-dasharray', '');
+  await select('볼린저밴드');
   await expect(sage).toHaveAttribute('aria-pressed', 'true');
-  await window.getByRole('button', { name: '밴드 조합 지우기' }).click();
-  await expect(window.getByRole('list', { name: '저장한 조합' }).getByRole('listitem')).toHaveCount(0);
+  await presets.click();
+  await menu.getByRole('button', { name: '밴드 조합 지우기' }).click();
+  await expect(menu.getByRole('list', { name: '저장한 조합' }).getByRole('listitem')).toHaveCount(0);
 
   // Back to how a chart starts; the tests share one saved layout.
-  await window.getByRole('button', { name: '기본으로' }).click();
+  await menu.getByRole('button', { name: '기본으로' }).click();
   await expect(study('bb:20:2')).toHaveCount(0);
   await expect(study('sma:60')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -1266,7 +1331,15 @@ test('a span of the chart is measured between two bars', async ({ page }) => {
   await expect(page.getByTestId('chart-close')).toHaveText('542.50');
   const chart = page.getByTestId('chart');
   const box = (await chart.boundingBox())!;
-  await page.getByRole('button', { name: '구간 재기', exact: true }).click();
+  const drawing = page.getByRole('button', { name: '그리기', exact: true });
+  await drawing.press('ArrowDown');
+  await expect(page.getByRole('button', { name: '추세선 긋기' })).toBeFocused();
+  await page.screenshot({ path: 'test-results/chart-drawing.png' });
+  await page.keyboard.press('End');
+  await expect(page.getByRole('button', { name: '구간 재기', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(drawing).toHaveAttribute('aria-expanded', 'false');
+  await expect(chart).toBeFocused();
   const strip = page.getByTestId('measure');
   await expect(strip).toContainText('시작 봉');
   expect(await chart.boundingBox()).toEqual(box);
@@ -1313,16 +1386,19 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
     return [b.x + b.width * x, b.y + b.height * y] as const;
   };
 
+  const drawing = page.getByRole('button', { name: '그리기', exact: true });
   const original = await box();
   const hint = page.getByTestId('drawing');
-  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await pickOption(drawing, '수평선 긋기');
   await expect(hint).toContainText('선을 그을 가격');
   expect(await box()).toEqual(original);
   await page.mouse.click(...(await at(0.5, 0.12)));
   await expect(lines).toHaveCount(1);
   await expect(lines.first()).toHaveAttribute('aria-pressed', 'true');
   expect(await box()).toEqual(original);
+  await drawing.click();
   await expect(page.getByRole('button', { name: '수평선 긋기' })).toHaveAttribute('aria-pressed', 'false'); // one line per press
+  await drawing.click();
 
   // An exact price by hand, and the line is where that price is: it can be dragged from there.
   const field = strip.getByLabel('수평선 가격');
@@ -1330,6 +1406,7 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await field.press('Enter');
   await expect(lines.first()).toHaveText('수평선 72,000');
   await page.reload();
+  await drawing.click();
   await expect(page.getByRole('button', { name: '선 목록 1개' })).toBeVisible();
   const restored = await box();
   await page.getByRole('button', { name: '선 목록 1개' }).click();
@@ -1337,7 +1414,7 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await expect(lines.first()).toHaveText('수평선 72,000');
 
   // A trend line in two quick clicks, then by its end somewhere else.
-  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  await pickOption(drawing, '추세선 긋기');
   await expect(hint).toContainText('시작 점');
   expect(await box()).toEqual(restored);
   await page.mouse.click(...(await at(0.2, 0.3)));
@@ -1351,18 +1428,18 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
   await page.screenshot({ path: 'test-results/lines.png' });
 
   // By keyboard, at closes; Escape gives up.
-  await page.getByRole('button', { name: '추세선 긋기' }).click();
+  await pickOption(drawing, '추세선 긋기');
   await page.getByTestId('chart').focus();
   for (const key of ['End', 'ArrowLeft', 'Enter', 'Escape']) await page.keyboard.press(key);
   await expect(hint).toHaveCount(0);
-  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await pickOption(drawing, '수평선 긋기');
   await page.getByTestId('chart').focus();
   for (const key of ['End', 'Enter']) await page.keyboard.press(key);
   await expect(lines).toHaveCount(3);
   await expect(lines.nth(2)).toHaveText('수평선 73,500');
 
   // Dragged from where it was put; the chart under it stays.
-  await page.getByRole('button', { name: '수평선 긋기' }).click();
+  await pickOption(drawing, '수평선 긋기');
   await page.waitForTimeout(200);
   const spot = await at(0.4, 0.1);
   await page.mouse.click(...spot);
@@ -1406,7 +1483,9 @@ test('lines are drawn, moved, repriced, deleted and undone, and stay with their 
 
   // Each security has its own.
   await holding('SK하이닉스');
+  await drawing.click();
   await expect(page.getByRole('button', { name: /^선 목록 \d/ })).toHaveCount(0);
+  await drawing.click();
   await holding('삼성전자');
   await expect(lines.filter({ hasText: drawn! })).toHaveCount(1); // an undone one goes last
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
