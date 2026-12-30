@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, RebalanceView, ContributionView } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, RebalanceScenario, RebalanceView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -149,9 +149,9 @@ export class PortfolioStore {
   }
 
   /** Simulate against the exact snapshot and targets shown. */
-  previewRebalance(account: string, snapshotId: string, version: number, costs: RebalanceView['costs']) {
+  previewRebalance(account: string, snapshotId: string, version: number, costs: RebalanceView['costs'], scenario: RebalanceScenario) {
     return this.#ask<RebalanceView>(() =>
-      this.#api.POST('/api/v1/accounts/{account}/targets/preview', { params: { path: { account } }, body: { snapshotId, version, costs } })
+      this.#api.POST('/api/v1/accounts/{account}/targets/preview', { params: { path: { account } }, body: { snapshotId, version, costs, scenario } })
     );
   }
 

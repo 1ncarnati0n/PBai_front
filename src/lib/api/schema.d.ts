@@ -881,6 +881,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screener": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Screen up to eight listings after offset using each market's finished closes */
+        get: operations["screenSecurities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities": {
         parameters: {
             query?: never;
@@ -1332,6 +1349,7 @@ export interface components {
             worstYearPct: string;
         };
         BacktestPlan: {
+            assumptions?: components["schemas"]["PlanAssumptions"];
             exchangePct: string;
             expensePct: string;
             koreaCode: string;
@@ -1431,7 +1449,7 @@ export interface components {
         };
         BacktestWeight: {
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             pct: string;
         };
         BacktestsView: {
@@ -2080,7 +2098,7 @@ export interface components {
         };
         Instrument: {
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             code: string;
             /** @enum {string} */
             market: "KR" | "US";
@@ -2428,6 +2446,14 @@ export interface components {
             /** @description Unsettled dollar receipts less payments, not converted */
             netUsd: string;
         };
+        PlanAssumptions: {
+            fees: {
+                [key: string]: string;
+            };
+            koreaIncomeTaxPct: string;
+            koreaSellTaxPct: string;
+            koreaYieldPct: string;
+        };
         PortfolioView: {
             accountId: string;
             accountMasked: string;
@@ -2637,6 +2663,7 @@ export interface components {
         };
         RebalanceInputBody: {
             costs: components["schemas"]["TradingCosts"];
+            scenario?: components["schemas"]["RebalanceScenario"];
             snapshotId: string;
             /** Format: int64 */
             version: number;
@@ -2661,6 +2688,11 @@ export interface components {
             totalAfterKrw: string;
             totalBeforeKrw: string;
             trades: components["schemas"]["RebalanceTrade"][];
+        };
+        RebalanceScenario: {
+            candidate: string;
+            depositKrw: string;
+            onlyDeposit: boolean;
         };
         RebalanceTrade: {
             amountKrw: string;
@@ -2881,6 +2913,17 @@ export interface components {
              */
             window: number;
         };
+        ScreenPage: {
+            rows: components["schemas"]["ScreenRow"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ScreenRow: {
+            date: string;
+            factors?: components["schemas"]["Factors"];
+            note: string;
+            security: components["schemas"]["SecurityMatch"];
+        };
         SearchResult: {
             /** @description Best first, at most 20 */
             matches: components["schemas"]["SecurityMatch"][];
@@ -3053,7 +3096,7 @@ export interface components {
         StrategyUseLine: {
             amountKrw: string | null;
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             /** @description Of the brokerage accounts */
             pct: string;
         };
@@ -3079,6 +3122,13 @@ export interface components {
             tries: number;
             /** @description Only for the one in use */
             use?: components["schemas"]["StrategyUse"];
+        };
+        TargetCandidate: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            target: string;
         };
         TargetCap: {
             /** @description Largest share of all financial assets that may be risky */
@@ -3107,6 +3157,7 @@ export interface components {
              * @description When the account was read
              */
             asOf: string;
+            candidates?: components["schemas"]["TargetCandidate"][];
             cap: components["schemas"]["TargetCap"];
             /** @description withheld: lines is empty and reason says what is missing */
             decision: components["schemas"]["Decision"];
@@ -5224,6 +5275,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    screenSecurities: {
+        parameters: {
+            query?: {
+                market?: "KR" | "US";
+                kind?: "STOCK" | "ETF";
+                query?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenPage"];
                 };
             };
             /** @description Error */

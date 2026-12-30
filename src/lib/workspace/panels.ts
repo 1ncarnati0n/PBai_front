@@ -7,6 +7,7 @@ import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
+import Screener from '#lib/compare/Screener.svelte';
 import Compare from '#lib/compare/Compare.svelte';
 import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
 import Learning from '#lib/learning/Learning.svelte';
@@ -25,6 +26,7 @@ export const PANELS = {
   watchlist: { title: '관심종목', note: '' },
   chart: { title: '차트', note: '' },
   compare: { title: '비교', note: '' },
+  screener: { title: '종목 스크리너', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' },
   backtest: { title: '백테스트', note: '' },
@@ -72,6 +74,10 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
           chart.security = saved; // Load when the restored panel first has a visible width.
         }
         instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
+        return;
+      }
+      if (name === 'screener') {
+        instance = mount(Screener, { target: element, props: { api, watchlist, onchart: showChart } });
         return;
       }
       if (name === 'compare') {

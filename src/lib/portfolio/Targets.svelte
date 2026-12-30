@@ -95,7 +95,7 @@
     </section>
     {#if view.decision.state !== 'withheld'}
       {#key view}
-        <Rebalance {store} account={view.accountId} snapshotId={data.snapshotId} version={view.version} />
+        <Rebalance {store} targets={view} snapshotId={data.snapshotId} />
       {/key}
       <Contribution {store} account={view.accountId} basis="{data.snapshotId} {view.version}" />
     {/if}

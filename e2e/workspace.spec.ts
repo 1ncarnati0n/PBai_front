@@ -1225,6 +1225,11 @@ test('targets are set per asset, drift is shown, and new money goes where it is 
   await preview.scrollIntoViewIfNeeded();
   await preview.screenshot({ path: 'test-results/rebalance.png' });
   await page.setViewportSize({ width: 1280, height: 720 });
+  await preview.getByLabel('이번 달 적립금 (원)').fill('1000000');
+  await preview.getByLabel('매도 없이 적립금만 배분').check();
+  await preview.getByRole('button', { name: '미리 계산하기' }).click();
+  await expect(plan).toContainText('기존 현금은 유지합니다');
+  await expect(plan).not.toContainText('매도 ');
   await preview.getByLabel('매도세율 (%)').fill('0');
   await expect(plan).toBeHidden();
   await preview.locator('summary').click();
@@ -1756,11 +1761,17 @@ test('minute trades and Korean cash flows use the same chart security', async ({
   await form.getByLabel('월 적립금',{exact:true}).fill('100000');
   await form.getByLabel('환전 비용',{exact:true}).fill('0.2');
   await form.getByLabel('연 운용 보수',{exact:true}).fill('0.1');
+  await form.getByLabel('국내 배당·세금과 자산별 추가 보수').check();
+  await form.getByLabel('국내 연 배당률').fill('2');
+  await form.getByLabel('국내 배당세율').fill('15');
+  await form.getByLabel('국내 종목 추가 연 보수').fill('0.3');
   await form.getByRole('button',{name:'돌려 보기'}).click();
   const result=page.getByTestId('backtest-result');
   await expect(result.getByRole('heading')).toContainText('국내 005930 20%');
   await expect(result).toContainText('세후 잔액');
   await expect(result).toContainText('납입 원금');
+  await expect(result).toContainText('국내 연 배당률 2%');
+  await expect(result).toContainText('국내 종목 추가 연 보수 0.3%');
   await expect(result).toContainText('거래·환전 비용 2배');
 });
 
@@ -2039,4 +2050,51 @@ test('today keeps the chart evidence and the review across reloads', async ({ pa
   await expect(home).toBeVisible();
   await expect.poll(() => home.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
   await page.screenshot({ path: 'test-results/today-mobile.png' });
+});
+
+test('screen all listings, filter on risk and open a stock chart', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '종목 스크리너');
+  const panel = page.getByRole('region', { name: '종목 스크리너' });
+  await panel.getByRole('button', { name: /나머지 .*개 분석/ }).click();
+  await expect(panel.getByRole('button', { name: /나머지 .*개 분석|중지/ })).toHaveCount(0);
+  await expect(panel.locator('tbody tr').nth(8)).toBeVisible();
+  await panel.getByLabel('연 변동성 상한 (%)').fill('0');
+  await expect(panel.getByRole('status')).toContainText('조건 일치 0개');
+  await panel.getByText('필터 초기화').click();
+  await panel.getByRole('button', { name: '미국', exact: true }).click();
+  await panel.getByLabel('검색할 종목').fill('AAPL');
+  await panel.getByRole('button', { name: '조회', exact: true }).click();
+  await expect(panel.getByRole('status')).toContainText('조건 일치 1개');
+  await page.screenshot({ path: 'test-results/screener.png' });
+  await panel.getByRole('button', { name: /애플.*AAPL/ }).click();
+  await expect(page.locator('.chart-panel header')).toContainText('AAPL');
+});
+
+test('a refused screen says so and goes on from the same listing', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  const offsets: number[] = [];
+  let refused = false;
+  await page.route('**/api/v1/screener?*', async (route) => {
+    const offset = Number(new URL(route.request().url()).searchParams.get('offset'));
+    offsets.push(offset);
+    if (offset < 8 || refused) return route.continue();
+    refused = true;
+    const origin = await page.evaluate(() => location.origin);
+    await route.fulfill({
+      status: 503, contentType: 'application/problem+json', headers: { 'Access-Control-Allow-Origin': origin },
+      body: JSON.stringify({ status: 503, detail: '증권사 호출 한도를 넘었습니다. 잠시 뒤 다시 시도하세요' })
+    });
+  });
+  await openPanel(page, '종목 스크리너');
+  const panel = page.getByRole('region', { name: '종목 스크리너' });
+  const rest = panel.getByRole('button', { name: /나머지 .*개 분석/ });
+  await rest.click();
+  await expect(panel.getByRole('alert')).toContainText('호출 한도');
+  await expect(panel.locator('tbody tr')).toHaveCount(8);
+  await page.screenshot({ path: 'test-results/screener-refused.png' });
+  await rest.click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(panel.locator('tbody tr').nth(8)).toBeVisible();
+  expect(offsets.slice(0, 3)).toEqual([0, 8, 8]);
 });
