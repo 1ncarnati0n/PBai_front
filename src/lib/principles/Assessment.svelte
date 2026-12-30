@@ -43,7 +43,7 @@
       <dd>−{krw(cap.crashLossKrw)}원</dd>
     </dl>
     <p class="text-xs text-muted-foreground">
-      두 비율 가운데 작은 쪽이 상한입니다. 증권 계좌에서 현금을 뺀 보유 종목은 채권 ETF도 모두 위험자산으로 셉니다. 가정으로 계산한 값이고 손실이 여기서 멈춘다는 보장은 아닙니다.
+      두 비율 가운데 작은 쪽이 상한입니다. 현금과 1배로 확인된 미국 초단기 국채 ETF(BIL·SGOV)를 위험자산에서 제외합니다. 이 ETF도 환율의 영향을 받습니다. 가정으로 계산한 값이고 손실이 여기서 멈춘다는 보장은 아닙니다.
     </p>
   {/if}
   {#if !error && data?.taxRooms.length}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { LedgerView, Portfolio } from '#lib/api/client.ts';
   import { krw, money, native, qty, signClass } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
@@ -99,9 +100,7 @@
 
   <div class="mb-2 flex flex-wrap items-center gap-2">
     <label for="ledger-kind">거래 종류</label>
-    <select id="ledger-kind" class="field" bind:value={kind} onchange={() => (shown = PAGE)}>
-      {#each KINDS as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
-    </select>
+    <Dropdown id="ledger-kind" label="거래 종류" options={KINDS} value={kind} onchange={(id) => { kind = id; shown = PAGE; }} />
     <span class="text-xs text-muted-foreground">{entries.length}건 · 날짜는 결제일</span>
   </div>
   {#if entries.length}

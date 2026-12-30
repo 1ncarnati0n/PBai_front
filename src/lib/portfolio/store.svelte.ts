@@ -1,4 +1,4 @@
-import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, ContributionView } from '#lib/api/client.ts';
+import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, RebalanceScenario, RebalanceView, ContributionView } from '#lib/api/client.ts';
 
 type Problem = { detail?: string; title?: string };
 
@@ -16,6 +16,8 @@ export const problemText = (e: Problem | undefined, r: Response) =>
 export class PortfolioStore {
   data = $state.raw<Portfolio | null>(null);
   error = $state('');
+  notesRevision = $state(0);
+  holdingsView = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
   /** Whether the server records the account by itself; null until read or when it cannot be read. */
   daily = $state.raw<DailyCapture | null>(null);
   busy = $state(false);
@@ -29,6 +31,14 @@ export class PortfolioStore {
   async open() {
     void this.#readDaily();
     if (!this.data) await this.#run(() => this.#api.GET('/api/v1/portfolio'));
+  }
+
+  /** Pick up automatic records without asking the broker for a new reading. */
+  async readLatest() {
+    const account = this.data?.accountId;
+    if (!account) return this.open();
+    void this.#readDaily();
+    await this.#run(() => this.#api.GET('/api/v1/accounts/{account}/analytics/latest', { params: { path: { account } } }));
   }
 
   /** Asks the broker for a new snapshot. */
@@ -138,6 +148,13 @@ export class PortfolioStore {
     );
   }
 
+  /** Simulate against the exact snapshot and targets shown. */
+  previewRebalance(account: string, snapshotId: string, version: number, costs: RebalanceView['costs'], scenario: RebalanceScenario) {
+    return this.#ask<RebalanceView>(() =>
+      this.#api.POST('/api/v1/accounts/{account}/targets/preview', { params: { path: { account } }, body: { snapshotId, version, costs, scenario } })
+    );
+  }
+
   /** How to split an amount over what is short of its target. Saves nothing. */
   contribution(account: string, amountKrw: string, source: ContributionView['source']) {
     return this.#ask<ContributionView>(() =>
@@ -162,7 +179,7 @@ export class PortfolioStore {
 
   /** Downloads and stores a security's daily bars. Returns an error message, '' when stored. */
   async captureBars(market: 'KR' | 'US', code: string) {
-    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code } } }))).error;
+    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code }, query: { limit: 1 } } }))).error;
   }
 
   async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {

@@ -112,7 +112,7 @@ export class CompareStore {
   async #download(items: Security[]) {
     const failures = await Promise.all(
       items.map(async ({ market, code, name }) => {
-        const { error, response } = await this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code } } });
+        const { error, response } = await this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code }, query: { limit: 1 } } });
         return response.ok ? '' : `${name}: ${problemText(error, response)}`;
       })
     );

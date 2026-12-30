@@ -2,9 +2,9 @@
   import type { BacktestData } from '#lib/api/client.ts';
   import MoneyField from '#lib/principles/MoneyField.svelte';
   import NumberField from '#lib/principles/NumberField.svelte';
-  import { percentError } from '#lib/principles/draft.ts';
+  import { percentError, digits } from '#lib/principles/draft.ts';
   import Segmented from '#lib/ui/Segmented.svelte';
-  import { MOST, monthError, trendError, type Draft } from './draft.ts';
+  import { SHORT, blankAssumptions, MOST, monthError, trendError, type Draft } from './draft.ts';
 
   // What decides a backtest's result; also part of a strategy's card.
   let { data, draft = $bindable() }: { data: BacktestData; draft: Draft } = $props();
@@ -54,3 +54,50 @@
     <MoneyField label="시작 금액" bind:value={draft.startKrw} hint="공제액의 효과를 정합니다" />
   </div>
 </details>
+
+<div class="border-t border-border pt-3">
+  <label class="inline-flex cursor-pointer items-center gap-2">
+    <input type="checkbox" checked={!!draft.plan} onchange={(e) => {
+      if (e.currentTarget.checked) {
+        draft.currency = 'KRW';
+        draft.plan = { koreaCode: '', koreaPct: '0', monthlyKrw: '0', exchangePct: '0', expensePct: '0' };
+      } else delete draft.plan;
+    }} />
+    국내 종목 · 월 적립 · 환전 비용과 보수
+  </label>
+  {#if draft.plan}
+    <div class="mt-3 grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-5">
+      <label class="flex flex-col gap-1">국내 종목 코드<input class="field min-h-9 min-w-0" placeholder="예) 005930" bind:value={draft.plan.koreaCode} maxlength="6" /></label>
+      <NumberField label="국내 비중" bind:value={draft.plan.koreaPct} unit="%" failed={percentError(draft.plan.koreaPct, 0)} hint="해외 자산과 합쳐 100%" />
+      <MoneyField label="월 적립금" bind:value={draft.plan.monthlyKrw} hint="다음 달부터" />
+      <NumberField label="환전 비용" bind:value={draft.plan.exchangePct} unit="%" failed={percentError(draft.plan.exchangePct, 0, 5)} hint="편도, 최대 5%" />
+      <NumberField label="연 운용 보수" bind:value={draft.plan.expensePct} unit="%" failed={percentError(draft.plan.expensePct, 0, 5)} hint="전체 자산, 최대 5%" />
+    </div>
+    <p class="mt-2 text-xs text-muted-foreground">원화 기준입니다. 국내 종목은 일봉 차트를 먼저 열어 주세요. 공통 거래일이 24개월 이상 필요합니다. 가격에 포함된 보수는 제외하세요.</p>
+    <label class="mt-3 inline-flex cursor-pointer items-center gap-2">
+      <input type="checkbox" checked={!!draft.plan.assumptions} onchange={(e) => {
+        if (!draft.plan) return;
+        if (e.currentTarget.checked) draft.plan.assumptions = blankAssumptions();
+        else delete draft.plan.assumptions;
+      }} />
+      국내 배당·세금과 자산별 추가 보수
+    </label>
+    {#if draft.plan.assumptions}
+      {const a = $derived(draft.plan.assumptions)}
+      <p class="mt-1 text-xs text-muted-foreground">직접 정한 가정입니다. 국내 배당은 보유 일수에 따라 세후 재투자합니다. 가격에 이미 반영된 배당과 보수는 0으로 두세요.</p>
+      <div class="mt-3 grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-4">
+        <NumberField label="국내 연 배당률" unit="%" bind:value={a.koreaYieldPct} failed={percentError(a.koreaYieldPct, 0, 30)} />
+        <NumberField label="국내 배당세율" unit="%" bind:value={a.koreaIncomeTaxPct} failed={percentError(a.koreaIncomeTaxPct, 0)} />
+        <NumberField label="국내 매도세율" unit="%" bind:value={a.koreaSellTaxPct} failed={percentError(a.koreaSellTaxPct, 0, 5)} />
+        {#each Object.keys(SHORT) as asset (asset)}
+          <NumberField label="{SHORT[asset as keyof typeof SHORT]} 추가 연 보수" unit="%" bind:value={() => a.fees[asset] ?? '0', (v) => a.fees[asset] = v} failed={percentError(a.fees[asset] ?? '0', 0, 5)} />
+        {/each}
+      </div>
+      {#if !+draft.plan.koreaPct && [+a.koreaYieldPct, +a.koreaIncomeTaxPct, +a.koreaSellTaxPct, Number(a.fees.kr_asset)].some(Boolean)}
+        <p class="text-danger">국내 종목 비중을 먼저 지정하세요.</p>
+      {/if}
+    {/if}
+    {#if draft.currency !== 'KRW'}<p class="text-danger">기준 통화를 원화로 바꿔 주세요.</p>{/if}
+    {#if +digits(draft.plan.monthlyKrw) > 1e9}<p class="text-danger">월 적립금은 10억 원까지입니다.</p>{/if}
+  {/if}
+</div>

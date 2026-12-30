@@ -1,11 +1,13 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
+import Today from '#lib/review/Today.svelte';
 import Agent from '#lib/agent/Agent.svelte';
 import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
 import { securityFrom, type ChartStore, type Security } from '#lib/charts/store.svelte.ts';
+import Screener from '#lib/compare/Screener.svelte';
 import Compare from '#lib/compare/Compare.svelte';
 import { choiceFrom, type CompareStore } from '#lib/compare/store.svelte.ts';
 import Learning from '#lib/learning/Learning.svelte';
@@ -20,9 +22,11 @@ import Placeholder from './Placeholder.svelte';
 // Panel registry: dockview stores only the panel name in a layout, and this
 // table turns a name back into a Svelte component.
 export const PANELS = {
+  today: { title: '오늘의 점검', note: '' },
   watchlist: { title: '관심종목', note: '' },
   chart: { title: '차트', note: '' },
   compare: { title: '비교', note: '' },
+  screener: { title: '종목 스크리너', note: '' },
   holdings: { title: '보유', note: '' },
   classification: { title: '분류 · 가정', note: '' },
   backtest: { title: '백테스트', note: '' },
@@ -37,34 +41,43 @@ export type PanelContext = {
   api: Api;
   store: PortfolioStore;
   chart: ChartStore;
+  watchlist: WatchlistStore;
   compare: CompareStore;
   open: (name: PanelName) => void;
   showChart: (s: Security) => void;
   toggleMaximized: () => void;
 };
 
-export function createPanel(name: string, { api, store, chart, compare, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, watchlist, compare, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
   return {
     element,
     init({ params }) {
+      if (name === 'today') {
+        instance = mount(Today, { target: element, props: { api, store, watchlist, open, showChart } });
+        return;
+      }
       if (name === 'holdings') {
         instance = mount(Holdings, { target: element, props: { store, onclassify: () => open('classification'), onchart: showChart } });
         return;
       }
       if (name === 'watchlist') {
-        instance = mount(Watchlist, { target: element, props: { store: new WatchlistStore(api), chart, onchart: showChart } });
+        instance = mount(Watchlist, { target: element, props: { store: watchlist, chart, onchart: showChart } });
         return;
       }
       if (name === 'chart') {
         const saved = securityFrom(params); // the layout remembers what was on the chart
         if (saved && !chart.security) {
           chart.settings = settingsFrom(params);
-          chart.select(saved);
+          chart.security = saved; // Load when the restored panel first has a visible width.
         }
         instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
+        return;
+      }
+      if (name === 'screener') {
+        instance = mount(Screener, { target: element, props: { api, watchlist, onchart: showChart } });
         return;
       }
       if (name === 'compare') {

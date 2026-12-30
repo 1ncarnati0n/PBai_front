@@ -38,6 +38,9 @@
       return item ? [{ picked, item }] : [];
     })
   );
+  let rising = $state(false);
+  const screened = $derived(rows.filter(({ item }) => item.factors && (!rising || (+item.factors.momentum20 > 0 && +item.factors.momentum60 > 0)))
+    .sort((a,b) => +b.item.factors!.momentum60 - +a.item.factors!.momentum60));
   const last = $derived((data?.dates.length ?? 0) - 1);
   const index = $derived(Math.min(hovered ?? Infinity, last));
 
@@ -233,6 +236,24 @@
           </tbody>
         </table>
       </div>
+      <details class="card mt-2 shrink-0 px-3 py-2">
+        <summary class="cursor-pointer">모멘텀 · 위험 · 최소분산 비중</summary>
+        {#if rows[0]?.item.factors}
+          <label class="my-2 flex items-center gap-2"><input type="checkbox" bind:checked={rising} />20일과 60일 모두 상승한 종목만 보기</label>
+          <div class="overflow-x-auto">
+            <table class="grid-table text-right tabular-nums" aria-label="팩터 분석">
+              <thead><tr><th class="text-left">종목</th><th>20일</th><th>60일 ↓</th><th>연 변동성</th><th>최대 낙폭</th><th>최소분산</th></tr></thead>
+              <tbody>
+                {#each screened as { picked, item } (picked.market + picked.code)}
+                  {const f = $derived(item.factors!)}
+                  <tr><td class="text-left">{picked.name}</td><td>{pct(f.momentum20,true)}</td><td>{pct(f.momentum60,true)}</td><td>{pct(f.volatility)}</td><td>{pct(f.drawdown)}</td><td>{f.weight == null ? '—' : pct(f.weight)}</td></tr>
+                {:else}<tr><td colspan="6" class="text-center">조건에 맞는 종목이 없습니다.</td></tr>{/each}
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-2 text-xs text-muted-foreground">최근 60개 공통 거래일 기준입니다. 비중은 같은 통화의 전체 비교 종목으로 계산하며 필터로 바뀌지 않습니다. 자료가 부족하면 표시하지 않습니다.</p>
+        {:else}<p class="mt-2 text-muted-foreground">공통 종가가 61개 이상인 기간을 선택하세요.</p>{/if}
+      </details>
       <footer class="mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span>종가의 가격 변화만 잽니다. 배당은 더하지 않았고, 각 종목의 통화 기준이라 환율 변화도 빠져 있습니다.</span>
         <!-- Licence notice; keep it visible (docs/research/stack-versions.md). -->

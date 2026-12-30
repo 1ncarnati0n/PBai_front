@@ -1,14 +1,61 @@
 import type { Chart, Indicator } from '#lib/api/client.ts';
 
+export const LINE_WIDTHS = [1, 2, 3, 4] as const;
+type Width = (typeof LINE_WIDTHS)[number];
+type Dash = 0 | 1 | 2;
+
 /** An indicator on the chart. The key is the server's text for it, such as "bb:20:2". */
-export type Study = { key: string; color: number; hidden?: boolean };
+export type Study = {
+  key: string;
+  color: number;
+  lineColor?: number;
+  lineWidth?: Width;
+  lineDash?: Dash;
+  hidden?: boolean;
+};
 export type Interval = Chart['interval'];
-export type Settings = { interval: Interval; log: boolean; studies: Study[]; /** The legend shows names without values. */ brief?: boolean };
+// The second span opens by default.
+export const SPANS: Record<Interval, [string, number][]> = {
+  day: [['3개월', 65], ['6개월', 130], ['1년', 250], ['전체', Infinity]],
+  week: [['1년', 52], ['2년', 104], ['전체', Infinity]],
+  month: [['1년', 12], ['3년', 36], ['전체', Infinity]]
+};
+export const STYLES = {
+  candle: { label: '캔들', icon: 'chart', detail: '상승 봉은 비우고 하락 봉은 채웁니다' },
+  solid: { label: '채운 캔들', icon: 'solid', detail: '상승과 하락 모두 색으로 채웁니다' },
+  heikin: { label: '하이킨아시', icon: 'heikin', detail: '평균 가격으로 추세를 부드럽게 봅니다' },
+  bar: { label: 'OHLC 바', icon: 'bars', detail: '왼쪽은 시가, 오른쪽은 종가입니다' },
+  line: { label: '종가 선', icon: 'line', detail: '종가를 직선으로 잇습니다' },
+  step: { label: '계단선', icon: 'step', detail: '다음 봉까지 종가를 수평으로 잇습니다' },
+  area: { label: '종가 영역', icon: 'area', detail: '종가 선 아래를 색으로 채웁니다' }
+} as const;
+export type Settings = {
+  interval: Interval;
+  style: keyof typeof STYLES;
+  palette: 'kr' | 'us';
+  log: boolean;
+  studies: Study[];
+  /** The legend shows names without values. */
+  brief?: boolean;
+};
 export type Preset = { name: string; studies: Study[] };
 
-export const COLOR_COUNT = 6;
+// A separate, muted palette keeps the band behind the price and moving averages.
+// The default layout previously assigned slot 3 to BB, so it also maps to slate.
+export const BOLLINGER = [
+  { label: '슬레이트', light: '#8192a6', dark: '#92a4b9' },
+  { label: '세이지', light: '#70988a', dark: '#8db6a5' },
+  { label: '라벤더', light: '#9989ba', dark: '#b2a2d1' }
+] as const;
+export const bandTone = (study: Study) => BOLLINGER[study.color % BOLLINGER.length]!;
+
+export const LINE_NAMES = ['주황', '초록', '보라', '장미', '하늘', '올리브'] as const;
+export const COLOR_COUNT = LINE_NAMES.length;
+export const isMovingAverage = (id: string) => ['sma', 'ema', 'wma', 'vwma', 'volsma'].includes(id);
 export const DEFAULTS: Settings = {
   interval: 'day',
+  style: 'candle',
+  palette: 'kr',
   log: false,
   studies: [
     { key: 'sma:20', color: 0 },
@@ -23,7 +70,16 @@ const studiesFrom = (list: unknown[]): Study[] =>
       (x, i, all): x is Study =>
         typeof x?.key === 'string' && /^[a-z]+(:[\d.]+)*$/.test(x.key) && Number.isInteger(x.color) && x.color! >= 0 && all.findIndex((y) => y?.key === x.key) === i
     )
-    .map(({ key, color, hidden }) => ({ key, color, ...(hidden === true && { hidden }) }));
+    .map(({ key, color, lineColor, lineWidth, lineDash, hidden }) => {
+      const study: Study = { key, color };
+      if (hidden === true) study.hidden = true;
+      if (isMovingAverage(idOf(key))) {
+        if (lineColor !== undefined && Number.isInteger(lineColor) && lineColor >= 0 && lineColor < COLOR_COUNT) study.lineColor = lineColor;
+        if (lineWidth !== undefined && LINE_WIDTHS.includes(lineWidth)) study.lineWidth = lineWidth;
+        if (lineDash === 0 || lineDash === 1 || lineDash === 2) study.lineDash = lineDash;
+      }
+      return study;
+    });
 
 /** Reads the named sets back; one without a name or a list is dropped. */
 export function presetsFrom(stored: Record<string, unknown> | undefined): Preset[] {
@@ -39,6 +95,8 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
   if (typeof s !== 'object' || s === null) return DEFAULTS;
   return {
     interval: s.interval === 'week' || s.interval === 'month' ? s.interval : 'day',
+    style: typeof s.style === 'string' && Object.hasOwn(STYLES, s.style) ? s.style : 'candle',
+    palette: s.palette === 'us' ? 'us' : 'kr',
     log: s.log === true,
     studies: Array.isArray(s.studies) ? studiesFrom(s.studies) : DEFAULTS.studies,
     ...(s.brief === true && { brief: true })
@@ -74,19 +132,22 @@ export function add(studies: Study[], def: Indicator, catalog: Indicator[]): Stu
   }
   // Colours stay with an indicator for as long as it is on the chart; a new one takes a free one.
   // An indicator with a pane of its own starts at the first.
-  const beside = studies.filter((s) => defOf(catalog, s.key)?.pane !== 'own').map((s) => s.color);
+  const beside = def.id === 'bb'
+    ? studies.filter((s) => idOf(s.key) === 'bb').map((s) => s.color % BOLLINGER.length)
+    : studies.filter((s) => idOf(s.key) !== 'bb' && defOf(catalog, s.key)?.pane !== 'own').map((s) => s.color);
   let color = 0;
   if (def.pane !== 'own') while (beside.includes(color)) color++;
   return { key: keyOf(def.id, params), color };
 }
 
-/** How the i-th line of an indicator is drawn: a palette colour or a fixed role, and a dash. */
-export function lineLook(def: Indicator, study: Study, i: number): { color: number | 'up' | 'down' | 'neutral'; dash: 0 | 1 | 2 } {
+/** How the i-th line of an indicator is drawn: colour, stroke width and dash. */
+export function lineLook(def: Indicator, study: Study, i: number): { color: number | 'up' | 'down' | 'neutral' | (typeof BOLLINGER)[number]; width: Width; dash: Dash } {
   const line = def.lines[i]!;
-  if (def.id === 'supertrend') return { color: line.id === 'up' ? 'up' : 'down', dash: 0 };
-  if (line.kind === 'histogram') return { color: 'neutral', dash: 0 };
-  if (def.group === 'band') return { color: study.color % COLOR_COUNT, dash: line.id === 'middle' ? 1 : 0 };
+  if (def.id === 'supertrend') return { color: line.id === 'up' ? 'up' : 'down', width: 2, dash: 0 };
+  if (line.kind === 'histogram') return { color: 'neutral', width: 2, dash: 0 };
+  if (def.group === 'band') return { color: def.id === 'bb' ? bandTone(study) : study.color % COLOR_COUNT, width: 1, dash: line.id === 'middle' ? 1 : 0 };
   // Past the sixth the colours come round again, with another dash.
   const at = study.color + i;
-  return { color: at % COLOR_COUNT, dash: ((at + Math.floor(at / COLOR_COUNT)) % 3) as 0 | 1 | 2 };
+  const dash = ((at + Math.floor(at / COLOR_COUNT)) % 3) as Dash;
+  return { color: study.lineColor ?? at % COLOR_COUNT, width: study.lineWidth ?? 2, dash: study.lineDash ?? dash };
 }

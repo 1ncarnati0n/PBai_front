@@ -38,12 +38,11 @@
   }
 </script>
 
-<!-- One row, as high as the hint while drawing: the chart must not move under a line just put. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div bind:this={root} class="mx-4 mb-2 flex h-9 items-center gap-2 rounded-[10px] bg-muted/60 pr-1 pl-2 text-xs" data-testid="lines" onkeydown={keys}>
-  <ul class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:thin]" aria-label="그은 선">
+<div bind:this={root} class="pointer-events-auto flex max-w-full items-center gap-2 rounded-md border border-border bg-popover py-1 pr-1 pl-2 shadow-md @max-2xl:flex-wrap" data-testid="lines" onkeydown={keys}>
+  <ul class="flex min-w-0 flex-auto items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:thin]" aria-label="그은 선">
     {#each store.lines as l (l.id)}
-      <li><button class="btn min-h-6 px-2 tabular-nums {l.id === selected ? 'bg-popover!' : 'font-normal'}" aria-pressed={l.id === selected} onclick={() => (selected = l.id === selected ? '' : l.id)} {@attach (el) => { if (l.id === selected) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{title(l)}</button></li>
+      <li><button class="btn min-h-6 px-2 tabular-nums {l.id === selected ? 'bg-muted!' : 'font-normal'}" aria-pressed={l.id === selected} onclick={() => (selected = l.id === selected ? '' : l.id)} {@attach (el) => { if (l.id === selected) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{title(l)}</button></li>
     {/each}
   </ul>
   {#if store.erased}
@@ -52,7 +51,7 @@
     </span>
   {/if}
   {#if chosen}
-    <div class="flex shrink-0 items-center gap-x-2 text-muted-foreground" role="group" aria-label="고른 선" title="끌어서 옮기고, Delete로 지웁니다.">
+    <div class="flex min-w-0 flex-wrap items-center gap-2 text-muted-foreground" role="group" aria-label="고른 선" title="끌어서 옮기고, Delete로 지웁니다.">
       {#each chosen.points as p, i (chosen.id + i)}
         <label class="flex items-center gap-1.5">
           <span class="@max-4xl:hidden">{chosen.kind === 'horizontal' ? '가격' : p.date}</span>
@@ -71,5 +70,5 @@
       <button class="btn px-2" title="지우기 (Delete)" onclick={() => remove(chosen)}>지우기</button>
     </div>
   {/if}
-  <button class="btn px-2" aria-label="선 목록 닫기" title="닫기" onclick={onclose}><Icon name="close" size={14} /></button>
+  <button class="btn ml-auto min-h-6 px-1" aria-label="선 목록 닫기" title="닫기" onclick={onclose}><Icon name="close" size={14} /></button>
 </div>

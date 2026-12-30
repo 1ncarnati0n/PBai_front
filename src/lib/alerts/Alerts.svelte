@@ -74,13 +74,13 @@
 <div class="relative" bind:this={host}>
   <button
     bind:this={button}
-    class="btn btn-outline"
+    class="btn btn-outline aria-expanded:border-accent/50 max-sm:px-2"
     aria-expanded={shown}
     aria-controls="alerts"
     aria-label={unread ? `알림, 안 읽은 것 ${unread}개` : '알림'}
     title="알림"
     onclick={toggle}
-    ><Icon name="bell" size={14} />{#if unread}<span class="font-semibold text-warn tabular-nums" aria-hidden="true">{unread}</span>{/if}</button
+    ><Icon name="bell" size={16} />{#if unread}<span class="badge min-w-4 justify-center px-1 text-warn" aria-hidden="true">{unread}</span>{/if}</button
   >
   {#if shown}
     <section

@@ -9,11 +9,15 @@ export const CHOICES: Record<Assigned['market'], Choice[]> = {
   KR: [
     { assetClass: 'kr_equity', fxExposure: 'krw_pure', label: '국내 주식 · 원화' },
     { assetClass: 'kr_listed_global_etf', fxExposure: 'krw_unhedged_global', label: '국내 상장 해외 ETF · 환노출' },
-    { assetClass: 'kr_listed_global_etf', fxExposure: 'krw_hedged_global', label: '국내 상장 해외 ETF · 환헤지' }
+    { assetClass: 'kr_listed_global_etf', fxExposure: 'krw_hedged_global', label: '국내 상장 해외 ETF · 환헤지' },
+    { assetClass: 'kr_bond_etf', fxExposure: 'krw_pure', label: '국내 채권 ETF · 원화' },
+    { assetClass: 'kr_bond_etf', fxExposure: 'krw_unhedged_global', label: '해외 채권 ETF · 환노출' },
+    { assetClass: 'kr_bond_etf', fxExposure: 'krw_hedged_global', label: '해외 채권 ETF · 환헤지' }
   ],
   US: [
     { assetClass: 'us_equity', fxExposure: 'usd_direct', label: '미국 주식 · 달러' },
-    { assetClass: 'us_etf', fxExposure: 'usd_direct', label: '미국 ETF · 달러' }
+    { assetClass: 'us_etf', fxExposure: 'usd_direct', label: '미국 ETF · 달러' },
+    { assetClass: 'us_bond_etf', fxExposure: 'usd_direct', label: '미국 상장 채권 ETF · 달러' }
   ]
 };
 

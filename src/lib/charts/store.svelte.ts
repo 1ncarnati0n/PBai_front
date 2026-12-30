@@ -1,5 +1,5 @@
 import type { Api, Chart, ChartLine, Comparison, Indicator } from '#lib/api/client.ts';
-import { DEFAULTS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
+import { DEFAULTS, SPANS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 export type Security = { market: Chart['market']; code: string; name: string };
@@ -42,9 +42,20 @@ export class ChartStore {
   /** Told when the user changes the settings, to save them. */
   onsettings: (() => void) | undefined;
   #api: Api;
+  get api() { return this.#api; }
   #latest = 0;
   #lineTurn = 0;
-  #downloading = false;
+  #downloading = $state(0);
+  #exhausted = $state(false);
+  width = 800;
+  paging = $state(false);
+  get initialLimit() {
+    // The default span plus a short runway for panning and forward-shifted studies.
+    const visible = SPANS[this.settings.interval][1]![1];
+    return visible + Math.max(32, Math.ceil(this.width / 16));
+  }
+  canExtend = $derived(!!this.data?.canExtend && !this.#exhausted);
+  extending = $derived(this.paging || (!!this.data && this.#downloading > this.data.depth));
 
   constructor(api: Api) {
     this.#api = api;
@@ -172,7 +183,8 @@ export class ChartStore {
     const same = s.market === this.security?.market && s.code === this.security.code;
     if (same && (this.data || this.busy)) return;
     this.security = s;
-    this.#downloading = false;
+    this.#downloading = 0;
+    this.#exhausted = false;
     this.data = null; // never show the previous security's bars under a new name
     this.lines = [];
     this.erased = null;
@@ -181,26 +193,47 @@ export class ChartStore {
   }
 
   /** Downloads the bars again. The current chart stays until the new one is here. */
-  async refresh() {
+  async refresh(older = false, extra = 0) {
     const s = this.security;
-    if (!s || this.busy) return;
-    await this.#run(() => this.#download(s));
+    if (!s || this.busy || (older && !this.canExtend)) return;
+    const depth = this.data?.depth ?? 1;
+    const limit = older ? Math.min(8000, this.data!.bars.length + extra) : this.initialLimit;
+    await this.#run(() => this.#download(s, older ? Math.min(8, depth * 2) : depth, limit));
     if (s === this.security) await this.readLines(); // new bars can come with a split
   }
 
-  #params = ({ market, code }: Security) => ({ params: { path: { market, code }, query: query(this.settings) } });
+  // Only prepend pages from the exact same immutable download, with the same indicators.
+  async older(count: number) {
+    const current = this.data;
+    if (!current?.totalBars || this.busy || count <= 0) return;
+    const skip = current.bars.length;
+    if (skip >= current.totalBars) return this.refresh(true, count);
+    const limit = Math.min(count, current.totalBars - skip);
+    await this.#run(() => this.#api.GET('/api/v1/bar-sets/{id}/chart', {
+      params: { path: { id: current.barSetId }, query: { ...query(this.settings), skip, limit } }
+    }), current);
+  }
+
+  #params({ market, code }: Security, limit = this.initialLimit) {
+    return { params: { path: { market, code }, query: { ...query(this.settings), limit } } };
+  }
 
   async #stored(s: Security) {
-    const stored = await this.#api.GET('/api/v1/charts/{market}/{code}/latest', this.#params(s));
+    const same = this.data?.interval === this.settings.interval;
+    const stored = await this.#api.GET('/api/v1/charts/{market}/{code}/latest', this.#params(s, same ? this.data?.bars.length : this.initialLimit));
     return stored.response.status === 404 ? this.#download(s) : stored;
   }
 
-  #download(s: Security) {
-    this.#downloading = true;
-    return this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', this.#params(s));
+  #download(s: Security, depth = this.#downloading || 1, limit = this.initialLimit) {
+    this.#downloading = depth;
+    const { params } = this.#params(s, limit);
+    return this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', {
+      params: { ...params, query: { ...params.query, depth } }
+    });
   }
 
-  async #run(request: () => Promise<Answer>) {
+  async #run(request: () => Promise<Answer>, newer?: Chart) {
+    this.paging = !!newer;
     const id = ++this.#latest;
     this.busy = true;
     this.error = '';
@@ -209,13 +242,36 @@ export class ChartStore {
     try {
       const answer = await request();
       data = answer.data;
+      if (data && newer && id === this.#latest) {
+        const page = data;
+        if (page.barSetId !== newer.barSetId || page.interval !== newer.interval || !page.bars.length ||
+            page.bars.at(-1)!.date >= newer.bars[0]!.date) {
+          throw new Error('Unexpected chart page');
+        }
+        data = {
+          ...newer,
+          bars: page.bars.concat(newer.bars),
+          sma: newer.sma.map((s, i) => ({ ...s, values: page.sma[i]!.values.concat(s.values) })),
+          indicators: newer.indicators.map((study, i) => ({
+            ...study, lines: study.lines.map((line, j) => ({
+              ...line, values: page.indicators[i]!.lines[j]!.values.concat(line.values)
+            }))
+          }))
+        };
+      }
       if (!data) failed = problemText(answer.error, answer.response);
     } catch {
+      data = undefined;
       failed = OFFLINE;
     }
     if (id !== this.#latest) return; // another security was chosen meanwhile
-    if (data) this.data = data;
+    if (data) {
+      if (this.#downloading) this.#exhausted = data.depth < this.#downloading;
+      this.data = data;
+    }
     this.error = failed;
-    this.busy = this.#downloading = false;
+    this.paging = false;
+    this.busy = false;
+    this.#downloading = 0;
   }
 }

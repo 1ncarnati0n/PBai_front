@@ -1,17 +1,18 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { Portfolio, ReturnsView } from '#lib/api/client.ts';
-  import { krw, pct, signClass } from '#lib/format.ts';
+  import { krw, pct, signClass, usd } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
 
   let { store, data }: { store: PortfolioStore; data: Portfolio } = $props();
   // Simple alternatives that trade in won, so the same won buys them on the same day.
   const ALTERNATIVES = [
-    { code: '360750', label: '미국 S&P 500 (TIGER 미국S&P500)' },
-    { code: '069500', label: '한국 KOSPI 200 (KODEX 200)' }
+    { id: '360750', label: '미국 S&P 500 (TIGER 미국S&P500)' },
+    { id: '069500', label: '한국 KOSPI 200 (KODEX 200)' }
   ];
 
-  let code = $state(ALTERNATIVES[0]!.code);
+  let code = $state(ALTERNATIVES[0]!.id);
   let view = $state.raw<ReturnsView | null>(null);
   let failed = $state('');
   let barsFailed = $state('');
@@ -65,6 +66,9 @@
     </ul>
   {/if}
 
+  {#if view.pending?.count}
+    <p class="notice mb-3">미결제 매매 {view.pending.count}건 · 결제 예정 순액 {krw(view.pending.netKrw, true)}원 / {usd(view.pending.netUsd, true)}달러. 확정 손익과 따로 표시합니다.</p>
+  {/if}
   {#if view.return}
     <div data-testid="returns">
       <p class="mb-2 text-xs text-muted-foreground tabular-nums">첫 입금 {view.since}부터 {view.days}일</p>
@@ -82,13 +86,30 @@
         </Stat>
       </div>
 
+      {#if view.breakdown}
+        {const b = $derived(view.breakdown)}
+        <section class="card mb-3 px-4 py-3" data-testid="attribution">
+          <h3 class="mb-2 font-medium text-foreground">손익 구성</h3>
+          <dl class="grid gap-x-8 gap-y-2 tabular-nums @xl:grid-cols-2 [&>div]:flex [&>div]:justify-between [&>div]:gap-1 [&_dt]:text-muted-foreground">
+            <div><dt>매매·평가 가격 변화</dt><dd>{krw(b.tradePriceKrw, true)}원</dd></div>
+            <div><dt>배당 (세후)</dt><dd>{krw(b.dividendsKrw, true)}원</dd></div>
+            <div><dt>매매분 환차손익</dt><dd>{krw(b.tradeFxKrw, true)}원</dd></div>
+            <div><dt>이자 (세후)</dt><dd>{krw(b.interestKrw, true)}원</dd></div>
+            <div><dt>달러 현금 환차손익</dt><dd>{krw(b.cashFxKrw, true)}원</dd></div>
+            <div><dt>수수료·거래세 (차감)</dt><dd>{krw(b.costsKrw)}원</dd></div>
+            <div><dt>환전 차액</dt><dd>{krw(b.exchangeKrw, true)}원</dd></div>
+            <div><dt>남은 금액</dt><dd>{krw(b.restKrw, true)}원</dd></div>
+          </dl>
+          <p class="mt-3 text-xs text-muted-foreground">달러 자산의 가격 변화는 평가 시점 환율로 환산하고, 결제할 때와의 환율 차이는 따로 계산합니다. 배당과 이자에서 뗀 세금은 다시 빼지 않습니다. 원 단위로 반올림해 합계가 다를 수 있습니다.</p>
+          {#if b.unmatched}<p class="mt-2 text-warn">수량이 맞지 않는 {b.unmatched}개 종목은 남은 금액에 포함했습니다.</p>{/if}
+        </section>
+      {/if}
+
       <section class="card mb-3 px-4 py-3" aria-labelledby="benchmark-title">
         <h3 id="benchmark-title" class="font-medium text-foreground">같은 날 같은 돈을 하나에만 넣었다면</h3>
         <div class="my-2 flex flex-wrap items-center gap-2">
           <label for="benchmark">비교할 것</label>
-          <select id="benchmark" class="field max-w-full" bind:value={code}>
-            {#each ALTERNATIVES as a (a.code)}<option value={a.code}>{a.label}</option>{/each}
-          </select>
+          <Dropdown id="benchmark" label="비교할 것" options={ALTERNATIVES} value={code} onchange={(id) => (code = id)} />
         </div>
         {#if barsFailed}
           <p role="alert" class="mb-2 text-danger">비교할 일봉을 받지 못했습니다: {barsFailed}</p>

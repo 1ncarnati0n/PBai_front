@@ -3,6 +3,7 @@ import type { components, paths } from './schema';
 import type { Connection } from './connection';
 
 export type Api = ReturnType<typeof createApi>;
+export type InvestmentNote = components['schemas']['InvestmentNote'];
 export type Health = components['schemas']['HealthOutputBody'];
 export type Portfolio = components['schemas']['PortfolioView'];
 export type ChangeView = components['schemas']['ChangeView'];
@@ -11,6 +12,9 @@ export type History = components['schemas']['HistoryView'];
 export type ProfileView = components['schemas']['ProfileView'];
 export type TargetsView = components['schemas']['TargetsView'];
 export type Targets = components['schemas']['Targets'];
+export type ScreenRow = components['schemas']['ScreenRow'];
+export type RebalanceScenario = components['schemas']['RebalanceScenario'];
+export type RebalanceView = components['schemas']['RebalanceView'];
 export type ContributionView = components['schemas']['ContributionView'];
 export type ReturnsView = components['schemas']['ReturnsView'];
 export type RestView = components['schemas']['RestView'];
@@ -54,5 +58,13 @@ export function createApi(c: Connection) {
       return request;
     }
   });
-  return api;
+  return Object.assign(api, { openTrades: (market: Chart['market'], code: string) => openTrades(c,market,code) });
+}
+
+function openTrades(c: Connection, market: Chart['market'], code: string) {
+  const url = new URL('/api/v1/stream/trades', c.baseUrl || location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const socket = new WebSocket(url);
+  socket.onopen = () => socket.send(JSON.stringify({ token: c.token, market, code }));
+  return socket;
 }

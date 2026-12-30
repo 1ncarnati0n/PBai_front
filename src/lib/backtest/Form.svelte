@@ -16,7 +16,6 @@
   }}
 >
   <SpecFields {data} bind:draft />
-
   <div class="flex flex-wrap items-center gap-3">
     <button type="submit" class="btn btn-primary" disabled={busy || !spec}>{running ? '계산 중…' : '돌려 보기'}</button>
     {#if !spec}<span class="text-danger">잘못 적은 칸이 있습니다.</span>{/if}

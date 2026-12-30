@@ -72,6 +72,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get API v1 accounts by account notes */
+        get: operations["get-api-v1-accounts-by-account-notes"];
+        put?: never;
+        /** Post API v1 accounts by account notes */
+        post: operations["post-api-v1-accounts-by-account-notes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/notes/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post API v1 accounts by account notes by ID review */
+        post: operations["post-api-v1-accounts-by-account-notes-by-id-review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/returns": {
         parameters: {
             query?: never;
@@ -152,6 +187,23 @@ export interface paths {
         get: operations["getContribution"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounts/{account}/targets/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview whole-share changes at marked prices. No orders or writes. 409 if the snapshot or targets changed */
+        post: operations["previewRebalance"];
         delete?: never;
         options?: never;
         head?: never;
@@ -640,6 +692,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/minutes/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent unadjusted one-minute candles, oldest first */
+        get: operations["getMinutes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -761,6 +830,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/research/candidates/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a decision and reason without changing the strategy */
+        post: operations["reviewCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/research/papers": {
         parameters: {
             query?: never;
@@ -789,6 +875,23 @@ export interface paths {
         put?: never;
         /** Look for new papers now. Free; the server also does it weekly */
         post: operations["refreshResearch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screener": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Screen up to eight listings after offset using each market's finished closes */
+        get: operations["screenSecurities"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1165,7 +1268,7 @@ export interface components {
         };
         AssetClassMetric: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "krw_cash" | "us_equity" | "us_etf" | "us_bond_etf" | "usd_cash";
             portfolioWeightPct: string | null;
             trackWeightPct: string | null;
             /** @description Null for a cash class whose balance is missing */
@@ -1173,7 +1276,7 @@ export interface components {
         };
         AssignedClassification: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "us_equity" | "us_etf" | "us_bond_etf";
             code: string;
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
@@ -1198,6 +1301,11 @@ export interface components {
             /** @description What the figures are, and what they leave out */
             note: string;
             to: string;
+        };
+        BacktestCash: {
+            end: string;
+            paid: string;
+            profit: string;
         };
         BacktestDataView: {
             /** @description What can be held; empty until data is downloaded */
@@ -1240,14 +1348,25 @@ export interface components {
             worstYear: string;
             worstYearPct: string;
         };
+        BacktestPlan: {
+            assumptions?: components["schemas"]["PlanAssumptions"];
+            exchangePct: string;
+            expensePct: string;
+            koreaCode: string;
+            koreaPct: string;
+            monthlyKrw: string;
+        };
         BacktestRun: {
             /** @description With tax each year, and on selling everything at the end */
             afterTax: components["schemas"]["BacktestFigures"];
             /** @description After trading costs only */
             beforeTax: components["schemas"]["BacktestFigures"];
+            cash?: components["schemas"]["BacktestCash"];
             /** @enum {string} */
             id: "strategy" | "left_alone" | "equal" | "us_stock";
             label: string;
+            /** @description After-tax CAGR with twice the trading and exchange fees */
+            stressPct?: string;
             /** @description Before tax, 100 at the start, one per date */
             values: string[];
         };
@@ -1269,6 +1388,7 @@ export interface components {
             gainsTaxPct: string;
             /** @description On dividends and interest */
             incomeTaxPct: string;
+            plan?: components["schemas"]["BacktestPlan"];
             /**
              * @description When weights are brought back
              * @enum {string}
@@ -1283,7 +1403,7 @@ export interface components {
              * @description At each month's end, hold bills instead of any asset at or below its average over this many month ends; 0 is off
              */
             trendMonths: number;
-            /** @description Adds up to 100 */
+            /** @description Adds up to 100 with plan.koreaPct */
             weights: components["schemas"]["BacktestWeight"][];
         };
         BacktestSummary: {
@@ -1329,7 +1449,7 @@ export interface components {
         };
         BacktestWeight: {
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             pct: string;
         };
         BacktestsView: {
@@ -1380,6 +1500,14 @@ export interface components {
             label: string;
             targetPct: string;
         };
+        CandidateReview: {
+            /** Format: date-time */
+            at: string;
+            candidateId: string;
+            reason: string;
+            /** @enum {string} */
+            verdict: "study" | "hold" | "discard";
+        };
         CandidateView: {
             /** @description Why it may not */
             against: string;
@@ -1389,11 +1517,14 @@ export interface components {
             /** @description Why it should work */
             hypothesis: string;
             id: string;
+            invented?: boolean;
+            model?: string;
             name: string;
             /** @description No cited source has been reviewed */
             preprintOnly: boolean;
             /** @description Why it was screened out; empty when it passed */
             problems: string[];
+            reviews: components["schemas"]["CandidateReview"][];
             /** @description Of the agent, to see what was sent */
             runId: string;
             spec: components["schemas"]["BacktestSpec"];
@@ -1474,6 +1605,8 @@ export interface components {
             date: string;
             /** @description False when the day, week or month was not over at asOf; indicators skip such a bar */
             finished: boolean;
+            /** @description Synthetic OHLC computed after grouping bars by interval */
+            heikinAshi: components["schemas"]["HeikinAshi"];
             high: string;
             low: string;
             open: string;
@@ -1503,9 +1636,18 @@ export interface components {
             barSetId: string;
             /** @description Oldest first. The first week or month may be partial, when the download began inside it */
             bars: components["schemas"]["ChartBar"][];
+            /** @description A deeper download may contain older dates */
+            canExtend: boolean;
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
+            /**
+             * Format: int64
+             * @description Number of 1000-day windows in the underlying set, including a partial last window
+             */
+            depth: number;
+            /** @description First available date in this stored set */
+            firstDate: string;
             /** @description Dates after the last bar for lines drawn ahead: weekdays, so holidays are not left out */
             futureDates: string[];
             indicatorVersion: string;
@@ -1517,9 +1659,16 @@ export interface components {
             market: "KR" | "US";
             /** @description Who supplied and adjusted the prices: mock, toss or kis */
             provider: string;
+            /** @description Matching original daily series, empty on legacy captures */
+            rawBarSetId: string;
             sma: components["schemas"]["SMALine"][];
             /** @enum {string} */
             source: "mock" | "live";
+            /**
+             * Format: int64
+             * @description Bar count before paging, at this interval
+             */
+            totalBars: number;
         };
         Citation: {
             date: string;
@@ -1567,6 +1716,7 @@ export interface components {
              */
             days: number;
             endClose: string;
+            factors?: components["schemas"]["Factors"];
             /** @description First stored date */
             firstDate: string;
             /** @description Last stored date with a finished bar */
@@ -1653,10 +1803,13 @@ export interface components {
             /** @description HH:MM in timeZone; empty when disabled */
             at: string;
             enabled: boolean;
-            /** @description The latest run since the server started; runs are not stored */
             last?: components["schemas"]["CaptureRun"];
+            /** @description Korean calendar days without a finished run since the first available record, up to yesterday */
+            missing: string[];
             /** Format: date-time */
             next?: string;
+            /** @description Last 60 finished runs, newest first */
+            runs: components["schemas"]["CaptureRun"][];
             timeZone: string;
         };
         DataQuality: {
@@ -1701,6 +1854,7 @@ export interface components {
         };
         DriftLine: {
             currentPct: string;
+            defensive: boolean;
             /** @description currentPct - targetPct, in percentage points */
             driftPct: string;
             /** @description The same with leverage counted; differs from currentPct with leveraged funds. Null when a factor is unknown */
@@ -1770,6 +1924,14 @@ export interface components {
             source: string;
             value: string;
         };
+        Factors: {
+            drawdown: string;
+            momentum20: string;
+            momentum60: string;
+            volatility: string;
+            /** @description Minimum variance share in percent, only for one currency */
+            weight?: string;
+        };
         Gain: {
             /**
              * Format: date-time
@@ -1812,6 +1974,12 @@ export interface components {
             /** @description Server build version */
             version: string;
         };
+        HeikinAshi: {
+            close: string;
+            high: string;
+            low: string;
+            open: string;
+        };
         HistoryExposure: {
             grossPct: string | null;
             id: string;
@@ -1837,7 +2005,7 @@ export interface components {
             key: string;
             lastDate: string;
             /** @enum {string} */
-            provider: "public" | "mock";
+            provider: "public" | "mock" | "toss" | "kis";
             setId: string;
             source: string;
         };
@@ -1871,13 +2039,15 @@ export interface components {
         };
         HoldingMetric: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "krw_cash" | "us_equity" | "us_etf" | "usd_cash";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "krw_cash" | "us_equity" | "us_etf" | "us_bond_etf" | "usd_cash";
             avgPrice: string;
             code: string;
             /** @enum {string} */
             currency: "KRW" | "USD";
             dailyProfitLossKrw: string | null;
             dailyProfitLossRatePct: string | null;
+            /** @description Excluded from risky allocation only. Still invested and exposed to FX. */
+            defensive: boolean;
             evaluationKrw: string;
             evaluationNative: string;
             /** @description leverage x value as a share of total assets */
@@ -1928,11 +2098,26 @@ export interface components {
         };
         Instrument: {
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             code: string;
             /** @enum {string} */
             market: "KR" | "US";
             name: string;
+        };
+        InvestmentNote: {
+            barSetId: string;
+            code: string;
+            condition: string;
+            /** Format: date-time */
+            created: string;
+            id: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            reason: string;
+            reviewDate: string;
+            /** Format: date-time */
+            reviewed?: string;
+            snapshotId: string;
         };
         LearningView: {
             topics: components["schemas"]["LessonStanding"][];
@@ -2115,6 +2300,37 @@ export interface components {
             /** @description Names of the holdings whose factor is unknown */
             unknown: string[];
         };
+        Minute: {
+            /** Format: date-time */
+            at: string;
+            close: string;
+            high: string;
+            low: string;
+            open: string;
+            volume: string;
+        };
+        MinuteView: {
+            /** Format: date-time */
+            asOf: string;
+            bars: components["schemas"]["Minute"][];
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            /** @enum {string} */
+            provider: "mock" | "toss" | "kis";
+        };
+        ModelEvaluation: {
+            invented: boolean;
+            model: string;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            registered: number;
+            /** Format: int64 */
+            reviewed: number;
+            /** Format: int64 */
+            total: number;
+        };
         MoneyReturn: {
             /** @description Money-weighted return over the whole period, not per year */
             periodPct: string;
@@ -2127,6 +2343,19 @@ export interface components {
             /** @enum {string} */
             kind: "horizontal" | "trend";
             points: components["schemas"]["LinePointBody"][];
+        };
+        NewNote: {
+            barSetId: string;
+            code: string;
+            condition: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            reason: string;
+            reviewDate: string;
+            snapshotId: string;
+        };
+        NotesOutputBody: {
+            notes: components["schemas"]["InvestmentNote"][];
         };
         OutsideAccount: {
             /** @description Date the amounts were true; empty when none were given */
@@ -2208,6 +2437,22 @@ export interface components {
              * @description 1 for whole numbers
              */
             step: number;
+        };
+        PendingTrades: {
+            /** Format: int64 */
+            count: number;
+            /** @description Unsettled won receipts less payments */
+            netKrw: string;
+            /** @description Unsettled dollar receipts less payments, not converted */
+            netUsd: string;
+        };
+        PlanAssumptions: {
+            fees: {
+                [key: string]: string;
+            };
+            koreaIncomeTaxPct: string;
+            koreaSellTaxPct: string;
+            koreaYieldPct: string;
         };
         PortfolioView: {
             accountId: string;
@@ -2341,7 +2586,7 @@ export interface components {
         };
         PutClassificationInputBody: {
             /** @enum {string} */
-            assetClass: "kr_equity" | "kr_listed_global_etf" | "us_equity" | "us_etf";
+            assetClass: "kr_equity" | "kr_listed_global_etf" | "kr_bond_etf" | "us_equity" | "us_etf" | "us_bond_etf";
             /** @enum {string} */
             fxExposure: "krw_pure" | "krw_hedged_global" | "krw_unhedged_global" | "usd_direct";
         };
@@ -2416,6 +2661,64 @@ export interface components {
             /** @description Alerts the user has seen */
             ids: string[];
         };
+        RebalanceInputBody: {
+            costs: components["schemas"]["TradingCosts"];
+            scenario?: components["schemas"]["RebalanceScenario"];
+            snapshotId: string;
+            /** Format: int64 */
+            version: number;
+        };
+        RebalanceLine: {
+            afterKrw: string;
+            afterPct: string;
+            beforePct: string;
+            id: string;
+            label: string;
+            note: string;
+            targetPct: string;
+        };
+        RebalancePlan: {
+            /** @description Recomputed after fees when the risk cap is known */
+            capAfter?: components["schemas"]["RiskCap"];
+            cashAfterKrw: string;
+            cashBeforeKrw: string;
+            feesKrw: string;
+            lines: components["schemas"]["RebalanceLine"][];
+            taxKrw: string;
+            totalAfterKrw: string;
+            totalBeforeKrw: string;
+            trades: components["schemas"]["RebalanceTrade"][];
+        };
+        RebalanceScenario: {
+            candidate: string;
+            depositKrw: string;
+            onlyDeposit: boolean;
+        };
+        RebalanceTrade: {
+            amountKrw: string;
+            code: string;
+            feeKrw: string;
+            id: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            priceKrw: string;
+            quantity: string;
+            /** @enum {string} */
+            side: "buy" | "sell";
+            taxKrw: string;
+        };
+        RebalanceView: {
+            /** Format: date-time */
+            asOf: string;
+            capDecision: components["schemas"]["Decision"];
+            costs: components["schemas"]["TradingCosts"];
+            decision: components["schemas"]["Decision"];
+            plan?: components["schemas"]["RebalancePlan"];
+            snapshotId: string;
+            /** Format: int64 */
+            version: number;
+        };
         RecentView: {
             /** @description Finished trading days, oldest first */
             closes: string[];
@@ -2429,6 +2732,7 @@ export interface components {
         ResearchView: {
             /** @description Latest first, screened-out ones too */
             candidates: components["schemas"]["CandidateView"][];
+            evaluations: components["schemas"]["ModelEvaluation"][];
             /** @description Why the latest search proposed nothing, in the agent's words; empty when it did */
             lastNone: string;
             /**
@@ -2454,16 +2758,29 @@ export interface components {
             unread: number;
         };
         RestSplit: {
+            /** @description FX change on dollar cash flows since settlement */
+            cashFxKrw: string;
             /** @description Commissions, fees and taxes on trades */
             costsKrw: string;
             /** @description After tax */
             dividendsKrw: string;
+            /** @description Difference between the two legs of currency exchanges at booked rates */
+            exchangeKrw: string;
             /** @description After tax */
             interestKrw: string;
             /** @description Deposits less withdrawals */
             netPaidInKrw: string;
-            /** @description Not explained by the record: price moves after a buy or before a sale, trades not settled yet, currency exchange */
+            /** @description Unexplained amount, including rounding and incomplete records */
             restKrw: string;
+            /** @description FX change on gross trade flows since settlement */
+            tradeFxKrw: string;
+            /** @description Price effect of matched trades at the closing FX rate */
+            tradePriceKrw: string;
+            /**
+             * Format: int64
+             * @description Securities whose quantities do not reconcile
+             */
+            unmatched: number;
         };
         RestView: {
             /** @description withheld: split is absent */
@@ -2478,12 +2795,16 @@ export interface components {
             asOf: string;
             /** @description Absent unless asked for */
             benchmark?: components["schemas"]["Benchmark"];
+            /** @description All components except netPaidInKrw add to gainKrw, subtracting costs */
+            breakdown?: components["schemas"]["RestSplit"];
             /** Format: int64 */
             days: number;
             /** @description withheld: every figure is absent */
             decision: components["schemas"]["Decision"];
             gainKrw: string | null;
             netPaidInKrw: string | null;
+            /** @description Current unsettled trade cash flows, excluded from booked amounts */
+            pending: components["schemas"]["PendingTrades"];
             return?: components["schemas"]["MoneyReturn"];
             /** @description Korean day of the first deposit; empty when withheld */
             since: string;
@@ -2494,6 +2815,11 @@ export interface components {
             current: string;
             /** @description Why */
             note: string;
+        };
+        ReviewInputBody: {
+            reason: string;
+            /** @enum {string} */
+            verdict: "study" | "hold" | "discard";
         };
         Risk: {
             /** @description Now against the highest point on record; 0 at the top, negative below it */
@@ -2524,7 +2850,7 @@ export interface components {
             floorKrw: string;
             /** @description riskyPct is above capPct */
             over: boolean;
-            /** @description Risky assets now; every listed holding counts, bond funds included */
+            /** @description Risky assets now; excluding qualifying short Treasury funds */
             riskyKrw: string;
             riskyPct: string;
             /** @description The share whose crash loss equals maxLossKrw; null without maxLossKrw */
@@ -2586,6 +2912,17 @@ export interface components {
              * @description Bars averaged
              */
             window: number;
+        };
+        ScreenPage: {
+            rows: components["schemas"]["ScreenRow"][];
+            /** Format: int64 */
+            total: number;
+        };
+        ScreenRow: {
+            date: string;
+            factors?: components["schemas"]["Factors"];
+            note: string;
+            security: components["schemas"]["SecurityMatch"];
         };
         SearchResult: {
             /** @description Best first, at most 20 */
@@ -2759,7 +3096,7 @@ export interface components {
         StrategyUseLine: {
             amountKrw: string | null;
             /** @enum {string} */
-            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill";
+            asset: "us_stock" | "exus_stock" | "us_bond" | "us_bill" | "kr_asset";
             /** @description Of the brokerage accounts */
             pct: string;
         };
@@ -2785,6 +3122,13 @@ export interface components {
             tries: number;
             /** @description Only for the one in use */
             use?: components["schemas"]["StrategyUse"];
+        };
+        TargetCandidate: {
+            code: string;
+            /** @enum {string} */
+            market: "KR" | "US";
+            name: string;
+            target: string;
         };
         TargetCap: {
             /** @description Largest share of all financial assets that may be risky */
@@ -2813,6 +3157,7 @@ export interface components {
              * @description When the account was read
              */
             asOf: string;
+            candidates?: components["schemas"]["TargetCandidate"][];
             cap: components["schemas"]["TargetCap"];
             /** @description withheld: lines is empty and reason says what is missing */
             decision: components["schemas"]["Decision"];
@@ -2853,6 +3198,12 @@ export interface components {
             /** @enum {string} */
             track: "krw_track" | "usd_direct_track";
         };
+        TradingCosts: {
+            /** @description Percent of turnover, both directions */
+            feePct: string;
+            /** @description Percent of gross sale proceeds, excluding capital gains tax */
+            sellTaxPct: string;
+        };
         UncheckedLimit: {
             label: string;
             underlying: string;
@@ -2867,6 +3218,8 @@ export interface components {
             toPct: string | null;
         };
         UnderlyingGroup: {
+            /** @description Only a group made entirely of qualifying short Treasury funds */
+            defensive: boolean;
             /** @description Sum of |factor| x value as a share of total assets; null when a factor is unknown */
             grossPct: string | null;
             /** @description An asset such as silver, or a security such as US:RGTI */
@@ -3081,6 +3434,101 @@ export interface operations {
             };
         };
     };
+    "get-api-v1-accounts-by-account-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotesOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-api-v1-accounts-by-account-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewNote"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "post-api-v1-accounts-by-account-notes-by-id-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getReturns: {
         parameters: {
             query?: {
@@ -3271,6 +3719,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContributionView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    previewRebalance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RebalanceInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RebalanceView"];
                 };
             };
             /** @description Error */
@@ -3686,6 +4169,10 @@ export interface operations {
     getBarSetChart: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
@@ -3723,10 +4210,16 @@ export interface operations {
     captureBars: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
                 indicator?: string[];
+                /** @description Number of 1000-day windows to download together */
+                depth?: number;
             };
             header?: never;
             path: {
@@ -3761,6 +4254,10 @@ export interface operations {
     getLatestChart: {
         parameters: {
             query?: {
+                /** @description Return at most this many bars after grouping, newest first for selection */
+                limit?: number;
+                /** @description Number of newest grouped bars to skip */
+                skip?: number;
                 /** @description Bars to build from the stored daily ones */
                 interval?: "day" | "week" | "month";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
@@ -4388,6 +4885,39 @@ export interface operations {
             };
         };
     };
+    getMinutes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                market: "KR" | "US";
+                /** @description Security code; upper-cased */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MinuteView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getPortfolio: {
         parameters: {
             query?: never;
@@ -4661,6 +5191,41 @@ export interface operations {
             };
         };
     };
+    reviewCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     addPaper: {
         parameters: {
             query?: never;
@@ -4710,6 +5275,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResearchView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    screenSecurities: {
+        parameters: {
+            query?: {
+                market?: "KR" | "US";
+                kind?: "STOCK" | "ETF";
+                query?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenPage"];
                 };
             };
             /** @description Error */

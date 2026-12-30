@@ -24,6 +24,8 @@
   const ASSET_CLASS: Record<AssetClass, string> = {
     kr_equity: '국내 주식',
     kr_listed_global_etf: '국내 상장 해외 ETF',
+    kr_bond_etf: '국내 상장 채권 ETF',
+    us_bond_etf: '미국 상장 채권 ETF',
     krw_cash: '원화 현금',
     us_equity: '미국 주식',
     us_etf: '미국 ETF',
@@ -35,6 +37,8 @@
     us_equity: 'var(--color-part-1)',
     kr_listed_global_etf: 'var(--color-part-2)',
     us_etf: 'var(--color-part-2)',
+    kr_bond_etf: 'var(--color-part-3)',
+    us_bond_etf: 'var(--color-part-3)',
     krw_cash: 'var(--color-part-rest)',
     usd_cash: 'var(--color-part-rest)'
   };
@@ -52,7 +56,7 @@
   // Compared as strings of the backend's own rounding: they differ only with an inverse fund.
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
-  let view = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
+  const view = $derived(store.holdingsView);
   const VIEWS = [
     { id: 'holdings', label: '종목별' },
     { id: 'underlyings', label: '자산별' },
@@ -104,19 +108,20 @@
 </script>
 
 {#snippet track(t: Track)}
-  <section class="card min-w-64 flex-1 px-4 py-3" data-testid="track-{t.track}">
+  <section class="card flex min-w-64 flex-1 flex-col px-4 py-3" data-testid="track-{t.track}">
     <header class="flex items-center justify-between gap-2">
-      <h3 class="font-medium">{TRACK[t.track]}</h3>
+      <h3 class="font-semibold text-foreground">{TRACK[t.track]}
+        {#if t.totalUsd != null}<span class="ml-1 text-xs font-normal text-muted-foreground tabular-nums">{money(t.totalUsd, 'USD')}</span>{/if}
+      </h3>
       <span class="text-xs text-muted-foreground tabular-nums">비중 {pct(t.portfolioWeightPct)}</span>
     </header>
-    <div class="mt-1 mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+    <div class="mt-1 mb-3 flex flex-1 flex-wrap content-start items-center gap-x-2 gap-y-1 tabular-nums">
       <p class="text-lg font-semibold tracking-tight text-foreground">{krw(t.totalKrw)}원</p>
-      {#if t.totalUsd != null}<span class="text-xs text-muted-foreground">({money(t.totalUsd, 'USD')})</span>{/if}
       <span class="badge {signClass(t.profitLossKrw)}">{krw(t.profitLossKrw, true)}원 · {pct(t.profitLossRatePct, true)}</span>
     </div>
     <ShareBar parts={t.assetClasses.map((a) => ({ id: a.assetClass, label: ASSET_CLASS[a.assetClass], pct: a.trackWeightPct, color: PART[a.assetClass] }))} />
     <ul class="mt-2.5 space-y-1">
-      {#each t.assetClasses as a (a.assetClass)}
+      {#each t.assetClasses.filter((a) => !a.assetClass.endsWith('_bond_etf') || a.valueKrw !== '0') as a (a.assetClass)}
         <li class="flex items-center gap-2 tabular-nums">
           <span class="size-2 shrink-0 rounded-[3px]" style:background={PART[a.assetClass]} aria-hidden="true"></span>
           <span class="flex-1 text-muted-foreground">{ASSET_CLASS[a.assetClass]}</span>
@@ -134,9 +139,9 @@
   {/if}
 
   {#if data}
-    <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={view} /></span>
-      <p>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR')}</p>
+    <div class="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-muted-foreground">
+      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={store.holdingsView} /></span>
+      <p class="tabular-nums" title={new Date(data.asOf).toLocaleString('ko-KR')}>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p>
       {#if daily}
         <p data-testid="daily-capture">
           {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
@@ -148,8 +153,8 @@
           {/if}
         </p>
       {/if}
-      <button class="btn btn-outline ml-auto text-[13px]" onclick={() => store.capture()} disabled={store.busy}
-        ><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '계좌 새로 받기'}</button
+      <button class="btn btn-outline ml-auto min-h-8 text-xs" title="계좌 새로 받기" onclick={() => store.capture()} disabled={store.busy}
+        ><Icon name="refresh" size={14} class={store.busy ? 'motion-safe:animate-spin' : ''} /><span class="@max-md:sr-only">{store.busy ? '받는 중…' : '계좌 새로 받기'}</span></button
       >
     </div>
 
@@ -167,20 +172,25 @@
           </p>
         {/if}
         {#if data.profitLossAfterCostKrw != null}
-          <p class="text-xs text-muted-foreground tabular-nums">지금 다 팔면 비용을 빼고 {krw(data.profitLossAfterCostKrw, true)}원</p>
+          <p class="text-xs text-muted-foreground tabular-nums">매도 비용 차감 후 손익 {krw(data.profitLossAfterCostKrw, true)}원</p>
         {/if}
       </Stat>
       {#if exposure}
         <Stat label="시장 노출{exposure.leveraged ? ' (배수 반영)' : ''}">
-          <p class="{exposure.grossPct == null ? 'text-sm' : 'text-lg'} font-semibold tracking-tight text-foreground tabular-nums" data-testid="market-exposure">
+          <p class="{exposure.grossPct == null ? 'text-sm' : 'text-2xl'} font-semibold tracking-tight text-foreground tabular-nums" data-testid="market-exposure">
             {exposure.grossPct == null ? '배수를 몰라 계산 안 함' : pct(exposure.grossPct)}{hasInverse ? ` · 순 ${pct(exposure.netPct)}` : ''}
           </p>
-          <p class="mt-auto text-xs text-muted-foreground tabular-nums">투자한 금액 {pct(exposure.investedPct)}</p>
+          <div class="mt-auto">
+            <p class="mb-1.5 flex justify-between text-xs text-muted-foreground tabular-nums">투자 비중 <span class="text-foreground">{pct(exposure.investedPct)}</span></p>
+            <div aria-hidden="true" class="h-2 overflow-hidden rounded-full bg-muted">
+              <div class="h-full rounded-full bg-accent" style:width="{exposure.investedPct}%"></div>
+            </div>
+          </div>
         </Stat>
       {/if}
       <Stat label="통화 실효 노출">
-        {#snippet aside()}<button class="link text-xs text-foreground/85" onclick={onclassify}>분류 바꿔 보기</button>{/snippet}
-        <p class="text-foreground tabular-nums" data-testid="usd-exposure">
+        {#snippet aside()}<button class="link text-xs text-accent no-underline hover:underline" onclick={onclassify}>분류 바꿔 보기</button>{/snippet}
+        <p class="py-1 text-sm font-semibold text-foreground tabular-nums" data-testid="usd-exposure">
           USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
         </p>
         <div class="py-0.5">
@@ -242,8 +252,8 @@
           {#each COLUMNS as c (c.id)}
             <th class="{c.left ? 'text-left' : ''} {c.wide ? 'hidden @3xl:table-cell' : ''}" aria-sort={sort?.id === c.id ? (sort.up ? 'ascending' : 'descending') : undefined}>
               {#if SORTABLE.has(c.id)}
-                <button class="relative min-h-6 rounded hover:text-foreground {sort?.id === c.id ? 'text-foreground' : ''}" onclick={() => sortBy(c)}
-                  >{c.label}<span class="absolute top-1/2 -translate-y-1/2 {c.left ? 'left-full ml-0.5' : 'right-full mr-0.5'}" aria-hidden="true">{sort?.id === c.id ? (sort.up ? '↑' : '↓') : ''}</span></button
+                <button class="group relative min-h-6 rounded hover:text-foreground {sort?.id === c.id ? 'text-accent' : ''}" onclick={() => sortBy(c)}
+                  >{c.label}<span class="absolute top-1/2 -translate-y-1/2 {c.left ? 'left-full ml-0.5' : 'right-full mr-0.5'}" aria-hidden="true">{#if sort?.id === c.id}<Icon name={sort.up ? 'up' : 'down'} size={12} />{:else}<Icon name={c.left ? 'up' : 'down'} size={12} class="opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70" />{/if}</span></button
                 >
               {:else}{c.label}{/if}
             </th>
@@ -255,11 +265,11 @@
           <tr class="text-right">
             <td class="text-left">
               <button
-                class="link"
+                class="link block font-medium no-underline hover:underline"
                 title="차트 열기"
                 onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
               >
-              {#if h.code !== h.name}<span class="ml-1 text-muted-foreground">{h.code}</span>{/if}
+              {#if h.code !== h.name}<span class="text-xs text-muted-foreground">{h.code}</span>{/if}
               {#if h.leverage !== '1'}
                 <span class="ml-1 badge text-foreground">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
               {/if}

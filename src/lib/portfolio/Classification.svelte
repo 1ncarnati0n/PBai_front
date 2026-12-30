@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount, untrack } from 'svelte';
   import type { Api, Assigned, Portfolio } from '#lib/api/client.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
@@ -144,15 +145,14 @@
             <td class="text-right" data-testid="qty">{qty(h.quantity)}</td>
             <td class="text-right">{pct(h.portfolioWeightPct)}</td>
             <td>
-              <select
-                aria-label="{h.name} 분류"
-                class="field w-54"
+              <Dropdown
+                label="{h.name} 분류"
+                class="w-54"
+                options={CHOICES[h.market].map((c) => ({ id: choiceKey(c), label: c.label }))}
                 value={choiceKey(assumed ?? h)}
-                onchange={(e) => setPending(assume(pending, h, e.currentTarget.value))}
+                onchange={(key) => setPending(assume(pending, h, key))}
                 disabled={store.busy}
-              >
-                {#each CHOICES[h.market] as c (choiceKey(c))}<option value={choiceKey(c)}>{c.label}</option>{/each}
-              </select>
+              />
               {#if assumed}<p class="mt-0.5 text-muted-foreground">기록: {choiceLabel(h.market, choiceKey(h))}</p>{/if}
             </td>
             <td class="whitespace-nowrap" data-testid="basis">
