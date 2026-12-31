@@ -113,7 +113,7 @@
             />
             {#if !thread.length}
               <div class="mt-2" role="group" aria-label="질문 예">
-                {#each starters as [icon, s] (s)}<button class="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3.5 text-left text-foreground/85 hover:bg-muted hover:text-foreground" onclick={() => suggest(s)}><Icon name={icon} size={15} class="text-muted-foreground" />{s}</button>{/each}
+                {#each starters as [icon, s] (s)}<button class="flex min-h-9 w-full items-center gap-2.5 rounded-lg px-3.5 py-1.5 text-left text-foreground/85 hover:bg-muted hover:text-foreground" onclick={() => suggest(s)}><Icon name={icon} size={15} class="text-muted-foreground" />{s}</button>{/each}
               </div>
             {/if}
           {/if}
