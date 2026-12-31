@@ -11,7 +11,7 @@
   import type { Api } from '#lib/api/client.ts';
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { CompareStore } from '#lib/compare/store.svelte.ts';
-  import { HOLDINGS_VIEWS, PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import { HOLDINGS_VIEWS, OFFLINE, PortfolioStore, problemText } from '#lib/portfolio/store.svelte.ts';
   import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import { createPanel, PANELS, type PanelName } from './panels';
@@ -191,11 +191,18 @@
 
     async function save() {
       onstatus('저장 중');
-      const { error } = await api.PUT('/api/v1/workspaces/{id}', {
-        params: { path: { id: WORKSPACE_ID } },
-        body: { schemaVersion: LAYOUT_VERSION, layout: dv.toJSON() as unknown as Record<string, unknown> }
-      });
-      onstatus(error ? `저장 실패: ${error.detail ?? error.title}` : '저장됨');
+      let failed = '';
+      try {
+        const { error, response } = await api.PUT('/api/v1/workspaces/{id}', {
+          params: { path: { id: WORKSPACE_ID } },
+          body: { schemaVersion: LAYOUT_VERSION, layout: dv.toJSON() as unknown as Record<string, unknown> }
+        });
+        // Not by `error`: a proxy whose backend is gone sends an error without a body, which reads as none.
+        if (!response.ok) failed = problemText(error, response);
+      } catch {
+        failed = OFFLINE;
+      }
+      onstatus(failed ? `저장 실패: ${failed}` : '저장됨');
     }
 
     function scheduleSave() {

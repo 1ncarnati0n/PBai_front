@@ -198,6 +198,28 @@ test('the layout is saved to the backend and restored after a reload', async ({ 
   await page.screenshot({ path: 'test-results/workspace.png' });
 });
 
+test('a layout the server never got is not called saved', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  const status = page.getByTestId('layout-status');
+  await expect(status).toHaveText(/레이아웃/);
+  const toggle = () => page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '배우기', exact: true }).click();
+  const layout = '**/api/v1/workspaces/default';
+
+  await page.route(layout, (route) => route.abort()); // nothing answers
+  await toggle();
+  await expect(status).toHaveText('저장 실패: 서버에 연결할 수 없습니다.');
+  await page.unroute(layout);
+  // What `pnpm dev` answers once the backend behind it is gone: an error without a word.
+  await page.route(layout, (route) => route.fulfill({ status: 502, body: '', headers: { 'access-control-allow-origin': '*' } }));
+  await toggle();
+  await expect(status).toHaveText('저장 실패: 서버가 502로 응답했습니다.');
+
+  await page.unroute(layout);
+  await toggle();
+  await toggle(); // as it was, for the tests below
+  await expect(status).toHaveText('저장됨');
+});
+
 // Acceptance case A of ARCHITECTURE §9-2, on screen. Stays in this file and runs
 // after the test above: manual classifications are global to the one backend.
 test('an assumption changes only the preview; saving it changes the record until the rules take over again', async ({ page }) => {
