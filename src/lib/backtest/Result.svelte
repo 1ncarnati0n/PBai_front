@@ -3,6 +3,7 @@
   import { createChart, LineSeries, PriceScaleMode, type IChartApi, type ISeriesApi } from 'lightweight-charts';
   import type { Backtest } from '#lib/api/client.ts';
   import { COLORS, DASHES, frame } from '#lib/charts/colors.ts';
+  import { fitAll } from '#lib/charts/fit.ts';
   import { krw, num, pct } from '#lib/format.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import Segmented from '#lib/ui/Segmented.svelte';
@@ -46,7 +47,7 @@
       s.setData(view.dates.map((time, k) => ({ time, value: +r.values[k]! })));
       return s;
     });
-    chart!.timeScale().fitContent();
+    fitAll(chart!);
   });
 </script>
 
@@ -60,7 +61,7 @@
   </div>
   {#if view.mock}<p class="notice mb-3">지어낸 자료로 돌린 결과입니다. 실제 시장과 아무 관계가 없습니다.</p>{/if}
 
-  <div class="overflow-x-auto">
+  <div class="scroll-x">
     <table class="grid-table" aria-label="전략과 단순한 대안 비교" data-testid="backtest-table">
       <thead class="text-muted-foreground">
         <tr class="text-right align-bottom"><th class="text-left"></th>

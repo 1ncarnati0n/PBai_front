@@ -3,6 +3,7 @@
   import { tick, type Snippet } from 'svelte';
   import { theme } from '#lib/theme.svelte.ts';
   import { moveChoice } from '#lib/ui/choices.ts';
+  import { keepFocus } from '#lib/ui/focus.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import ChartMenu from './ChartMenu.svelte';
   import { COLORS, DASHES } from './colors.ts';
@@ -10,7 +11,7 @@
   import { add, bandTone, BOLLINGER, DEFAULTS, defOf, idOf, isMovingAverage, keyOf, label, LINE_NAMES, LINE_WIDTHS, lineLook, paramError, paramsOf, type Study } from './studies.ts';
 
   // The one place to add, tune, hide and remove indicators. Changes show on the chart at once.
-  let { store, sample }: { store: ChartStore; sample: Snippet<[Indicator, Study, number]> } = $props();
+  let { store, sample, disabled }: { store: ChartStore; sample: Snippet<[Indicator, Study, number]>; disabled: boolean } = $props();
 
   let menu: ChartMenu;
   let panel: HTMLDivElement;
@@ -28,10 +29,20 @@
   const shown = $derived(store.catalog.filter((d) => [d.name, d.short, d.id].some((s) => fold(s).includes(fold(find)))));
   const current = $derived(shown.find((d) => d.id === selected) ?? shown[0]);
   const active = $derived(studies.filter((s) => idOf(s.key) === current?.id));
-  const save = (next: Study[]) => store.set({ studies: next });
+  let before = $state.raw<Study[] | null>(null); // what a whole new set took the place of, to put back
+  function save(next: Study[]) {
+    before = null;
+    store.set({ studies: next });
+  }
+  function swap(next: Study[]) {
+    const was = studies;
+    save(next);
+    before = was;
+  }
 
   function reset() {
     find = name = '';
+    before = null;
     problem = null;
     styling = -1;
     selected = idOf(studies[0]?.key ?? '');
@@ -100,7 +111,7 @@
   }
 </script>
 
-<ChartMenu bind:this={menu} label="지표" icon="study" wide onopen={reset}>
+<ChartMenu bind:this={menu} label="지표" icon="study" wide {disabled} onopen={reset}>
   {#snippet children(close)}
     <div class="flex min-h-0 w-full">
       <div class="w-48 shrink-0 flex-col border-border sm:flex sm:border-r max-sm:w-full {detail ? 'hidden' : 'flex'}">
@@ -138,8 +149,8 @@
                       if (entries.length) { select(d.id); toggle(d.id, visible); }
                       else include(d);
                     }}>
-                    <span class="grid size-4 place-items-center rounded-full border {visible ? 'border-foreground bg-foreground text-popover' : 'border-foreground/25 text-foreground/35'}">
-                      <Icon name={entries.length && !visible ? 'hidden' : 'check'} size={11} />
+                    <span class="grid size-4 place-items-center rounded-full border {visible ? 'border-foreground bg-foreground text-popover' : 'border-muted-foreground text-muted-foreground'}">
+                      <Icon name={!entries.length ? 'plus' : visible ? 'check' : 'hidden'} size={11} />
                     </span>
                   </button>
                 </div>
@@ -172,7 +183,7 @@
           <ul aria-label="저장한 조합" class="divide-y divide-border">
             {#each store.presets ?? [] as preset (preset.name)}
               <li class="flex items-center gap-1">
-                <button class="min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-muted" title="이 조합으로 바꾸기" onclick={() => save(preset.studies)}>
+                <button class="min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-muted" title="이 조합으로 바꾸기" onclick={() => swap(preset.studies)}>
                   <span class="block truncate font-medium">{preset.name}</span>
                   <span class="block truncate text-xs text-muted-foreground">{preset.studies.map((s) => studyLabel(s)).join(' · ') || '지표 없음'}</span>
                 </button>
@@ -181,7 +192,10 @@
             {/each}
           </ul>
           {#if !store.presets?.length && !store.presetError}<p class="py-3 text-muted-foreground">저장한 조합이 없습니다.</p>{/if}
-          <button class="btn mt-2 text-xs text-muted-foreground" onclick={() => save(DEFAULTS.studies)}><Icon name="refresh" size={13} />기본으로</button>
+          <button class="btn mt-2 text-xs text-muted-foreground" data-default onclick={() => swap(DEFAULTS.studies)}><Icon name="refresh" size={13} />기본으로</button>
+          <p role="status" class="mt-2 text-xs text-muted-foreground empty:hidden">
+            {#if before}지표를 바꿨습니다. <button class="link" data-undo onclick={() => keepFocus(panel, save(before!), '[data-default]')}>되돌리기</button>{/if}
+          </p>
         {:else if current}
           {#key current.id}
             {@render settings(current)}

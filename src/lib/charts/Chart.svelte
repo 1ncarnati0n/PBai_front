@@ -2,7 +2,7 @@
   import NoteEditor from '#lib/review/NoteEditor.svelte';
   import Minutes from './Minutes.svelte';
   import Dropdown from '#lib/ui/Dropdown.svelte';
-  import { onMount } from 'svelte';
+  import { onMount, untrack, type ComponentProps } from 'svelte';
   import {
     AreaSeries,
     BarSeries,
@@ -21,7 +21,7 @@
   } from 'lightweight-charts';
   import type { Chart, ChartLine, Comparison } from '#lib/api/client.ts';
   import type { CompareStore } from '#lib/compare/store.svelte.ts';
-  import { DASH, krw, native, num, pct, qty, signClass, UNIT } from '#lib/format.ts';
+  import { DASH, krw, money, native, num, pct, qty, signClass, UNIT, when } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import { COLORS, DASHES, frame } from './colors.ts';
@@ -31,7 +31,7 @@
   import { Extremes } from './extremes.ts';
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
-  import { defOf, label, lineLook, SPANS, STYLES, type Interval, type Study } from './studies.ts';
+  import { defOf, label, lineLook, MINUTES, SPANS, STYLES, type Interval, type Study } from './studies.ts';
   import { LineMarks, placeOf, type Kind, type Part, type Placed, type Point } from './lines.ts';
   import Lines from './Lines.svelte';
   import { SpanMark } from './span.ts';
@@ -53,9 +53,12 @@
     { id: 'month', label: '월' },
     { id: 'year', label: '년' }
   ] as const;
-  const UNITS = (['1', '3', '5', '10', '15', '30', '60', '120', '240'] as const).map((id) => ({ id, label: `${id}분` }));
-  let unit = $state<(typeof UNITS)[number]['id']>('1'); // the last one chosen, which the button names
-  let intraday = $state(false);
+  const UNITS = MINUTES.map((id) => ({ id, label: `${id}분` }));
+  let unitBefore = $state<(typeof MINUTES)[number]>('1'); // which the button goes on naming
+  const intraday = $derived(!!store.settings.minutes);
+  const unit = $derived(store.settings.minutes ?? unitBefore);
+  let live = $state.raw<ComponentProps<typeof Minutes>['live']>();
+  const clock = (at: string, timeZone = 'Asia/Seoul') => new Date(at).toLocaleTimeString('en-GB', { timeZone, hourCycle: 'h23' });
   const palettes = [{ id: 'kr', label: '한국식' }, { id: 'us', label: '미국식' }] as const;
   const types = Object.keys(STYLES) as (keyof typeof STYLES)[];
   const data = $derived(store.data);
@@ -67,7 +70,7 @@
   const plotted = $derived(style === 'heikin' ? data?.bars.map((b) => ({ ...b, ...b.heikinAshi })) ?? [] : data?.bars ?? []);
   const BAR: Record<Interval, string> = { day: '일봉', week: '주봉', month: '월봉', year: '연봉' };
   const korea = $derived(COLORS[theme.now]);
-  const usa = $derived({ ...korea, up: theme.now === 'dark' ? '#34d399' : '#047857', down: korea.up });
+  const usa = $derived({ ...korea, up: theme.now === 'dark' ? '#34d399' : '#047857', down: korea.up, upLabel: '#047857', downLabel: korea.upLabel });
   const colors = $derived(store.settings.palette === 'us' ? usa : korea);
   const PROVIDER: Record<string, string> = { toss: '토스증권', kis: '한국투자증권', mock: '모의 자료' };
 
@@ -192,6 +195,7 @@
     });
     const onScreen = new ResizeObserver(() => {
       if (host.clientWidth) {
+        if (span && store.width !== host.clientWidth) rangeDue = true;
         store.width = host.clientWidth;
         narrow = host.clientWidth < 480;
         if (store.security && !store.data && !store.busy && !store.error) store.select(store.security);
@@ -254,11 +258,10 @@
 
   // Apart from draw(), so that changing the theme leaves the dates in view alone.
   function paint() {
-    const { up, down, accent } = colors;
+    const { up, down, upLabel, downLabel, accent } = colors;
     chart!.applyOptions(frame(theme.now));
-    // A hollow candle has no fill to lend the price line, so its colour is set here.
     const last = plotted.at(-1);
-    const priceLineColor = last && +last.close < +last.open ? down : up;
+    const priceLineColor = last && +last.close < +last.open ? downLabel : upLabel;
     if (candles) prices.applyOptions({ upColor: style === 'candle' ? 'transparent' : up, borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor });
     else if (style === 'bar') prices.applyOptions({ upColor: up, downColor: down, priceLineColor });
     else if (style === 'area') prices.applyOptions({ lineColor: accent, topColor: accent + '55', bottomColor: accent + '00' });
@@ -373,7 +376,7 @@
 
   // Match against the newest bar so resizing and prepending don't change the selected dates.
   let span = $state('');
-  let requested = { name: '', count: 0, ahead: 0 };
+  let requested = { name: '', count: 0, ahead: 0, all: 0 }; // count: of all its bars, those that were here
   function matchSpan(range: LogicalRange | null) {
     if (!range || !data || rangeDue) return;
     const n = data.bars.length;
@@ -382,18 +385,19 @@
     span = Math.abs(range.from - (n - count)) <= slack && Math.abs(range.to - (n + ahead)) <= slack ? name : '';
   }
 
-  async function chooseSpan(choice: [string, number]) {
-    const current = data;
-    if (!current) return;
-    const need = Math.min(choice[1], current.totalBars) - current.bars.length;
-    if (need > 0) await store.older(need + (choice[1] === Infinity ? 0 : 32));
-    if (data?.barSetId === current.barSetId && data.interval === current.interval) view(choice);
+  const chosen: Partial<Record<Interval, string>> = {}; // kept for the next security
+  function chooseSpan(choice: [string, number]) {
+    if (!data) return;
+    chosen[data.interval] = choice[0];
+    view(choice); // what there is, at once
+    const need = requested.all - data.bars.length;
+    if (need > 0) store.older(need + (choice[1] === Infinity ? 0 : 32));
   }
 
   function view([name, count]: [string, number]) {
     const n = data?.bars.length ?? 0;
     const ahead = Math.max(3, Math.min(26, data?.futureDates.length ?? 0));
-    requested = { name, count: Math.min(n, count), ahead };
+    requested = { name, count: Math.min(n, count), ahead, all: Math.min(count, data?.totalBars ?? 0) };
     span = name;
     if (n) chart!.timeScale().setVisibleLogicalRange({ from: n - requested.count, to: n + ahead });
   }
@@ -404,7 +408,8 @@
     requestAnimationFrame(() => {
       if (!rangeDue || !data?.bars.length || !host?.clientWidth) return;
       rangeDue = false;
-      view(SPANS[data.interval][1]!);
+      const spans = SPANS[data.interval];
+      chooseSpan(spans.find(([name]) => name === chosen[data!.interval]) ?? spans[1]!);
     });
   }
 
@@ -429,6 +434,14 @@
       ends = ends.map((i) => i + added);
     }
     previous = data;
+  });
+  // Shows the rest of a span once it is here, and asks again where the store was busy with something else.
+  $effect(() => {
+    if (!data || store.busy || store.error) return;
+    untrack(() => {
+      const { name, count, all } = requested;
+      if (!rangeDue && span === name && count < all) chooseSpan([name, all]);
+    });
   });
   $effect(() => {
     if (ready) drawStudies(shown, data?.bars ?? [], data?.futureDates ?? []);
@@ -670,7 +683,7 @@
 
 {#snippet minutes(extra: string)}
   <!-- Without a value while the bars are longer, so that any unit can be chosen, the last one too. -->
-  <Dropdown label="{unit}분" class="min-h-8 text-[13px] text-muted-foreground {intraday ? 'bg-muted font-semibold text-foreground' : ''} {extra}" options={UNITS} value={intraday ? unit : undefined} onchange={(id) => { unit = id; intraday = true; }} />
+  <Dropdown label="{unit}분" class="min-h-8 text-[13px] text-muted-foreground {intraday ? 'bg-muted font-semibold text-foreground' : ''} {extra}" options={UNITS} value={store.settings.minutes} onchange={(minutes) => store.set({ minutes })} />
 {/snippet}
 {#snippet intervals()}
   <div class="flex" role="group" aria-label="봉 주기">
@@ -679,24 +692,35 @@
       <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7 aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground"
         title={BAR[choice.id]} aria-pressed={on}
         tabindex={on || (intraday && choice.id === 'day') ? 0 : -1} onkeydown={(e) => moveChoice(e, 'horizontal')}
-        onclick={() => { intraday = false; if (store.settings.interval !== choice.id) store.set({ interval: choice.id }); }}>{choice.label}</button>
+        onclick={() => {
+          if (on) return;
+          unitBefore = unit;
+          store.set({ interval: choice.id, minutes: undefined });
+        }}>{choice.label}</button>
     {/each}
   </div>
 {/snippet}
 
-<div class="relative h-full">
-<div inert={intraday && !!store.security} class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
+<div class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
   {#if store.security}
     <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-2 py-2 @max-[22rem]:px-1 @lg:px-4">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 @max-4xl:basis-full">
         <h3 class="flex min-w-0 items-baseline gap-1.5" data-testid="chart-title">
           <span class="truncate text-base font-semibold tracking-tight" title={store.security.name}>{store.security.name}</span>
-          <span class="shrink-0 text-xs text-muted-foreground">{store.security.code}<span class="sr-only"> · {BAR[data?.interval ?? store.settings.interval]}</span></span>
+          <span class="shrink-0 text-xs text-muted-foreground">{store.security.code}<span class="sr-only"> · {intraday ? `${unit}분봉` : BAR[data?.interval ?? store.settings.interval]}</span></span>
           {#if data && portfolio.data}
-            <NoteEditor chart={data} api={store.api} store={portfolio} />
+            <NoteEditor chart={data} name={store.security.name} api={store.api} store={portfolio} />
           {/if}
         </h3>
-        {#if data && latest}
+        {#if intraday}
+          <div class="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground tabular-nums" data-testid="trade">
+            {live?.status}
+            {#if live?.trade}
+              <span class="text-base font-semibold tracking-tight text-foreground">{money(live.trade.price, store.security.market === 'KR' ? 'KRW' : 'USD')}</span>
+              {clock(live.trade.at)}{#if store.security.market === 'US'}<span class="@max-md:hidden">· 뉴욕 {clock(live.trade.at, 'America/New_York')}</span>{/if}
+            {/if}
+          </div>
+        {:else if data && latest}
           <div class="flex flex-wrap items-baseline gap-x-2 text-xs tabular-nums" data-testid="chart-latest" title="{latest.through} · {BAR[data.interval]} · 직전 봉 종가 대비">
             <span class="text-muted-foreground">{latest.finished ? '종가' : '미완성 봉'}</span>
             <span class="text-base font-semibold tracking-tight">{price(latest.close)}{UNIT[data.currency]}</span>
@@ -705,13 +729,13 @@
         {/if}
       </div>
       <div class="flex flex-wrap items-center gap-0.5 @max-4xl:w-full @max-xl:gap-0" role="toolbar" aria-label="차트 도구">
-        {#if data}
           {@render minutes('hidden @xl:inline-flex')}
           {@render intervals()}
           <span class="mx-1 h-4 w-px bg-border @max-xl:w-0 @max-xl:mx-0" aria-hidden="true"></span>
           <Dropdown
             label="차트 유형"
-            class="min-h-8 @max-2xl:[&>span]:sr-only @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5 @max-[22rem]:[&>svg:last-child]:hidden"
+            disabled={!data || intraday}
+            class="min-h-8 @max-[43rem]:[&>span]:sr-only @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5 @max-[22rem]:[&>svg:last-child]:hidden"
             icon={STYLES[style].icon}
             options={types.map((id) => ({ id, label: STYLES[id].label, disabled: id === 'heikin' && missingHA }))}
             value={style}
@@ -737,8 +761,8 @@
             {/snippet}
           </Dropdown>
           <span class="mx-1 h-4 w-px bg-border @max-xl:w-0 @max-xl:mx-0 @max-4xl:ml-auto" aria-hidden="true"></span>
-          <Studies bind:this={studies} {store} {sample} />
-          <ChartMenu label="그리기" icon={tool ?? 'edit'} active={!!tool || (listing && !!store.lines.length)}>
+          <Studies bind:this={studies} {store} {sample} disabled={!data || intraday} />
+          <ChartMenu label="그리기" disabled={!data || intraday} icon={tool ?? 'edit'} active={!!tool || (listing && !!store.lines.length)}>
             {#snippet children(close)}
               {#each tools as item (item.id)}
                 <button
@@ -768,16 +792,13 @@
           <button class="btn min-h-8 px-2 @max-xl:px-1" aria-label="비교" title="이 종목을 비교에 넣고 비교 화면을 엽니다"
             onclick={() => {
               oncompare();
-              if (store.security) compare.add(store.security);
-            }}><Icon name="compare" /><span class="@max-xl:hidden">비교</span></button>
-        {/if}
+              compare.add(store.security!);
+            }}><Icon name="compare" /><span class="@max-2xl:hidden">비교</span></button>
         <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7" aria-label={store.busy ? '받는 중…' : '시세 새로 받기'} title="시세 새로 받기"
-          onclick={() => store.refresh()} disabled={store.busy}><Icon name="refresh" size={15} class={store.busy ? 'motion-safe:animate-spin' : ''} /></button>
-        {#if data}
+          onclick={() => store.refresh()} disabled={store.busy || intraday}><Icon name="refresh" size={15} class={store.busy ? 'motion-safe:animate-spin' : ''} /></button>
           <button class="btn size-8 px-0 text-muted-foreground max-sm:hidden" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}>
             <Icon name={store.maximized ? 'shrink' : 'expand'} />
           </button>
-        {/if}
       </div>
     </header>
   {/if}
@@ -786,6 +807,7 @@
   {/if}
 
   <div class="relative min-h-60 min-w-0 flex-1 @lg:min-h-48">
+  <div class="absolute inset-0" inert={intraday && !!store.security}>
     <div class="pointer-events-none absolute inset-x-2 top-2 z-20 flex flex-col items-end gap-1 text-xs text-foreground">
       {#if data && tool}
         <div class="flex max-w-full items-center gap-2 rounded-md border border-border bg-popover py-1 pr-1 pl-3 shadow-md" role="status" data-testid={measuring ? 'measure' : 'drawing'}>
@@ -807,7 +829,7 @@
             <dl class="flex min-w-0 flex-wrap gap-x-4 gap-y-1 tabular-nums [&_dd]:text-foreground [&_dt]:text-muted-foreground [&>div]:flex [&>div]:flex-wrap [&>div]:gap-x-1.5">
               <div><dt class="sr-only">기간</dt><dd>{from} ~ {to}</dd><dd class="text-muted-foreground!">{m.days}거래일{data.bars[ends[1]!]?.finished === false ? ' · 미완성 봉 제외' : ''}</dd></div>
               <div><dt>수익률</dt><dd><span class="font-medium {signClass(m.returnPct)}">{pct(m.returnPct, true)}</span></dd><dd class="text-muted-foreground!">{price(m.startClose)} → {price(m.endClose)}</dd></div>
-              <div><dt>최대 낙폭</dt><dd>{pct(m.maxDrawdownPct)}</dd>{#if m.peakDate}<dd class="text-muted-foreground!">{m.peakDate.slice(5)} → {m.troughDate.slice(5)}</dd>{/if}</div>
+              <div><dt>최대 낙폭</dt><dd>{pct(m.maxDrawdownPct)}</dd>{#if m.peakDate}<dd class="text-muted-foreground!">{m.peakDate} → {m.troughDate}</dd>{/if}</div>
               <div><dt>변동성(연)</dt><dd>{m.volatilityPct == null ? '20거래일 미만' : pct(m.volatilityPct)}</dd></div>
             </dl>
           {:else}
@@ -817,8 +839,8 @@
           {/if}
           <button class="btn pointer-events-auto min-h-6 px-1" aria-label={measuring ? '구간 재기 끝내기' : '선 긋기 끝내기'} title="끝내기 (Esc)" onclick={() => use(null)}><Icon name="close" size={14} /></button>
         </div>
-      {:else if data && listing && (store.lines.length || store.erased)}
-        <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.erased = null), host.focus())} />
+      {:else if data && listing && (store.lines.length || store.before)}
+        <Lines {store} bind:selected {price} onclose={() => ((listing = false), (selected = ''), (store.before = null), host.focus())} />
       {/if}
       {#if data && store.lineError}<p role="alert" class="rounded-md border border-border bg-popover px-3 py-2 text-danger shadow-md">선을 처리하지 못했습니다: {store.lineError}</p>{/if}
     </div>
@@ -841,7 +863,7 @@
       data-testid="chart"
     ></div>
     {#if data && bar}
-      <div bind:clientHeight={infoHeight} class="pointer-events-none absolute top-1.5 right-18 left-2 z-10 flex items-start gap-1 text-xs {tool || drag ? 'opacity-30' : listing && (store.lines.length || store.erased) ? 'opacity-60' : '[&_button]:pointer-events-auto'}">
+      <div bind:clientHeight={infoHeight} class="pointer-events-none absolute top-1.5 right-18 left-2 z-10 flex items-start gap-1 text-xs {tool || drag ? 'opacity-30' : listing && (store.lines.length || store.before) ? 'opacity-60' : '[&_button]:pointer-events-auto'}">
         <button class="btn min-h-6 bg-surface/85 px-1 text-muted-foreground {tool || drag ? '' : 'pointer-events-auto'}" aria-expanded={infoOpen} aria-label="차트 정보" title={infoOpen ? '차트 정보 접기' : '차트 정보 펼치기'} onclick={() => (infoOpen = !infoOpen)}>
           <Icon name="fold" size={14} class={infoOpen ? 'rotate-180' : ''} />
         </button>
@@ -896,12 +918,11 @@
         {/if}
       {/each}
     {:else}
-      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+      <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center text-sm text-muted-foreground">
         {#if store.busy}
           <p>일봉을 불러오는 중…</p>
         {:else if store.security}
           <button class="btn btn-outline" onclick={() => store.refresh()}>다시 시도</button>
-          {#if store.maximized}<button class="btn" onclick={onmaximize}>원래 크기로</button>{/if}
         {:else}
           <p>보유 종목이나 관심종목의 이름을 누르면 차트가 열립니다.</p>
           <button class="btn btn-outline" onclick={onpick}>보유 종목 보기</button>
@@ -909,27 +930,34 @@
       </div>
     {/if}
   </div>
+  {#if intraday && store.security}
+    {#key store.security.market + store.security.code + unit}
+      <Minutes api={store.api} security={store.security} {unit} {colors} bind:live />
+    {/key}
+  {/if}
+  </div>
 
-  {#if data}
-    <div class="flex flex-wrap items-center gap-x-2 border-t border-border px-2 py-1 text-xs">
+  {#if store.security}
+    <div class="flex flex-wrap items-center gap-x-2 border-t border-border px-2 py-1 text-xs @max-[22rem]:gap-x-1">
       {@render minutes('@xl:hidden')}
       <div class="flex" role="group" aria-label="보이는 기간">
-        {#each SPANS[data.interval] as choice (choice[0])}
-          <button class="btn px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-accent" aria-pressed={span === choice[0]} onclick={() => chooseSpan(choice)}>{choice[0]}</button>
+        {#each SPANS[data?.interval ?? store.settings.interval] as choice (choice[0])}
+          <button class="btn px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-accent @max-[22rem]:px-1.5" aria-pressed={!intraday && span === choice[0]} disabled={!data || intraday} onclick={() => chooseSpan(choice)}>{choice[0]}</button>
         {/each}
       </div>
-      <span class="order-last w-full px-2 text-muted-foreground @2xl:order-none @2xl:w-auto @2xl:border-l @2xl:border-border @2xl:pl-3" title={new Date(data.asOf).toLocaleString('ko-KR')}>
-        {PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} 받음
+      <span class="order-last w-full px-2 text-muted-foreground @2xl:order-none @2xl:w-auto @2xl:border-l @2xl:border-border @2xl:pl-3">
+        {#if intraday}{live?.provider ? `${PROVIDER[live.provider]} · 원가격 · 한국 시간 · 15초마다 갱신` : '\u00a0'}
+        {:else if data}{PROVIDER[data.provider] ?? data.provider} · {data.adjusted ? '수정주가' : '원가격'} · {when(data.asOf)} 받음{:else}&nbsp;{/if}
       </span>
-      <button class="btn ml-auto px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:text-accent" aria-pressed={store.settings.log} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
+      <button class="btn ml-auto px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:text-accent" aria-pressed={store.settings.log} disabled={intraday} title="같은 비율의 움직임을 같은 높이로 그립니다" onclick={() => store.set({ log: !store.settings.log })}>로그 눈금</button>
     </div>
     <footer class="flex flex-wrap justify-between gap-x-4 px-4 pb-2 text-[11px] text-muted-foreground">
       <span class="flex items-center gap-2">
-        {#if closeOnly}종가 기준 · 거래량{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}{STYLES[style].label}{/if}
-        <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 border border-up {style === 'candle' ? '' : 'bg-up'}"></span>상승</span>
+        {#if intraday}{STYLES.solid.label}{:else if closeOnly}종가 기준 · 거래량{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}{STYLES[style].label}{/if}
+        <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 border border-up {style === 'candle' && !intraday ? '' : 'bg-up'}"></span>상승</span>
         <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 bg-down"></span>하락</span>
       </span>
-      {#if data.bars.length}
+      {#if data?.bars.length && !intraday}
         <span data-testid="history-start" class="tabular-nums" title="저장된 시세는 {data.firstDate}부터입니다">{data.bars[0]!.date}부터 · {qty(String(data.bars.length))}봉</span>
       {/if}
       <!-- Licence notice; keep it visible (docs/research/stack-versions.md). -->
@@ -938,10 +966,4 @@
       >
     </footer>
   {/if}
-</div>
-{#if intraday && store.security}
-  {#key store.security.market + store.security.code + unit}
-    <Minutes api={store.api} security={store.security} {unit}>{@render minutes('')}{@render intervals()}</Minutes>
-  {/key}
-{/if}
 </div>

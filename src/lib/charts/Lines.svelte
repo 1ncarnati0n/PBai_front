@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { keepFocus } from '#lib/ui/focus.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import type { ChartLine } from '#lib/api/client.ts';
   import type { ChartStore } from './store.svelte.ts';
@@ -12,13 +12,8 @@
   const title = (l: ChartLine) => `${NAME[l.kind]} ${l.points.map((p) => price(p.price)).join(' → ')}`;
 
   let root: HTMLElement;
-  async function keep(action: unknown, place: string) {
-    await action;
-    await tick();
-    if (document.activeElement === document.body) root?.querySelector<HTMLElement>(place)?.focus();
-  }
-  const remove = (l: ChartLine) => keep(store.removeLine(l), '[data-undo]');
-  const undo = () => keep(store.restoreLine(), 'li:last-child button');
+  const remove = (l: ChartLine) => keepFocus(root, store.removeLine(l), '[data-undo]');
+  const undo = () => keepFocus(root, store.restoreLine(), 'li [aria-pressed="true"]', 'li:last-child button');
   function keys(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement) return;
     if (e.key === 'Escape') {
@@ -45,9 +40,10 @@
       <li><button class="btn min-h-6 px-2 tabular-nums {l.id === selected ? 'bg-muted!' : 'font-normal'}" aria-pressed={l.id === selected} onclick={() => (selected = l.id === selected ? '' : l.id)} {@attach (el) => { if (l.id === selected) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}>{title(l)}</button></li>
     {/each}
   </ul>
-  {#if store.erased}
+  {#if store.before}
+    {const { id, kind } = $derived(store.before)}
     <span role="status" class="flex shrink-0 items-center gap-1 text-muted-foreground">
-      {NAME[store.erased.kind]}을 지웠습니다. <button class="btn min-h-6 px-2 underline underline-offset-2" data-undo onclick={undo}>되돌리기</button>
+      {NAME[kind]}을 {store.lines.some((l) => l.id === id) ? '옮겼습니다' : '지웠습니다'}. <button class="btn min-h-6 px-2 underline underline-offset-2" data-undo onclick={undo}>되돌리기</button>
     </span>
   {/if}
   {#if chosen}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { createApi, type Api, type Health, type PrinciplesView, type ProfileView } from '#lib/api/client.ts';
   import {
     clearConnection,
@@ -16,6 +16,7 @@
   import ClientPage from '#lib/client/ClientPage.svelte';
   import PrinciplesForm from '#lib/principles/PrinciplesForm.svelte';
   import { theme } from '#lib/theme.svelte.ts';
+  import { returnFocus } from '#lib/ui/focus.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import Workspace from '#lib/workspace/Workspace.svelte';
@@ -34,10 +35,13 @@
   let tabHost = $state<HTMLDivElement>();
   let actionsWidth = $state(0);
   let layoutStatus = $state('');
+  const layoutFailed = $derived(/실패|못함/.test(layoutStatus)); // the only one worth hearing: it is saved at every change
   /** null: could not be read, so the workspace opens without them. */
   let principles = $state.raw<PrinciplesView | null>(null);
   let profile = $state.raw<ProfileView | null>(null);
   let editing = $state(false);
+  let clientTab = $state<'profile' | 'principles'>('profile');
+  let workspace = $state<Workspace>();
   let baseUrl = $state(defaultBaseUrl(location));
   let token = $state('');
 
@@ -46,10 +50,12 @@
     formError = '';
     const client = createApi(c);
     try {
-      const { data, response } = await client.GET('/api/v1/health');
+      const { data, response } = await client.GET('/api/v1/health', { signal: AbortSignal.timeout(10_000) }); // an address that never answers
       const refused = data ? refusal(data.source, import.meta.env.BRANCH) : '';
       if (data && !refused) {
         saveConnection(c);
+        // The cap needs the account; the first ever read records one, later ones do not.
+        await client.GET('/api/v1/portfolio').catch(() => undefined);
         await readClient(client);
         health = data;
         api = client;
@@ -66,19 +72,30 @@
 
   async function readClient(client: Api) {
     try {
-      // The cap needs the account; the first ever read records one, later ones do not.
-      await client.GET('/api/v1/portfolio');
-      principles = (await client.GET('/api/v1/principles')).data ?? null;
-      profile = (await client.GET('/api/v1/profile')).data ?? null;
+      const [p, u] = await Promise.all([client.GET('/api/v1/principles'), client.GET('/api/v1/profile')]);
+      [principles, profile] = [p.data ?? null, u.data ?? null];
     } catch {
       principles = profile = null;
     }
   }
 
-  async function edit() {
-    if (api) await readClient(api);
+  let opener = $state<HTMLButtonElement>();
+  let from: Element | null = null; // where the keyboard was, to go back to
+  async function edit(tab: typeof clientTab) {
+    if (!api || busy) return;
+    from = document.activeElement;
+    busy = true;
+    await readClient(api);
+    busy = false;
+    clientTab = tab;
     editing = !!principles && !!profile;
     if (!editing) layoutStatus = '클라이언트 정보를 읽지 못함';
+  }
+  async function closeClient() {
+    editing = false;
+    workspace?.refresh();
+    await tick();
+    (from?.isConnected ? (from as HTMLElement) : opener)?.focus();
   }
 
   function submit(e: SubmitEvent) {
@@ -106,6 +123,7 @@
     if (found && !api && baseUrl === offered) baseUrl = found;
   }
 
+  onMount(returnFocus);
   onMount(async () => {
     const saved = loadConnection();
     if (saved) {
@@ -136,30 +154,40 @@
         <span class="badge {health.source === 'live' ? 'text-danger' : 'text-warn'}" title="{health.source === 'live' ? '실제 계좌 자료' : '모의 자료'} · 서버 {health.version} · 스키마 {health.schemaVersion}"
           ><span class="size-1.5 rounded-full bg-current" aria-hidden="true"></span><span data-testid="source">{health.source.toUpperCase()}</span></span
         >
-        <span class="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:ml-2 {layoutStatus.includes('실패') || layoutStatus.includes('못함') ? 'text-warn' : 'max-xl:sr-only'}" title={layoutStatus} data-testid="layout-status" aria-live="polite">
-          {#if layoutStatus === '저장됨' || layoutStatus === '레이아웃 복원됨'}<Icon name="check" size={13} />{/if}
-          <span class="truncate">{layoutStatus}</span>
+        <span class="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground sm:ml-2 {layoutFailed ? 'text-warn' : 'max-[100rem]:sr-only'}" title={layoutStatus} data-testid="layout-status">
+          {#if layoutStatus === '레이아웃 저장됨' || layoutStatus === '레이아웃 복원됨'}<Icon name="check" size={13} />{/if}
+          <!-- A new element each time it starts to fail: that is what is read out. -->
+          {#key layoutFailed}<span class="truncate" role={layoutFailed ? 'alert' : undefined}>{layoutStatus}</span>{/key}
         </span>
       </div>
-      <div bind:this={tabHost} class="workspace-tabs dockview-theme-abyss-spaced {editing ? 'invisible' : ''}" inert={editing}></div>
+      <div bind:this={tabHost} class="workspace-tabs dockview-theme-abyss-spaced {editing ? 'opacity-0' : ''}" inert={editing}></div>
       <span class="ml-auto sm:hidden"></span>
       <div bind:offsetWidth={actionsWidth} class="contents sm:flex sm:ml-auto sm:shrink-0 sm:items-center sm:gap-2 sm:whitespace-nowrap">
-        {#if principles?.version !== 0}<Alerts {api} />{/if}
-        {#if !editing && principles?.version !== 0}<button class="btn btn-outline max-sm:px-2" aria-label="클라이언트 관리" title="클라이언트 관리" onclick={edit}><Icon name="user" size={14} /><span class="max-[1400px]:hidden">클라이언트 관리</span></button>{/if}
+        {#if principles?.version !== 0}<Alerts {api} ongo={editing ? undefined : (kind) => workspace?.go(kind)} />{/if}
+        {#if principles?.version !== 0}<button bind:this={opener} class="btn btn-outline max-sm:px-2" hidden={editing} aria-label="클라이언트 관리" title="클라이언트 관리" aria-disabled={busy} onclick={() => edit('profile')}><Icon name={busy ? 'refresh' : 'user'} size={14} class={busy ? 'motion-safe:animate-spin' : ''} /><span class="max-[100rem]:hidden">클라이언트 관리</span></button>{/if}
         <Segmented label="화면 밝기" options={THEMES} bind:value={theme.choice} />
-        <button class="btn text-muted-foreground hover:text-foreground max-sm:px-2" title="연결 해제" aria-label="연결 해제" onclick={disconnect}><Icon name="exit" size={15} /><span class="max-[1400px]:hidden">연결 해제</span></button>
+        <button class="btn text-muted-foreground hover:text-foreground max-sm:px-2" title="연결 해제" aria-label="연결 해제" popovertarget="disconnect"><Icon name="exit" size={15} /><span class="max-[100rem]:hidden">연결 해제</span></button>
+        <!-- Asked first: the token has to be fetched from the server again. -->
+        <div id="disconnect" popover="auto" role="dialog" aria-label="연결 해제" class="inset-auto top-12 right-3 m-0 w-72 rounded-xl border border-border bg-popover p-4 whitespace-normal text-foreground">
+          <p>이 브라우저에 저장한 서버 주소와 토큰을 지웁니다. 저장하지 않은 값도 사라집니다. 다시 연결하려면 토큰을 다시 넣어야 합니다.</p>
+          <div class="mt-3 flex justify-end gap-2">
+            <!-- svelte-ignore a11y_autofocus -- where the keyboard goes when this opens: a held Enter must not go on to the next -->
+            <button class="btn" autofocus popovertarget="disconnect" popovertargetaction="hide">취소</button>
+            <button class="btn btn-primary" onclick={disconnect}>지우고 연결 해제</button>
+          </div>
+        </div>
       </div>
     </header>
     <main class="relative min-h-0 flex-1">
       <!-- Covered, not removed: taking the dock away would drop its unsaved layout. -->
       {#if principles?.version !== 0}
-        <div class="h-full" inert={editing}><Workspace {api} {tabHost} onstatus={(s: string) => (layoutStatus = s)} /></div>
+        <div class="h-full" inert={editing}><Workspace bind:this={workspace} {api} {tabHost} onstatus={(s: string) => (layoutStatus = s)} onprinciples={() => edit('principles')} /></div>
       {/if}
       {#if principles?.version === 0}
         <PrinciplesForm {api} view={principles} onsaved={(v) => (principles = v)} />
       {:else if editing && principles && profile}
         <div class="absolute inset-0 z-10 bg-background">
-          <ClientPage {api} bind:principles bind:profile onclose={() => (editing = false)} />
+          <ClientPage {api} bind:principles bind:profile tab={clientTab} onclose={closeClient} />
         </div>
       {/if}
     </main>

@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import type { Portfolio } from '#lib/api/client.ts';
   import type { ChartStore, Security } from '#lib/charts/store.svelte.ts';
-  import { krw, pct, qty, signClass } from '#lib/format.ts';
+  import { krw, pct, qty, signClass, when } from '#lib/format.ts';
+  import AccountError from '#lib/portfolio/AccountError.svelte';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import SecurityMark from './SecurityMark.svelte';
@@ -21,7 +22,6 @@
     folded = !folded;
     localStorage.setItem(KEY, folded ? '1' : '0');
   }
-  const clock = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   let root: HTMLElement;
   const prefix = $props.id();
@@ -47,9 +47,8 @@
 {#snippet row(h: Holding, off: boolean)}
   <li
     data-row={rowId(h)}
-    class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, h) ? 'bg-selected' : 'hover:bg-muted'}"
+    class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, h) ? 'bg-muted ring-1 ring-input ring-inset' : 'hover:bg-muted'}"
   >
-    <span class={off ? 'opacity-50 grayscale' : ''}><SecurityMark security={h} /></span>
     <button
       class="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left tabular-nums @max-[14rem]:gap-1 @max-[14rem]:text-xs @max-[10rem]:flex-col @max-[10rem]:items-stretch {off ? 'text-muted-foreground' : ''}"
       data-name
@@ -60,6 +59,7 @@
       aria-current={sameSecurity(chart.security, h) ? 'true' : undefined}
       onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}
     >
+      <span class="shrink-0 {off ? 'opacity-50 grayscale' : ''}"><SecurityMark security={h} /></span>
       <span class="min-w-0 flex-1">
         <span class="block truncate font-medium">{h.name}</span>
         <span id="{prefix}-{rowId(h)}-size" class="block truncate text-[11.5px] text-muted-foreground"
@@ -76,22 +76,23 @@
       {/if}
     </button>
     <button
-      class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:text-foreground"
+      class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-55"
       aria-label="{h.name} {off ? '다시 포함' : '숨기기'}"
       title={off ? '자산 계산에 다시 포함' : '숨기고 자산 계산에서 빼기'}
+      disabled={store.busy}
       onclick={() => (off ? include(h) : hide(h))}><Icon name={off ? 'hidden' : 'eye'} /></button
     >
   </li>
 {/snippet}
 
 <div bind:this={root} class="@container h-full overflow-auto bg-surface p-2 text-[13px] text-foreground [scrollbar-width:thin]">
-  {#if store.error}<p role="alert" class="mx-1 mb-2 text-danger">계좌를 읽지 못했습니다: {store.error}</p>{/if}
+  <AccountError {store} />
   {#if data}
     <div class="mx-1 mb-1.5 flex items-end gap-1 pl-1">
       <div class="min-w-0 flex-1 tabular-nums">
-        <p class="text-xs text-muted-foreground">총평가{data.quality.totalsComplete ? '' : ' · 부분 합계'}{hidden.length ? ' · 숨긴 종목 제외' : ''}</p>
+        <p class="text-xs text-muted-foreground">총자산{data.quality.totalsComplete ? '' : ' · 부분 합계'}{hidden.length ? ' · 숨긴 종목 제외' : ''}</p>
         <p class="text-lg font-semibold tracking-tight" data-testid="held-total">{krw(data.totalKrw)}원</p>
-        <p class="text-[11.5px] text-muted-foreground">{clock.format(new Date(data.asOf))} 기준</p>
+        <p class="text-[11.5px] text-muted-foreground">{when(data.asOf)} 기준</p>
       </div>
       <button class="btn w-7 rounded-md px-0" aria-label="계좌 새로 받기" title="계좌 새로 받기" onclick={() => store.capture()} disabled={store.busy}><Icon name="refresh" size={14} class={store.busy ? 'motion-safe:animate-spin' : ''} /></button>
     </div>
@@ -105,19 +106,17 @@
             >숨긴 종목 <span class="font-normal text-muted-foreground tabular-nums">{hidden.length}</span><Icon name="fold" size={14} class="text-muted-foreground {folded ? '' : 'rotate-180'}" /><span class="ml-auto tabular-nums" data-testid="hidden-total">{krw(data.hidden.totalKrw)}원</span></button
           >
         </h4>
-        {#if !folded}<p class="mt-0.5 px-2 text-muted-foreground">총평가, 비중, 목표, 성과에서 뺐습니다.</p>{/if}
+        {#if !folded}<p class="mt-0.5 px-2 text-muted-foreground">총자산, 비중, 목표, 성과에서 뺐습니다.</p>{/if}
       </div>
       <ul id="{prefix}-hidden" aria-label="숨긴 종목" hidden={folded}>
         {#each hidden as h (h.market + h.code)}{@render row(h, true)}{/each}
       </ul>
     {:else if data.holdings.length}
       <p class="mt-3 flex items-start gap-1.5 border-t border-border px-2 pt-3 text-xs leading-5 text-muted-foreground">
-        <Icon name="eye" size={14} class="mt-[3px]" />눈 아이콘을 누르면 그 종목을 총평가, 비중, 목표, 성과에서 뺍니다. 언제든 다시 포함할 수 있습니다.
+        <Icon name="eye" size={14} class="mt-[3px]" />눈 아이콘을 누르면 그 종목을 총자산, 비중, 목표, 성과에서 뺍니다. 언제든 다시 포함할 수 있습니다.
       </p>
     {/if}
-  {:else if store.error}
-    <button class="btn btn-outline" onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
-  {:else}
+  {:else if !store.error}
     <p class="px-2 text-muted-foreground">불러오는 중…</p>
   {/if}
 

@@ -1,6 +1,6 @@
 import { mount, unmount } from 'svelte';
 import type { IContentRenderer } from 'dockview-core';
-import type { Api } from '#lib/api/client.ts';
+import type { Alert, Api } from '#lib/api/client.ts';
 import Today from '#lib/review/Today.svelte';
 import Agent from '#lib/agent/Agent.svelte';
 import type { Screen } from '#lib/agent/screen.ts';
@@ -19,6 +19,7 @@ import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
 import Strategies from '#lib/strategies/Strategies.svelte';
 import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
 import Lists from '#lib/watchlist/Lists.svelte';
+import type { Drafts } from './drafts.svelte.ts';
 import Placeholder from './Placeholder.svelte';
 
 // Panel registry: dockview stores only the panel name in a layout, and this
@@ -46,14 +47,17 @@ export type PanelContext = {
   watchlist: WatchlistStore;
   compare: CompareStore;
   agent: AgentStore;
+  drafts: Drafts;
   /** What is in view beside the agent. */
   screen: () => Screen | undefined;
   open: (name: PanelName) => void;
+  /** Where what an alert is about can be looked into. */
+  go: (kind: Alert['kind']) => void;
   showChart: (s: Security) => void;
   toggleMaximized: () => void;
 };
 
-export function createPanel(name: string, { api, store, chart, watchlist, compare, agent, screen, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, watchlist, compare, agent, drafts, screen, open, go, showChart, toggleMaximized }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
@@ -61,7 +65,7 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
     element,
     init({ params }) {
       if (name === 'today') {
-        instance = mount(Today, { target: element, props: { api, store, watchlist, open, showChart } });
+        instance = mount(Today, { target: element, props: { api, store, watchlist, open, go, showChart } });
         return;
       }
       if (name === 'holdings') {
@@ -99,11 +103,11 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
         return;
       }
       if (name === 'backtest') {
-        instance = mount(Backtest, { target: element, props: { api } });
+        instance = mount(Backtest, { target: element, props: { api, drafts } });
         return;
       }
       if (name === 'strategies') {
-        instance = mount(Strategies, { target: element, props: { api, onbacktest: () => open('backtest') } });
+        instance = mount(Strategies, { target: element, props: { api, drafts, onbacktest: () => open('backtest') } });
         return;
       }
       if (name === 'agent') {

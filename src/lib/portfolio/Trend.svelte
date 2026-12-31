@@ -5,6 +5,7 @@
   import type { History, Portfolio } from '#lib/api/client.ts';
   import { krw, pct, usd } from '#lib/format.ts';
   import { COLORS, frame } from '#lib/charts/colors.ts';
+  import { fitAll } from '#lib/charts/fit.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import type { PortfolioStore } from './store.svelte.ts';
 
@@ -17,7 +18,7 @@
   const FIXED: Measure[] = [
     { id: 'total', label: '총자산', unit: 'krw', of: (p) => p.totalKrw },
     { id: 'gross', label: '시장 노출 (배수 반영)', unit: 'pct', of: (p) => p.grossPct },
-    { id: 'usd', label: '달러 실효 노출', unit: 'pct', of: (p) => p.usdEffectivePct },
+    { id: 'usd', label: '달러 노출', unit: 'pct', of: (p) => p.usdEffectivePct },
     { id: 'fx', label: 'USD/KRW', unit: 'fx', of: (p) => p.fxUsdKrw }
   ];
   const text = (unit: Measure['unit'], v: string | null | undefined) =>
@@ -125,7 +126,7 @@
       } else run.push({ time: p.date, value: +v });
     }
     close();
-    chart!.timeScale().fitContent();
+    fitAll(chart!);
   });
 
   function step(e: KeyboardEvent) {

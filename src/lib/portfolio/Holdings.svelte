@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Portfolio } from '#lib/api/client.ts';
-  import { krw, money, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import { krw, money, native, pct, qty, signClass, usd, when } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import { HOLDINGS_VIEWS, type PortfolioStore } from './store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import ShareBar from '#lib/ui/ShareBar.svelte';
   import Stat from '#lib/ui/Stat.svelte';
+  import AccountError from './AccountError.svelte';
   import Breaches from './Breaches.svelte';
   import Change from './Change.svelte';
   import Risk from './Risk.svelte';
@@ -44,7 +45,7 @@
   };
   const FX_SOURCE: Record<Portfolio['quality']['fxSource'], string> = {
     fetched: '조회',
-    config_fallback: '설정값',
+    config_fallback: '기본 환율',
     unknown: '출처 모름'
   };
 
@@ -59,18 +60,19 @@
   const view = $derived(store.holdingsView);
 
   type Row = Portfolio['holdings'][number];
-  type Column = { id: string; label: string; of: (h: Row) => string; left?: boolean; wide?: boolean };
-  // A narrow panel drops the wide columns; what they hold moves under a neighbour, except the track.
+  type Column = { id: string; label: string; of: (h: Row) => string; left?: boolean; on?: string };
+  // A narrow panel drops columns; what they hold moves under a neighbour, except the track.
+  const [WIDE, MID] = ['hidden @3xl:table-cell', 'hidden @lg:table-cell'];
   const COLUMNS: Column[] = [
     { id: 'name', label: '종목', of: (h) => h.name, left: true },
-    { id: 'track', label: '트랙', of: (h) => TRACK[h.track], left: true, wide: true },
-    { id: 'quantity', label: '수량', of: (h) => h.quantity },
-    { id: 'avg', label: '평균가', of: (h) => h.avgPrice, wide: true },
-    { id: 'last', label: '현재가', of: (h) => h.lastPrice },
+    { id: 'track', label: '트랙', of: (h) => TRACK[h.track], left: true, on: WIDE },
+    { id: 'quantity', label: '수량', of: (h) => h.quantity, on: MID },
+    { id: 'avg', label: '평균가', of: (h) => h.avgPrice, on: WIDE },
+    { id: 'last', label: '현재가', of: (h) => h.lastPrice, on: MID },
     { id: 'value', label: '평가(원)', of: (h) => h.evaluationKrw },
     { id: 'pl', label: '손익(원)', of: (h) => h.profitLossKrw },
-    { id: 'rate', label: '수익률', of: (h) => h.profitLossRatePct ?? '', wide: true },
-    { id: 'daily', label: '일간', of: (h) => h.dailyProfitLossRatePct ?? '', wide: true },
+    { id: 'rate', label: '수익률', of: (h) => h.profitLossRatePct ?? '', on: WIDE },
+    { id: 'daily', label: '일간', of: (h) => h.dailyProfitLossRatePct ?? '', on: WIDE },
     { id: 'weight', label: '비중', of: (h) => h.portfolioWeightPct ?? '' }
   ];
   // Prices and quantities of two currencies do not compare.
@@ -126,20 +128,18 @@
 {/snippet}
 
 <div class="@container h-full overflow-auto p-3 text-[13px] text-foreground/85">
-  {#if store.error}
-    <p role="alert" class="mb-2 text-danger">포트폴리오를 읽지 못했습니다: {store.error}</p>
-  {/if}
+  <AccountError {store} />
 
   {#if data}
     <div class="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-muted-foreground">
       <span class="text-[13px]"><Segmented label="보유 보기 방식" options={HOLDINGS_VIEWS} bind:value={store.holdingsView} /></span>
-      <p class="tabular-nums" title={new Date(data.asOf).toLocaleString('ko-KR')}>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p>
+      <p class="tabular-nums">{data.accountMasked} · {when(data.asOf)} 기준</p>
       {#if daily}
         <p data-testid="daily-capture">
           {daily.enabled ? `자동 기록 매일 ${daily.at} (한국 시간)` : '자동 기록 꺼짐'}
           {#if daily.last && daily.last.state !== 'ok'}
             <span class="block text-warn">
-              {DAILY[daily.last.state]} ({new Date(daily.last.at).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' })}, {daily.last
+              {DAILY[daily.last.state]} ({when(daily.last.at)}, {daily.last
                 .attempts}번 시도): {daily.last.detail}
             </span>
           {/if}
@@ -150,8 +150,9 @@
       >
     </div>
 
-    <div class="mb-3 grid gap-2.5 @lg:grid-cols-2 @xl:grid-cols-[1.2fr_0.8fr_1.1fr] @5xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @xl:[&>:first-child]:col-span-1">
-      <Stat label="총평가">
+    <!-- Stacked, these push another view off a small screen; the total stays, with what it leaves out. -->
+    <div class="mb-3 grid gap-2.5 {view === 'holdings' ? '' : '@max-xl:[&>:not(:first-child)]:hidden'} @lg:grid-cols-2 @xl:grid-cols-[1.2fr_0.8fr_1.1fr] @5xl:grid-cols-3 @lg:[&>:first-child]:col-span-2 @xl:[&>:first-child]:col-span-1">
+      <Stat label="총자산">
         {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-warn">부분 합계</span>{/if}{/snippet}
         <p class="text-2xl font-semibold tracking-tight whitespace-nowrap text-foreground tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
         {#if data.hidden.holdings.length}
@@ -183,19 +184,20 @@
           </div>
         </Stat>
       {/if}
-      <Stat label="통화 실효 노출">
+      <Stat label="통화 노출">
         {#snippet aside()}<button class="link text-xs text-accent no-underline hover:underline" onclick={onclassify}>분류 바꿔 보기</button>{/snippet}
         <p class="py-1 text-sm font-semibold text-foreground tabular-nums" data-testid="usd-exposure">
-          USD {pct(data.currencyExposure.usdEffectivePct)} · KRW {pct(data.currencyExposure.krwEffectivePct)}
+          달러 {pct(data.currencyExposure.usdEffectivePct)} · 원화 {pct(data.currencyExposure.krwEffectivePct)}
         </p>
         <div class="py-0.5">
           <ShareBar
             parts={[
-              { id: 'usd', label: 'USD', pct: data.currencyExposure.usdEffectivePct, color: 'var(--color-primary)' },
-              { id: 'krw', label: 'KRW', pct: data.currencyExposure.krwEffectivePct, color: 'var(--color-part-rest)' }
+              { id: 'usd', label: '달러', pct: data.currencyExposure.usdEffectivePct, color: 'var(--color-primary)' },
+              { id: 'krw', label: '원화', pct: data.currencyExposure.krwEffectivePct, color: 'var(--color-part-rest)' }
             ]}
           />
         </div>
+        <p class="text-xs text-muted-foreground">원화로 샀어도 달러에 따라 움직이는 자산은 달러로 셉니다.</p>
         <p class="mt-auto flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           USD/KRW <span class="text-foreground/85">{usd(data.fxUsdKrw)}</span> ({FX_SOURCE[data.quality.fxSource]})
           {#if data.quality.fxEstimated}<span class="badge text-warn">추정</span>{/if}
@@ -240,12 +242,12 @@
       <Risk {store} {data} />
       <Trend {store} {data} />
     {:else}
-    <div class="card overflow-x-auto">
-    <table class="grid-table">
+    <div class="card scroll-x">
+    <table class="grid-table @max-lg:[&_:is(td,th)]:px-1 @max-lg:[&_:is(td,th):first-child]:pl-3 @max-lg:[&_:is(td,th):last-child]:pr-3">
       <thead class="text-muted-foreground">
         <tr class="text-right">
           {#each COLUMNS as c (c.id)}
-            <th class="{c.left ? 'text-left' : ''} {c.wide ? 'hidden @3xl:table-cell' : ''}" aria-sort={sort?.id === c.id ? (sort.up ? 'ascending' : 'descending') : undefined}>
+            <th class="{c.left ? 'text-left' : ''} {c.on ?? ''}" aria-sort={sort?.id === c.id ? (sort.up ? 'ascending' : 'descending') : undefined}>
               {#if SORTABLE.has(c.id)}
                 <button class="group relative min-h-6 rounded hover:text-foreground {sort?.id === c.id ? 'text-accent' : ''}" onclick={() => sortBy(c)}
                   >{c.label}<span class="absolute top-1/2 -translate-y-1/2 {c.left ? 'left-full ml-0.5' : 'right-full mr-0.5'}" aria-hidden="true">{#if sort?.id === c.id}<Icon name={sort.up ? 'up' : 'down'} size={12} />{:else}<Icon name={c.left ? 'up' : 'down'} size={12} class="opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70" />{/if}</span></button
@@ -260,19 +262,22 @@
           <tr class="text-right">
             <td class="text-left">
               <button
-                class="link block font-medium no-underline hover:underline"
+                class="link block font-medium"
                 title="차트 열기"
                 onclick={() => onchart({ market: h.market, code: h.code, name: h.name })}>{h.name}</button
               >
-              {#if h.code !== h.name}<span class="text-xs text-muted-foreground">{h.code}</span>{/if}
+              <span class="text-xs text-muted-foreground">{h.code === h.name ? '' : h.code}<span class="@lg:hidden">{h.code === h.name ? '' : ' · '}{qty(h.quantity)}주</span></span>
               {#if h.leverage !== '1'}
                 <span class="ml-1 badge text-foreground">{h.leverage == null ? '배수 모름' : `${qty(h.leverage)}배`}</span>
               {/if}
+              <span class="block text-xs text-muted-foreground @lg:hidden"
+                ><span class="whitespace-nowrap">{native(h.lastPrice, h.currency)} ·</span> <span class="whitespace-nowrap">평균 {native(h.avgPrice, h.currency)}</span></span
+              >
             </td>
             <td class="hidden text-left whitespace-nowrap text-muted-foreground @3xl:table-cell">{TRACK[h.track]}</td>
-            <td>{qty(h.quantity)}</td>
+            <td class={MID}>{qty(h.quantity)}</td>
             <td class="hidden @3xl:table-cell">{native(h.avgPrice, h.currency)}</td>
-            <td>{native(h.lastPrice, h.currency)}<span class="block text-xs text-muted-foreground @3xl:hidden">평균 {native(h.avgPrice, h.currency)}</span></td>
+            <td class={MID}>{native(h.lastPrice, h.currency)}<span class="block text-xs text-muted-foreground @3xl:hidden">평균 {native(h.avgPrice, h.currency)}</span></td>
             <td>{krw(h.evaluationKrw)}{#if h.dailyProfitLossRatePct != null}<span class="block text-xs whitespace-nowrap @3xl:hidden {signClass(h.dailyProfitLossRatePct)}">일간 {pct(h.dailyProfitLossRatePct, true)}</span>{/if}</td>
             <td class={signClass(h.profitLossKrw)}>{krw(h.profitLossKrw, true)}<span class="block text-xs @3xl:hidden">{pct(h.profitLossRatePct, true)}</span></td>
             <td class="hidden @3xl:table-cell {signClass(h.profitLossRatePct)}">{pct(h.profitLossRatePct, true)}</td>
@@ -289,7 +294,5 @@
     {/if}
   {:else if !store.error}
     <p class="text-muted-foreground">불러오는 중…</p>
-  {:else}
-    <button class="btn btn-outline" onclick={() => store.open()} disabled={store.busy}>다시 시도</button>
   {/if}
 </div>

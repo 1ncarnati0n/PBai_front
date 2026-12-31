@@ -37,8 +37,8 @@ export class ChartStore {
   /** What the user drew on this security, in the order it was drawn. */
   lines = $state.raw<ChartLine[]>([]);
   lineError = $state('');
-  /** The line just deleted, offered for undo. */
-  erased = $state.raw<ChartLine | null>(null);
+  /** A line as it was before it was last moved or deleted, offered for undo. */
+  before = $state.raw<ChartLine | null>(null);
   /** Told when the user changes the settings, to save them. */
   onsettings: (() => void) | undefined;
   #api: Api;
@@ -101,16 +101,19 @@ export class ChartStore {
 
   readLines = () => this.#drawn((path) => this.#api.GET('/api/v1/charts/{market}/{code}/lines', { params: { path } }));
 
-  /** Draws a line, or moves the one it has the id of. */
-  async saveLine({ id, kind, points }: Omit<ChartLine, 'id'> & { id?: string }) {
+  /** Draws a line, or moves the one it has the id of. An undo is not itself offered for undo. */
+  async saveLine({ id, kind, points }: Omit<ChartLine, 'id'> & { id?: string }, undo = false) {
     const barSetId = this.data?.barSetId;
     if (!barSetId) return false;
     const body = { barSetId, kind, points };
     if (!id) return this.#drawn((path) => this.#api.POST('/api/v1/charts/{market}/{code}/lines', { params: { path }, body }), [...this.lines, { id: '', kind, points }]);
-    return this.#drawn(
+    const before = this.lines.find((l) => l.id === id) ?? null;
+    const done = await this.#drawn(
       ({ market, code }) => this.#api.PUT('/api/v1/charts/{market}/{code}/lines/{id}', { params: { path: { market, code, id } }, body }),
       this.lines.map((l) => (l.id === id ? { id, kind, points } : l))
     );
+    if (done && !undo) this.before = before;
+    return done;
   }
 
   async removeLine(line: ChartLine) {
@@ -118,13 +121,17 @@ export class ChartStore {
       ({ market, code }) => this.#api.DELETE('/api/v1/charts/{market}/{code}/lines/{id}', { params: { path: { market, code, id: line.id } } }),
       this.lines.filter((l) => l.id !== line.id)
     );
-    if (done) this.erased = line;
+    if (done) this.before = line;
   }
 
   async restoreLine() {
-    const line = this.erased;
-    this.erased = null;
-    if (line && !(await this.saveLine({ kind: line.kind, points: line.points }))) this.erased = line;
+    const [line, s] = [this.before, this.security];
+    if (!line) return;
+    this.before = null;
+    const moved = this.lines.some((l) => l.id === line.id);
+    const done = await this.saveLine(moved ? line : { kind: line.kind, points: line.points }, true);
+    // Meanwhile another line may have been deleted, or another security chosen.
+    if (!done && !this.before && s === this.security) this.before = line;
   }
 
   /** What the price did between two dates, from the stored daily bars. */
@@ -187,7 +194,7 @@ export class ChartStore {
     this.#exhausted = false;
     this.data = null; // never show the previous security's bars under a new name
     this.lines = [];
-    this.erased = null;
+    this.before = null;
     this.readLines();
     await this.#run(() => this.#stored(s));
   }

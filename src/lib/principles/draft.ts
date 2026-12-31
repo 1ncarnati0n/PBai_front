@@ -66,6 +66,3 @@ export function toPrinciples(d: Draft): Principles | null {
     }))
   };
 }
-
-/** Today in Korea, YYYY-MM-DD: the backend judges dates by the Korean day. */
-export const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());

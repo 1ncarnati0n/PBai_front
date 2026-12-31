@@ -9,7 +9,7 @@
 
 {#if c.state === 'withheld'}
   <p role="status" class="notice mb-3" data-testid="concentration">
-    자료가 빠져 한도를 넘었는지 판단하지 않았습니다. {gate.reason}
+    자료가 빠져 한도를 넘었는지 판단하지 않았습니다.
   </p>
 {:else if c.breaches.length || c.unchecked.length}
   <div role="status" class="notice mb-3" data-testid="concentration">

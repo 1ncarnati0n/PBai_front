@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
-  import { usd } from '#lib/format.ts';
+  import { day, usd } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import Dropdown from '#lib/ui/Dropdown.svelte';
   import Icon from '#lib/ui/Icon.svelte';
@@ -73,7 +73,7 @@
       <span title="지난 대화"><Dropdown label="지난 대화" icon="history" align="end" class="[&>span]:sr-only" options={past.map((r) => ({ id: r.id, label: r.question }))} onchange={(id) => (agent.conversation = id)}>
         {#snippet option(id)}
           {const r = $derived(past.find((r) => r.id === id))}
-          <span class="w-60 truncate">{r?.question}</span><span class="text-muted-foreground tabular-nums">{r && new Date(r.startedAt).toLocaleDateString('ko-KR')}</span>
+          <span class="w-60 truncate">{r?.question}</span><span class="text-muted-foreground tabular-nums">{r && day(r.startedAt)}</span>
         {/snippet}
       </Dropdown></span>
       {@render actions?.()}

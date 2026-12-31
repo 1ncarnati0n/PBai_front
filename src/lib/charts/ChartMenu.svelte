@@ -2,11 +2,12 @@
   import { tick, type Snippet } from 'svelte';
   import Icon, { type IconName } from '#lib/ui/Icon.svelte';
 
-  let { label, icon, active = false, wide = false, onopen, children }: {
+  let { label, icon, active = false, wide = false, disabled = false, onopen, children }: {
     label: string;
     icon: IconName;
     active?: boolean;
     wide?: boolean;
+    disabled?: boolean;
     onopen?: () => void;
     children: Snippet<[() => void]>;
   } = $props();
@@ -34,10 +35,10 @@
 <button
   bind:this={trigger}
   class="btn min-h-8 gap-1.5 px-1.5 text-xs @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5 {active || expanded ? 'bg-selected' : ''}"
-  aria-label={label} title={label} aria-expanded={expanded} aria-controls={id} popovertarget={id} onkeydown={navigate}
+  aria-label={label} title={label} {disabled} aria-expanded={expanded} aria-controls={id} popovertarget={id} onkeydown={navigate}
 >
   <Icon name={icon} size={15} />
-  <span class="@max-xl:hidden">{label}</span>
+  <span class="@max-[39.5rem]:hidden">{label}</span>
   <Icon name="fold" size={12} class="text-muted-foreground {expanded ? 'rotate-180' : ''}" />
 </button>
 <div

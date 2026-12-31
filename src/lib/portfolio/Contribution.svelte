@@ -1,13 +1,14 @@
 <script lang="ts">
-  import type { ContributionView } from '#lib/api/client.ts';
+  import type { ContributionView, Portfolio } from '#lib/api/client.ts';
   import { krw, pct } from '#lib/format.ts';
   import { digits, moneyError } from '#lib/principles/draft.ts';
   import MoneyField from '#lib/principles/MoneyField.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
+  import OverLimit from './OverLimit.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
 
-  // `basis` changes when the snapshot or the targets do, and asks again.
-  let { store, account, basis }: { store: PortfolioStore; account: string; basis: string } = $props();
+  // `basis` changes when the snapshot, the targets or the groups do, and asks again.
+  let { store, data, account, basis }: { store: PortfolioStore; data: Portfolio; account: string; basis: string } = $props();
   const SOURCES = [{ id: 'deposit', label: '새로 넣을 돈' }, { id: 'cash', label: '계좌에 있는 현금' }] as const;
 
   let source = $state<'deposit' | 'cash'>('deposit');
@@ -27,7 +28,7 @@
       const r = await store.contribution(account, ask.amount, ask.source);
       if (stale) return;
       view = r.view;
-      failed = r.error.replace(/^요청을 처리할 수 없습니다: /, '');
+      failed = r.error;
     }, 250);
     return () => {
       stale = true;
@@ -57,7 +58,7 @@
         <tbody>
           {#each c.buys as b (b.id)}
             <tr>
-              <td>{b.label}<span class="block text-xs whitespace-nowrap text-muted-foreground tabular-nums @lg:hidden">{pct(b.beforePct)} → {pct(b.afterPct)}<br />목표 {pct(b.targetPct)}</span></td>
+              <td>{b.label} <OverLimit {data} id={b.id} /><span class="block text-xs whitespace-nowrap text-muted-foreground tabular-nums @lg:hidden">{pct(b.beforePct)} → {pct(b.afterPct)}<br />목표 {pct(b.targetPct)}</span></td>
               <td class="text-right font-medium tabular-nums">{krw(b.amountKrw)}원</td>
               <td class="hidden text-right whitespace-nowrap tabular-nums @lg:table-cell">{pct(b.beforePct)} → {pct(b.afterPct)}</td>
               <td class="hidden text-right tabular-nums @lg:table-cell">{pct(b.targetPct)}</td>

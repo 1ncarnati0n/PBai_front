@@ -8,12 +8,14 @@
   import Corner from '#lib/agent/Corner.svelte';
   import type { Screen } from '#lib/agent/screen.ts';
   import { AgentStore } from '#lib/agent/store.svelte.ts';
-  import type { Api } from '#lib/api/client.ts';
+  import { KINDS } from '#lib/alerts/kinds.ts';
+  import type { Alert, Api } from '#lib/api/client.ts';
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { CompareStore } from '#lib/compare/store.svelte.ts';
   import { HOLDINGS_VIEWS, OFFLINE, PortfolioStore, problemText } from '#lib/portfolio/store.svelte.ts';
   import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
+  import { Drafts } from './drafts.svelte.ts';
   import { createPanel, PANELS, type PanelName } from './panels';
 
   // Bump when the saved layout shape changes; the backend refuses other versions.
@@ -23,19 +25,35 @@
   const BESIDE = 760;
   const AGENT_WIDTH = 400;
 
-  let { api, tabHost, onstatus }: { api: Api; tabHost?: HTMLDivElement; onstatus: (s: string) => void } = $props();
+  let { api, tabHost, onstatus, onprinciples }: { api: Api; tabHost?: HTMLDivElement; onstatus: (s: string) => void; onprinciples: () => void } = $props();
   let host: HTMLDivElement;
   let dock = $state.raw<DockviewApi>();
   let toggle = $state<(name: PanelName, on: boolean) => void>();
   let dockAgent = $state<() => void>();
+  let show = $state<(name: PanelName) => void>();
   let visible = $state.raw<PanelName[]>([]); // panels not behind another tab
   let active = $state<PanelName>();
+  let restored = $state(false); // the saved layout was read, or cannot be
   let recent = $state<PanelName>(); // the last one in use that is not beside the others
   const phone = new MediaQuery('(width < 40rem)');
   const NAMES = Object.keys(PANELS) as PanelName[];
+  // What dockview says to a screen reader, which is English otherwise.
+  const SPOKEN = {
+    panelOpened: (t: string) => `${t} 열림`,
+    panelClosed: (t: string) => `${t} 닫힘`,
+    groupMaximized: (t: string) => `${t} 크게 보기`,
+    groupRestored: (t: string) => `${t} 원래 크기`,
+    groupFloated: (t: string) => `${t} 따로 띄움`,
+    groupDocked: (t: string) => `${t} 자리에 붙임`,
+    closeTab: (t: string) => `${t} 닫기`
+  };
+  const ASK = /Mac/.test(navigator.platform) ? '⌘J' : 'Ctrl+J';
 
   // svelte-ignore state_referenced_locally -- another connection mounts another workspace
   const [store, chart, watchlist, compare, agent] = [new PortfolioStore(api), new ChartStore(api), new WatchlistStore(api), new CompareStore(api), new AgentStore(api)];
+  const drafts = new Drafts();
+  /** Whether leaving the page would lose something written. */
+  const unsaved = () => store.targetDraft?.typed || drafts.strategy?.typed || [...store.noteDrafts.values()].some((n) => Object.values(n).some((v) => v.trim()));
 
   const shown = $derived(!phone.current ? visible : active ? [active] : []); // a phone has room for one
   const docked = $derived(shown.includes('agent'));
@@ -55,6 +73,17 @@
     }
     return { on: { name }, label: title };
   });
+
+  /** Shows where what an alert is about can be looked into. */
+  export function go(kind: Alert['kind']) {
+    const { panel, view } = KINDS[kind];
+    if (!panel) return onprinciples();
+    if (view) store.holdingsView = view;
+    show?.(panel);
+  }
+
+  /** For when it was covered: what is saved there, such as the cap, is part of what the panels show. */
+  export const refresh = () => void store.readLatest();
 
   let hint = $state.raw<{ name: PanelName; x: number; y: number } | null>(null);
 
@@ -189,15 +218,16 @@
       else panel?.api.maximize();
     };
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
-    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, watchlist, compare, agent, screen: () => screen, open, showChart, toggleMaximized }) });
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, messages: SPOKEN, createComponent: (o) => createPanel(o.name, { api, store, chart, watchlist, compare, agent, drafts, screen: () => screen, open, go, showChart, toggleMaximized }) });
     dock = dv;
+    show = open;
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
     let canSave = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function save() {
-      onstatus('저장 중');
+      onstatus('레이아웃 저장 중');
       let failed = '';
       try {
         const { error, response } = await api.PUT('/api/v1/workspaces/{id}', {
@@ -209,7 +239,7 @@
       } catch {
         failed = OFFLINE;
       }
-      onstatus(failed ? `저장 실패: ${failed}` : '저장됨');
+      onstatus(failed ? `레이아웃 저장 실패: ${failed}` : '레이아웃 저장됨');
     }
 
     function scheduleSave() {
@@ -276,6 +306,8 @@
       } catch {
         defaultLayout(dv);
         onstatus('레이아웃을 읽지 못함 · 저장 안 함');
+      } finally {
+        restored = true;
       }
     })();
 
@@ -289,7 +321,7 @@
   });
 </script>
 
-<svelte:window onresize={() => (hint = null)} onkeydown={(e) => { if (e.key === 'Escape') hint = null; }} />
+<svelte:window onbeforeunload={(e) => { if (unsaved()) e.preventDefault(); }} onresize={() => (hint = null)} onkeydown={(e) => { if (e.key === 'Escape') hint = null; }} />
 
 <!-- Isolated: what floats in here stays under the client page, which covers the workspace. -->
 <div class="relative isolate grid h-full grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -302,8 +334,8 @@
       {/if}
       {const on = $derived(shown.includes(name))}
       <button
-        class="flex h-10 shrink-0 items-center justify-center rounded-[11px] transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
-          ? 'bg-selected text-accent'
+        class="flex h-10 shrink-0 items-center justify-center rounded-[11px] transition-colors duration-[120ms] max-sm:min-w-6 max-sm:flex-1 {on
+          ? 'bg-selected text-accent ring-1 ring-input ring-inset'
           : 'text-muted-foreground/85 hover:bg-muted sm:hover:bg-selected/60 hover:text-foreground'}"
         aria-label={PANELS[name].title}
         aria-current={on ? 'true' : undefined}
@@ -318,8 +350,9 @@
   </nav>
   {#if hint}
     <span role="tooltip" class="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-surface shadow-sm max-sm:-translate-x-1/2 max-sm:-translate-y-full"
-      style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}</span>
+      style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}{#if hint.name === 'agent' && !phone.current}<span class="ml-1.5 opacity-70">{ASK}</span>{/if}</span>
   {/if}
   <div bind:this={host} class="dock min-h-0 min-w-0 pb-1 max-sm:order-1 max-sm:col-span-2 sm:pr-1" data-testid="workspace"></div>
+  {#if !restored}<p class="absolute inset-0 flex items-center justify-center text-[13px] text-muted-foreground" role="status">화면 배치를 불러오는 중…</p>{/if}
   <Corner {agent} portfolio={store} {screen} docked={docked || !phone.current} ondock={() => dockAgent?.()} />
 </div>

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Api, Assessment as Result, PrinciplesRevision, PrinciplesView } from '#lib/api/client.ts';
-  import { krw } from '#lib/format.ts';
+  import { day, krw, when } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
   import Segmented from '#lib/ui/Segmented.svelte';
   import Assessment from './Assessment.svelte';
-  import { monthsError, percentError, today, toDraft, toPrinciples, type AccountDraft, type Draft } from './draft.ts';
+  import { monthsError, percentError, toDraft, toPrinciples, type AccountDraft, type Draft } from './draft.ts';
   import MoneyField from './MoneyField.svelte';
   import NumberField from './NumberField.svelte';
 
@@ -93,7 +93,7 @@
   }
 
   // The amounts are as of the day they were typed, unless the user says otherwise.
-  const touch = (a: AccountDraft) => (a.asOf = today());
+  const touch = (a: AccountDraft) => (a.asOf = day());
   const won = (v: string | null) => (v == null ? '빈칸' : `${krw(v)}원`);
 </script>
 
@@ -154,7 +154,7 @@
                     <MoneyField label="총액" bind:value={a.totalKrw} oninput={() => touch(a)} />
                     <MoneyField label="그중 위험자산" bind:value={a.riskyKrw} oninput={() => touch(a)} hint="주식, 주식형 펀드와 ETF. 없으면 0" />
                     {#if a.kind !== 'other'}<MoneyField label="올해 넣은 금액" bind:value={a.contributedKrw} oninput={() => touch(a)} optional hint="남은 한도를 계산할 때만 씁니다" />{/if}
-                    <label class="flex flex-col gap-1">기준일<input type="date" bind:value={a.asOf} max={today()} class="field min-h-9 w-40" /></label>
+                    <label class="flex flex-col gap-1">기준일<input type="date" bind:value={a.asOf} max={day()} class="field min-h-9 w-40" /></label>
                   </div>
                   {#if pension}
                     <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -204,13 +204,13 @@
     {#if history.length}
       <details class="card p-4">
         <summary class="font-medium">바꾼 이력 {history.length}건</summary>
-        <div class="mt-3 overflow-x-auto">
+        <div class="scroll-x mt-3">
           <table class="grid-table">
             <thead><tr><th class="text-left">저장한 때</th><th class="text-right">월 생활비</th><th class="text-right">비상금</th><th class="text-right">3년 안에 쓸 돈</th><th class="text-right">감당할 손실</th><th class="text-right">급락률</th></tr></thead>
             <tbody>
               {#each history as h (h.version)}
                 <tr>
-                  <td class="whitespace-nowrap">{new Date(h.savedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td class="whitespace-nowrap">{when(h.savedAt)}</td>
                   <td class="text-right">{won(h.principles.monthlyEssentialKrw)}</td>
                   <td class="text-right">{h.principles.emergencyMonths}개월</td>
                   <td class="text-right">{won(h.principles.nearTermGoalsKrw)}</td>

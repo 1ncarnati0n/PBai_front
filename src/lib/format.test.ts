@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DASH, krw, money, pct, qty, signClass, usd } from './format';
+import { beyond, DASH, day, krw, money, pct, qty, signClass, usd, when } from './format';
 
 describe('format', () => {
   it('groups won and rounds half to even without floats', () => {
@@ -24,6 +24,14 @@ describe('format', () => {
   });
   it('names the unit, but not of an unknown', () => {
     expect([money('590.2', 'USD'), money('-1700', 'KRW', true), money(null, 'KRW')]).toEqual(['590.20달러', '-1,700원', DASH]);
+  });
+
+  it('writes a moment as the day and time in Korea, wherever the browser is', () => {
+    expect([day('2026-12-31T15:06:31Z'), when('2026-12-31T15:06:31Z')]).toEqual(['2027-01-01', '2027-01-01 00:06']);
+  });
+
+  it('leaves out of a reason what the notices say already', () => {
+    expect([beyond('현금 모름\n미결제 1건', ['현금 모름']), beyond('현금 모름', ['현금 모름']), beyond()]).toEqual(['미결제 1건', '', '']);
   });
 
   it('colours by sign only, and leaves zero and unknown plain', () => {

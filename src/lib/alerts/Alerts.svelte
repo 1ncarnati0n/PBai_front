@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Alert, AlertsView, Api } from '#lib/api/client.ts';
+  import { when } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
+  import { KINDS } from './kinds.ts';
 
   // What the server noticed. It watches by itself; this only shows it.
-  let { api }: { api: Api } = $props();
+  let { api, ongo }: { api: Api; /** Goes to where an alert can be looked into; not given while something covers the workspace. */ ongo?: (kind: Alert['kind']) => void } = $props();
   const EVERY = 60_000;
-  const KIND: Record<Alert['kind'], string> = { drawdown: '낙폭', risk_cap: '위험 상한', concentration: '집중', drift: '목표에서 벗어남', capture: '자동 기록', strategy: '전략' };
 
   let view = $state.raw<AlertsView | null>(null);
   let failed = $state('');
@@ -19,7 +20,6 @@
   const open = $derived(view?.alerts.filter((a) => !a.closedAt) ?? []);
   const past = $derived(view?.alerts.filter((a) => a.closedAt) ?? []);
   const unread = $derived(view?.unread ?? 0);
-  const when = (at: string) => new Date(at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
 
   let turn = 0;
   async function ask(request: () => Promise<{ data?: AlertsView; error?: { detail?: string; title?: string }; response: Response }>) {
@@ -57,17 +57,19 @@
 
 <svelte:window
   onpointerdown={(e) => { if (shown && !host.contains(e.target as Node)) shown = false; }}
+  onfocusin={(e) => { if (shown && !host.contains(e.target as Node)) shown = false; }}
   onkeydown={(e) => { if (shown && e.key === 'Escape') { shown = false; button.focus(); } }}
 />
 
 {#snippet item(a: Alert)}
   <li class="py-2.5">
     <p class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <span class="badge text-foreground">{KIND[a.kind]}</span>
+      <span class="badge text-foreground">{KINDS[a.kind].label}</span>
       {#if fresh.includes(a.id)}<span class="badge text-warn">새 알림</span>{/if}
       <span>{when(a.openedAt)}{a.closedAt ? ` → ${when(a.closedAt)} 끝남` : ''}</span>
     </p>
     <p class="mt-1 {a.closedAt ? 'text-muted-foreground' : 'text-foreground'}">{a.message}</p>
+    {#if ongo && !a.closedAt}<button class="link text-xs no-underline hover:underline" onclick={() => { shown = false; ongo(a.kind); }}>{KINDS[a.kind].place} 보기 →</button>{/if}
   </li>
 {/snippet}
 
@@ -87,7 +89,7 @@
       id="alerts"
       aria-label="알림"
       data-testid="alerts"
-      class="card absolute top-full right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto bg-popover p-4 text-[13px] shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-12 max-sm:w-auto"
+      class="card absolute top-full right-0 z-50 mt-2 max-h-[70vh] w-96 overflow-y-auto bg-popover p-4 text-[13px] whitespace-normal shadow-lg max-sm:fixed max-sm:inset-x-2 max-sm:top-12 max-sm:w-auto"
     >
       {#if failed}
         <p role="alert" class="mb-2 text-danger">알림을 읽지 못했습니다: {failed}</p>

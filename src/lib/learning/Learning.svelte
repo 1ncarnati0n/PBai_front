@@ -20,7 +20,6 @@
   const account = $derived(portfolio.data?.accountId ?? '');
   const hints = $derived(agent.runs.filter((r) => asked.includes(r.id)).toReversed());
   const live = $derived(hints.find((r) => r.state === 'running'));
-  const day = (s: string) => `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일`;
 
   type Answer<T> = { data?: T; error?: { detail?: string; title?: string }; response: Response };
   async function ask<T>(request: () => Promise<Answer<T>>, take: (v: T) => void) {
@@ -89,7 +88,7 @@
         <p class="mt-1 text-foreground tabular-nums">{r.working}</p>
         <p class="mt-2 text-xs text-muted-foreground">
           {#if r.helped}오늘 이미 설명이나 답을 보았으므로 연습으로 칩니다.{:else if l.state === 'known'}익힌 것으로 적었습니다.{:else}도움 없이 맞힌 날 {l.rightDays}일. {l.daysNeeded}일이 되면 익힌 것으로 칩니다.{/if}
-          {day(l.nextDate)}에 다시 풀어 보세요.
+          {l.nextDate}에 다시 풀어 보세요.
         </p>
         <button class="btn btn-outline mt-3" onclick={() => (lesson = { ...l, result: undefined })}>한 문제 더(연습)</button>
       </section>
@@ -134,7 +133,7 @@
             <span class="min-w-0 flex-1"><span class="block font-medium text-foreground">{t.title}</span><span class="block text-muted-foreground">{t.why}</span></span>
             <span class="shrink-0 text-right text-xs {t.due ? 'text-foreground' : 'text-muted-foreground'}">
               {t.state === 'new' ? '처음' : t.state === 'known' ? '익힘' : `배우는 중 ${t.rightDays}/${t.daysNeeded}일`}
-              {#if t.state !== 'new'}<span class="block">{t.due ? '다시 풀 때' : `${day(t.nextDate)}에 다시`}</span>{/if}
+              {#if t.state !== 'new'}<span class="block">{t.due ? '다시 풀 때' : `${t.nextDate}에 다시`}</span>{/if}
             </span>
           </button>
         </li>

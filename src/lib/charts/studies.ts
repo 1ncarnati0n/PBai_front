@@ -30,8 +30,11 @@ export const STYLES = {
   step: { label: '계단선', icon: 'step', detail: '다음 봉까지 종가를 수평으로 잇습니다' },
   area: { label: '종가 영역', icon: 'area', detail: '종가 선 아래를 색으로 채웁니다' }
 } as const;
+export const MINUTES = ['1', '3', '5', '10', '15', '30', '60', '120', '240'] as const;
 export type Settings = {
   interval: Interval;
+  /** While set, bars of so many minutes cover the others. */
+  minutes?: (typeof MINUTES)[number];
   style: keyof typeof STYLES;
   palette: 'kr' | 'us';
   log: boolean;
@@ -100,7 +103,8 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
     palette: s.palette === 'us' ? 'us' : 'kr',
     log: s.log === true,
     studies: Array.isArray(s.studies) ? studiesFrom(s.studies) : DEFAULTS.studies,
-    ...(s.brief === true && { brief: true })
+    ...(s.brief === true && { brief: true }),
+    ...(MINUTES.includes(s.minutes!) && { minutes: s.minutes })
   };
 }
 

@@ -1,33 +1,46 @@
 <script lang="ts">
   import Dropdown from '#lib/ui/Dropdown.svelte';
-  import type { RebalanceView, TargetsView } from '#lib/api/client.ts';
-  import { krw, pct, qty } from '#lib/format.ts';
+  import type { Portfolio, RebalanceView, TargetsView } from '#lib/api/client.ts';
+  import { beyond, krw, pct, qty } from '#lib/format.ts';
+  import { digits, moneyError } from '#lib/principles/draft.ts';
+  import MoneyField from '#lib/principles/MoneyField.svelte';
+  import OverLimit from './OverLimit.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
 
-  let { store, targets, snapshotId }: { store: PortfolioStore; targets: TargetsView; snapshotId: string } = $props();
-  let depositKrw = $state('0');
+  // `basis` changes when the snapshot, the targets or the groups do: the answer goes, what was entered stays.
+  let { store, data, targets, basis }: { store: PortfolioStore; data: Portfolio; targets: TargetsView; basis: string } = $props();
+  let typed = $state('');
+  const depositKrw = $derived(digits(typed) || '0');
   let onlyDeposit = $state(false);
-  let candidate = $state('');
+  let picked = $state('');
   const options = $derived([
     { id: '', label: '보유 종목만' },
     ...(targets.candidates ?? []).filter((c) => targets.lines.some((l) => l.id === c.target && +l.targetPct > 0))
       .map((c) => ({ id: c.market + ':' + c.code, label: c.name + ' · ' + c.code }))
   ]);
+  const candidate = $derived(options.some((o) => o.id === picked) ? picked : ''); // it may be held by now
   let feePct = $state('0');
   let sellTaxPct = $state('0');
   let view = $state.raw<RebalanceView | null>(null);
   let failed = $state('');
   let busy = $state(false);
   const plan = $derived(view?.plan);
+  $effect(() => {
+    void basis;
+    view = null;
+    failed = '';
+  });
 
   async function preview(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || moneyError(typed)) return;
     busy = true;
     view = null;
     failed = '';
-    const r = await store.previewRebalance(targets.accountId, snapshotId, targets.version, { feePct, sellTaxPct }, { depositKrw, onlyDeposit, candidate });
+    const asked = basis;
+    const r = await store.previewRebalance(targets.accountId, data.snapshotId, targets.version, { feePct, sellTaxPct }, { depositKrw, onlyDeposit, candidate });
     busy = false;
+    if (asked !== basis) return void (failed = '그사이 계좌나 목표가 바뀌었습니다. 다시 계산하세요.');
     view = r.view;
     failed = r.status === 409 ? '계좌나 목표가 바뀌었습니다. 계좌를 새로 받은 뒤 다시 계산하세요.' : r.error;
   }
@@ -36,24 +49,26 @@
 <details class="card px-4 py-3" data-testid="rebalance">
   <summary class="cursor-pointer text-[15px] font-semibold tracking-tight">리밸런싱 미리보기</summary>
   <p class="mt-2 text-muted-foreground">저장한 목표에 맞춰 보유 종목을 몇 주씩 사고팔면 어떻게 달라지는지 계산합니다. 목표가 없는 자산은 0%로 계산하며 주문은 전송하지 않습니다.</p>
-  <form class="my-3 flex flex-wrap items-end gap-3" onsubmit={preview} oninput={() => { view = null; failed = ''; }}>
+  <form onsubmit={preview} oninput={() => { view = null; failed = ''; }}>
+  <fieldset disabled={busy} class="my-3 flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2">
     <label class="flex flex-col gap-1">매매 수수료율 (%)
-      <input class="field w-32 tabular-nums" inputmode="decimal" required pattern={"[0-9]{1,2}([.][0-9]{1,4})?"} bind:value={feePct} disabled={busy} />
+      <input class="field w-32 tabular-nums" inputmode="decimal" required pattern={"[0-9]{1,2}([.][0-9]{1,4})?"} bind:value={feePct} />
     </label>
     <label class="flex flex-col gap-1">매도세율 (%)
-      <input class="field w-32 tabular-nums" inputmode="decimal" required pattern={"[0-9]{1,2}([.][0-9]{1,4})?"} bind:value={sellTaxPct} disabled={busy} />
+      <input class="field w-32 tabular-nums" inputmode="decimal" required pattern={"[0-9]{1,2}([.][0-9]{1,4})?"} bind:value={sellTaxPct} />
     </label>
-    <label class="flex flex-col gap-1">이번 달 적립금 (원)
-      <input class="field w-36 tabular-nums" inputmode="numeric" required pattern={"[0-9]{1,14}"} bind:value={depositKrw} disabled={busy} />
-    </label>
+    <div class="w-44"><MoneyField label="이번 달 적립금" bind:value={typed} hint={typed ? '' : '비워 두면 0원'} /></div>
     <div class="flex flex-col gap-1">미보유 관심종목
-      <Dropdown label="미보유 관심종목" {options} value={candidate} disabled={busy || options.length === 1}
-        onchange={(id) => { candidate = id; view = null; failed = ''; }} class="min-h-9 border border-border" />
+      <Dropdown label="미보유 관심종목" {options} value={candidate} disabled={options.length === 1}
+        onchange={(id) => { picked = id; view = null; failed = ''; }} class="min-h-9 border border-border" />
     </div>
-    <label class="flex min-h-9 items-center gap-2">
-      <input type="checkbox" bind:checked={onlyDeposit} disabled={busy} /> 매도 없이 적립금만 배분
-    </label>
-    <button class="btn btn-primary" disabled={busy || (onlyDeposit && !+depositKrw)}>{busy ? '계산 중…' : '미리 계산하기'}</button>
+    <div class="flex basis-full flex-wrap items-center gap-3">
+      <label class="flex min-h-9 items-center gap-2">
+        <input type="checkbox" bind:checked={onlyDeposit} /> 매도 없이 적립금만 배분
+      </label>
+      <button class="btn btn-primary" disabled={busy || !!moneyError(typed) || (onlyDeposit && !+depositKrw)}>{busy ? '계산 중…' : '미리 계산하기'}</button>
+    </div>
+  </fieldset>
   </form>
   <p class="mb-1 text-xs text-muted-foreground">미보유 관심종목은 목표 비중을 정한 자산에서만 선택할 수 있습니다. 선택하면 그 자산의 부족분은 해당 종목의 조회 시세로 계산합니다. 미보유 종목은 위험자산으로 봅니다.</p>
   <p class="text-xs text-muted-foreground">입력한 비율을 모든 종목의 거래대금에 적용합니다. 0이면 비용을 빼지 않습니다. 원화·달러는 평가 환율로 합치며 환전 비용과 양도소득세는 제외합니다.</p>
@@ -66,12 +81,13 @@
         <div class="grid gap-2 rounded-lg bg-muted/60 p-3 tabular-nums @lg:grid-cols-2">
           <p>현금 {krw(plan.cashBeforeKrw)} → <strong>{krw(plan.cashAfterKrw)}원</strong></p>
           <p>수수료 {krw(plan.feesKrw)}원 · 세금 {krw(plan.taxKrw)}원</p>
-          <p>총평가 {krw(plan.totalBeforeKrw)} → {krw(plan.totalAfterKrw)}원</p>
+          <p>총자산 {krw(plan.totalBeforeKrw)} → {krw(plan.totalAfterKrw)}원</p>
           {#if plan.capAfter}
             <p class={plan.capAfter.over ? 'text-warn' : ''}>조정 후 위험자산 {pct(plan.capAfter.riskyPct)} · 상한 {pct(plan.capAfter.capPct)}{plan.capAfter.over ? ' 초과' : ''}</p>
           {/if}
         </div>
-        {#if view.capDecision.reason}<p class="notice">{view.capDecision.reason}</p>{/if}
+        {const cap = $derived(beyond(view.capDecision.reason, view.decision.reason.split('\n')))}
+        {#if cap}<p class="notice whitespace-pre-line">{cap}</p>{/if}
         <h4 class="font-medium">예상 매매</h4>
         <ul class="divide-y divide-border">
           {#each plan.trades as trade (trade.market + trade.code)}
@@ -90,7 +106,7 @@
         <ul class="divide-y divide-border">
           {#each plan.lines as line (line.id)}
             <li class="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2 tabular-nums">
-              <span>{line.id === 'cash' ? '현금' : line.label}</span>
+              <span>{line.id === 'cash' ? '현금' : line.label} <OverLimit {data} id={line.id} /></span>
               <span>{pct(line.beforePct)} → <strong>{pct(line.afterPct)}</strong> <span class="ml-1 text-muted-foreground">목표 {pct(line.targetPct)}</span></span>
               {#if line.note}<span class="w-full text-xs text-muted-foreground">{line.note}</span>{/if}
             </li>

@@ -18,7 +18,7 @@ export function defaultBaseUrl({ protocol, hostname }: Pick<Location, 'protocol'
 export async function sameOriginApi(origin: string, get: typeof fetch = fetch): Promise<string | null> {
   try {
     // Without a token the backend answers 401 as JSON; a static host answers with the page or a 404.
-    const r = await get(`${origin}/api/v1/health`);
+    const r = await get(`${origin}/api/v1/health`, { signal: AbortSignal.timeout(10_000) });
     return r.status === 401 && r.headers.get('content-type')?.includes('json') ? origin : null;
   } catch {
     return null;

@@ -4,15 +4,15 @@
   import { pct } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
-  import { describe, toDraft, type Draft } from './draft.ts';
+  import type { Drafts } from '#lib/workspace/drafts.svelte.ts';
+  import { describe, toDraft } from './draft.ts';
   import Form from './Form.svelte';
   import Result from './Result.svelte';
 
-  let { api }: { api: Api } = $props();
+  let { api, drafts }: { api: Api; drafts: Drafts } = $props();
   let data = $state.raw<BacktestData | null>(null);
   let list = $state.raw<Backtests | null>(null);
   let shown = $state.raw<Backtest | null>(null);
-  let draft = $state<Draft | null>(null);
   let failed = $state('');
   let busy = $state<'' | 'download' | 'run' | 'open'>('');
   let result = $state<HTMLElement>();
@@ -34,7 +34,7 @@
 
   async function read() {
     data = (await ask('open', () => api.GET('/api/v1/backtest-data'))) ?? data;
-    if (data) draft ??= toDraft(data.defaults);
+    if (data) drafts.backtest ??= toDraft(data.defaults);
     if (!failed) list = (await ask('open', () => api.GET('/api/v1/backtests'))) ?? list;
   }
   async function download() {
@@ -61,7 +61,8 @@
 <div class="@container h-full overflow-y-auto p-4 text-[13px]">
   <p class="mb-3 text-muted-foreground">전략을 과거 자료로 견줍니다. 과거에 좋았던 것이 앞으로도 좋다는 뜻은 아닙니다. 주문은 하지 않습니다.</p>
   {#if failed}
-    <p role="alert" class="mb-3 text-danger">{failed}</p>
+    <!-- Stays in sight: the button pressed may be far down. -->
+    <p role="alert" class="card sticky top-0 z-10 mb-3 px-3 py-2 text-danger">{failed}</p>
     {#if !data || !list}<button class="btn btn-outline mb-3" onclick={read}>다시 시도</button>{/if}
   {/if}
 
@@ -71,8 +72,8 @@
       <p class="my-2 text-muted-foreground">미국 주식은 1926년, 원/달러 환율은 1981년부터입니다. 계정이 필요 없는 공개 자료이고, 계좌 정보는 보내지 않습니다.</p>
       <button class="btn btn-primary" disabled={!!busy} onclick={download}>{busy === 'download' ? '받는 중… 1분쯤 걸립니다' : '자료 내려받기'}</button>
     </section>
-  {:else if data && draft}
-    <Form {data} bind:draft busy={!!busy} running={busy === 'run'} onrun={run} />
+  {:else if data && drafts.backtest}
+    <Form {data} bind:draft={drafts.backtest} busy={!!busy} running={busy === 'run'} onrun={run} />
   {:else if !failed}
     <p class="text-muted-foreground">불러오는 중…</p>
   {/if}

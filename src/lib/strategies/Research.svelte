@@ -3,9 +3,8 @@
   import { AgentStore } from '#lib/agent/store.svelte.ts';
   import type { Api, Candidate, Research } from '#lib/api/client.ts';
   import { describe } from '#lib/backtest/draft.ts';
-  import { usd } from '#lib/format.ts';
+  import { day, usd } from '#lib/format.ts';
   import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
-  import { day } from './labels.ts';
 
   // Papers the server gathers, and strategies the agent draws from them. It only proposes: registering is the user's.
   let { api, blocked, onuse }: { api: Api; blocked: boolean; onuse: (c: Candidate) => void } = $props();
@@ -75,12 +74,17 @@
   });
 </script>
 
+<!-- Each stays whole where it fits: a browser breaks a date at its hyphens. -->
+{#snippet facts(parts: (string | false | undefined)[])}
+  <span class="text-xs text-muted-foreground">{#each parts.filter(Boolean) as part, i}{i ? ' · ' : ''}<span class="inline-block">{part}</span>{/each}</span>
+{/snippet}
+
 {#snippet cites(c: Candidate)}
   <ul class="mt-2 flex flex-col gap-2" aria-label="인용한 자료">
     {#each c.citations as x, i (i)}
       <li class="border-l-2 border-border pl-3">
         {#if x.found}<a class="text-foreground underline" href={x.url} target="_blank" rel="noreferrer">{x.title}</a>{:else}<span>{x.title}</span>{/if}
-        <span class="text-xs text-muted-foreground">{[x.venue, x.date, KIND[x.kind]].filter(Boolean).join(' · ')}</span>
+        {@render facts([x.venue, x.date, KIND[x.kind]])}
         <q class="mt-0.5 block text-muted-foreground">{x.quote}</q>
         {#if x.fromNote}<span class="text-xs text-warn">초록이 아니라 내가 적은 메모에서 옮긴 문장입니다</span>{/if}
       </li>
@@ -190,7 +194,7 @@
       </form>
       <ul class="mt-2" aria-label="모은 자료">
         {#each view.papers as p (p.id)}
-          <li class="py-1.5"><a class="text-foreground underline" href={p.url} target="_blank" rel="noreferrer">{p.title}</a> <span class="text-xs text-muted-foreground">{[p.venue, p.published, KIND[p.kind], p.byUser && '내가 더함', p.read && '읽음'].filter(Boolean).join(' · ')}</span>{#if p.note}<p class="text-muted-foreground">메모: {p.note}</p>{/if}</li>
+          <li class="py-1.5"><a class="text-foreground underline" href={p.url} target="_blank" rel="noreferrer">{p.title}</a> {@render facts([p.venue, p.published, KIND[p.kind], p.byUser && '내가 더함', p.read && '읽음'])}{#if p.note}<p class="text-muted-foreground">메모: {p.note}</p>{/if}</li>
         {/each}
       </ul>
       {#if view.total > view.papers.length}<p class="text-xs text-muted-foreground">먼저 읽을 {view.papers.length}개만 보입니다.</p>{/if}

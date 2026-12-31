@@ -1,10 +1,13 @@
 import type { Api, Assigned, ChangeView, DailyCapture, History, LedgerView, Portfolio, RestView, ReturnsView, RiskView, Targets, TargetsView, RebalanceScenario, RebalanceView, ContributionView } from '#lib/api/client.ts';
+import type { TargetDraft } from './targets.ts';
 
 type Problem = { detail?: string; title?: string };
+export type NoteDraft = { reason: string; condition: string; reviewDate: string };
 
 export const OFFLINE = '서버에 연결할 수 없습니다.';
+/** Without the backend's opening words, which only say again that it failed. */
 export const problemText = (e: Problem | undefined, r: Response) =>
-  e?.detail ?? e?.title ?? `서버가 ${r.status}로 응답했습니다.`;
+  (e?.detail ?? e?.title ?? `서버가 ${r.status}로 응답했습니다.`).replace(/^요청을 처리할 수 없습니다: /, '');
 
 /** The tabs of the holdings panel. */
 export const HOLDINGS_VIEWS = [
@@ -27,6 +30,9 @@ export class PortfolioStore {
   data = $state.raw<Portfolio | null>(null);
   error = $state('');
   notesRevision = $state(0);
+  /** Typed but not saved, so that another view, a closed panel or another security does not lose it. */
+  targetDraft = $state<TargetDraft | null>(null);
+  readonly noteDrafts = new Map<string, NoteDraft>(); // by account and security
   holdingsView = $state<(typeof HOLDINGS_VIEWS)[number]['id']>('holdings');
   /** Whether the server records the account by itself; null until read or when it cannot be read. */
   daily = $state.raw<DailyCapture | null>(null);

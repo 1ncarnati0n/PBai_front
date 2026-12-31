@@ -4,7 +4,7 @@
   import type { Quote, WatchItem } from '#lib/api/client.ts';
   import type { ChartStore, Security } from '#lib/charts/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
-  import { DASH, money, native, pct, signClass } from '#lib/format.ts';
+  import { DASH, money, native, pct, signClass, when } from '#lib/format.ts';
   import SecurityMark from './SecurityMark.svelte';
   import Spark from './Spark.svelte';
   import { rowId, Steps } from './steps.svelte.ts';
@@ -24,8 +24,7 @@
   const MARKET: Record<Security['market'], string> = { KR: '국내', US: '미국' };
 
   const QUOTE_EVERY = 30_000;
-  const clock = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const at = (iso: string | null | undefined) => (iso ? clock.format(new Date(iso)) : DASH);
+  const at = (iso: string | null | undefined) => (iso ? when(iso) : DASH);
 
   const ORDER_KEY = 'pbai.watch-order';
   const ORDERS: Record<Order, string> = { mine: '내 순서', name: '이름순', up: '많이 오른 순', down: '많이 내린 순' };
@@ -34,6 +33,8 @@
   let order = $state<Order>(Object.hasOwn(ORDERS, savedOrder) ? (savedOrder as Order) : 'mine');
   const shown = $derived(sections(store.items ?? [], store.groups).map((g) => ({ ...g, items: arrange(g.items, order, store.quote) })));
   const flat = $derived(shown.flatMap((g) => g.items));
+  const movable = $derived(order === 'mine' && flat.length + store.groups.length > 1);
+  const touch = matchMedia('(pointer: coarse)').matches; // no dragging there: a button at the end of each row instead of the grip
   let dragged = $state.raw<WatchItem | null>(null);
   let over = $state(''); // group and place, or the group alone over its header
 
@@ -45,17 +46,27 @@
     over = '';
   }
   /** Moves one place; past the end of a group, into the next one. */
+  async function move(w: WatchItem, by: number, group: number, at: number) {
+    const inside = at + by >= 0 && at + by < shown[group]!.items.length;
+    const to = shown[inside ? group : group + by];
+    if (to) await store.place(w, to.name, inside ? at + by : by > 0 ? 0 : to.items.length);
+  }
   async function nudge(e: KeyboardEvent, w: WatchItem, group: number, at: number) {
     const by = { ArrowUp: -1, ArrowDown: 1 }[e.key];
     if (!by || e.altKey) return;
     e.preventDefault();
-    const inside = at + by >= 0 && at + by < shown[group]!.items.length;
-    const to = shown[inside ? group : group + by];
-    if (!to) return;
-    await store.place(w, to.name, inside ? at + by : by > 0 ? 0 : to.items.length);
+    await move(w, by, group, at);
     await tick();
-    steps.row(w)?.querySelector<HTMLElement>('[draggable]')?.focus(); // the row may be a new one, in another list
+    steps.row(w)?.querySelector<HTMLElement>('[data-move]')?.focus(); // the row may be a new one, in another list
   }
+  // The row whose buttons for moving are out, for whoever has neither the keys nor the dragging.
+  let moving = $state('');
+  const toggleMoving = (w: WatchItem) => (moving = moving === rowId(w) ? '' : rowId(w));
+  const inRow = (w: WatchItem, what: string) => `[data-row="${CSS.escape(rowId(w))}"] ${what}`;
+  const step = (w: WatchItem, by: number, group: number, at: number) =>
+    steps.keep(move(w, by, group, at), inRow(w, `[data-by="${by}"]:enabled`), inRow(w, '[data-move]'));
+  const regroup = (w: WatchItem, name: string) =>
+    steps.keep(store.place(w, name, shown.find((g) => g.name === name)!.items.length), inRow(w, '[data-move]'));
 
   let root: HTMLElement;
   const prefix = $props.id();
@@ -93,9 +104,17 @@
   let input: HTMLInputElement;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  let asked = ''; // what the results are of: Enter must not open one of the search before
   function typed() {
     clearTimeout(timer);
-    timer = setTimeout(() => store.search(query), 200);
+    timer = setTimeout(() => store.search((asked = query)), 200);
+  }
+  function key(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    const first = asked === query && !store.searching ? store.result?.matches[0] : undefined;
+    if (e.key === 'Escape') clear();
+    else if (e.key === 'ArrowDown' && first) root.querySelector<HTMLElement>('[data-found] button')?.focus();
+    else if (e.key === 'Enter' && first) onchart({ market: first.market, code: first.code, name: first.name });
   }
   function clear() {
     clearTimeout(timer);
@@ -149,7 +168,7 @@
           bind:this={input}
           bind:value={query}
           oninput={typed}
-          onkeydown={(e) => e.key === 'Escape' && !e.isComposing && clear()}
+          onkeydown={key}
           aria-label="종목 검색"
           placeholder="종목명 또는 코드 검색"
           autocomplete="off"
@@ -172,11 +191,12 @@
   {#if store.searchError}<p role="alert" class="mb-2 text-danger">검색하지 못했습니다: {store.searchError}</p>{/if}
 
   {#if store.result?.matches.length}
-    <ul class="mb-3 overflow-hidden rounded-xl border border-border bg-card" aria-label="검색 결과">
+    <ul class="mb-3 overflow-hidden rounded-xl border border-border bg-card" aria-label="검색 결과" data-found>
       {#each store.result.matches as m (m.market + m.code)}
         <li class="flex items-center gap-2 border-b border-border px-3 py-2 last:border-b-0 hover:bg-muted/40">
           {@render security(m, `· ${m.exchange} · ${KIND[m.kind] ?? m.kind}`)}
-          <button class="btn btn-toggle px-2 text-xs enabled:text-accent" aria-label="{m.name} {store.has(m) ? '추가됨' : '추가'}" onclick={() => store.add(m)} disabled={store.has(m) || store.busy || !store.items}
+          <!-- Added, it stays where the focus is, and says so. -->
+          <button class="btn btn-toggle px-2 text-xs {store.has(m) ? '' : 'text-accent'}" aria-label="{m.name} {store.has(m) ? '추가됨' : '추가'}" aria-disabled={store.has(m)} onclick={() => store.has(m) || store.add(m)} disabled={store.busy || !store.items}
             ><Icon name={store.has(m) ? 'check' : 'plus'} size={13} />{store.has(m) ? '추가됨' : '추가'}</button
           >
         </li>
@@ -187,7 +207,7 @@
   {#if store.items?.length}
     <div class="mx-1 my-1.5 flex items-center gap-1 text-xs text-muted-foreground">
       <p class="min-w-0 flex-1 truncate pl-1 text-[11.5px] tabular-nums" data-testid="quotes-as-of" title="현재가 {at(store.quotesAsOf)} · 30초마다 갱신">
-        {#if store.quotesAsOf}<span class="@max-[14rem]:hidden">{at(store.quotesAsOf)}</span><span class="@[14rem]:hidden">{at(store.quotesAsOf).slice(-5)}</span> 기준<span class="sr-only"> · 30초마다 갱신</span>{:else if store.quoting}현재가를 받는 중…{/if}
+        {#if store.quotesAsOf}<span class="@max-[17.5rem]:hidden">{at(store.quotesAsOf)}</span><span class="@[17.5rem]:hidden">{at(store.quotesAsOf).slice(-5)}</span> 기준<span class="sr-only"> · 30초마다 갱신</span>{:else if store.quoting}현재가를 받는 중…{/if}
       </p>
       <Dropdown
         label="정렬"
@@ -233,16 +253,19 @@
         {#each g.items as w, i (w.market + w.code)}
           <li
             data-row={rowId(w)}
-            class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, w) ? 'bg-selected' : 'hover:bg-muted'} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
+            class="flex flex-wrap items-center {touch ? 'gap-1' : 'gap-2'} rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, w) ? 'bg-muted ring-1 ring-input ring-inset' : 'hover:bg-muted'} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
             ondragover={(e) => dragged && (e.preventDefault(), (over = spot(g.name, i)))}
             ondrop={(e) => drop(e, g.name, i)}
           >
-            {#if order === 'mine' && flat.length + store.groups.length > 1}
+            {#if movable && !touch}
               <button
+                data-move
                 class="group/grip relative shrink-0 @max-[14rem]:h-8 @max-[14rem]:w-4 cursor-grab! rounded-[11px] active:cursor-grabbing!"
                 draggable="true"
                 aria-label="{w.name} 순서 바꾸기. 위 · 아래 화살표로 옮깁니다."
-                title={store.groups.length ? '끌어서 순서나 묶음 바꾸기' : '끌어서 순서 바꾸기'}
+                aria-expanded={moving === rowId(w)}
+                title={store.groups.length ? '끌거나 눌러서 순서나 묶음 바꾸기' : '끌거나 눌러서 순서 바꾸기'}
+                onclick={() => toggleMoving(w)}
                 ondragstart={(e) => {
                   dragged = w;
                   const line = e.currentTarget.closest('li');
@@ -252,12 +275,10 @@
                 onkeydown={(e) => nudge(e, w, n, i)}
               >
                 <SecurityMark security={w} />
-                <span class="absolute inset-0 flex items-center justify-center rounded-[11px] bg-muted text-muted-foreground opacity-0 group-hover/grip:opacity-100 group-focus-visible/grip:opacity-100 @max-[14rem]:bg-transparent @max-[14rem]:opacity-100">
+                <span class="absolute inset-0 flex items-center justify-center rounded-lg bg-muted text-muted-foreground opacity-0 group-hover/grip:opacity-100 group-focus-visible/grip:opacity-100 @max-[14rem]:bg-transparent @max-[14rem]:opacity-100">
                   <Icon name="grip" size={19} />
                 </span>
               </button>
-            {:else}
-              <SecurityMark security={w} />
             {/if}
             {const q = $derived(store.quote(w))}
             <button
@@ -270,25 +291,38 @@
               aria-current={sameSecurity(chart.security, w) ? 'true' : undefined}
               onclick={() => onchart({ market: w.market, code: w.code, name: w.name })}
             >
+              {#if !movable || touch}<span class="shrink-0"><SecurityMark security={w} /></span>{/if}
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{w.name}</span>
                 <span id="{prefix}-code-{rowId(w)}" class="block truncate text-[11.5px] text-muted-foreground">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>
               </span>
-              <Spark view={store.recent(w)?.view} failed={store.recent(w)?.view === null} />
+              <Spark view={store.recent(w)?.view} failed={store.recent(w)?.view === null} tight={touch && movable} />
               <span id="{prefix}-price-{rowId(w)}" class="shrink-0 text-right @[17.5rem]:min-w-[74px] @max-[10rem]:text-left">
                 <span class="block font-medium">{q ? money(q.last, q.currency) : DASH}</span>
                 {#if q}
                   <span class="block text-xs whitespace-nowrap {signClass(q.change) || 'text-muted-foreground'}">
-                    {#if q.change == null}전일 종가 없음{:else}<span class="@max-sm:hidden">{native(q.change, q.currency, true)} (</span>{pct(q.changeRatePct, true)}<span class="@max-sm:hidden">)</span>{/if}
+                    {#if q.change == null}전일 종가 없음{:else}<span class="@max-[26rem]:hidden">{native(q.change, q.currency, true)} (</span>{pct(q.changeRatePct, true)}<span class="@max-[26rem]:hidden">)</span>{/if}
                   </span>
-                  <span class="block text-[11.5px] text-muted-foreground @max-sm:hidden">{at(q.tradedAt)} 체결</span>
+                  <span class="block text-[11.5px] text-muted-foreground @max-[26rem]:hidden">{at(q.tradedAt)} 체결</span>
                 {/if}
               </span>
             </button>
+            {#if movable && touch}
+              <button class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75" aria-label="{w.name} 옮기기" aria-expanded={moving === rowId(w)} data-move onclick={() => toggleMoving(w)}><Icon name="grip" size={16} /></button>
+            {/if}
             <button class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-danger focus-visible:text-danger" aria-label="{w.name} 빼기" onclick={() => remove(w)} disabled={store.busy} title="관심종목에서 빼기"><Icon name="watchlist" size={16} class="fill-current stroke-none" /></button>
+            {#if moving === rowId(w) && movable}
+              <div class="flex basis-full flex-wrap items-center gap-1" role="group" aria-label="{w.name} 옮기기">
+                <button class="btn btn-outline px-2 text-xs" data-by="-1" onclick={() => step(w, -1, n, i)} disabled={store.busy || (n === 0 && i === 0)}><Icon name="up" size={12} />위로</button>
+                <button class="btn btn-outline px-2 text-xs" data-by="1" onclick={() => step(w, 1, n, i)} disabled={store.busy || (n === shown.length - 1 && i === g.items.length - 1)}><Icon name="down" size={12} />아래로</button>
+                {#if store.groups.length}
+                  <Dropdown label="{w.name} 묶음" class="border border-border" options={shown.map((s) => ({ id: s.name, label: s.name || '묶음 없음' }))} value={g.name} onchange={(name) => regroup(w, name)} disabled={store.busy} />
+                {/if}
+              </div>
+            {/if}
           </li>
         {:else}
-          {#if g.name}<li class="px-2 py-1 text-xs text-muted-foreground">종목 아이콘을 끌어 묶음 제목에 놓으세요.</li>{/if}
+          {#if g.name}<li class="px-2 py-1 text-xs text-muted-foreground">{touch ? '종목 오른쪽의 점 여섯 개를 눌러' : '종목 아이콘을 끌어 묶음 제목에 놓거나, 눌러서'} 이 묶음을 고르세요.</li>{/if}
         {/each}
       </ul>
     {/each}
@@ -305,9 +339,10 @@
       </summary>
       <div class="space-y-1.5 pt-1">
         <p class="flex flex-wrap items-center justify-between gap-1">종목 이동 <span><kbd>↑</kbd> <kbd>↓</kbd></span></p>
+        <p class="flex flex-wrap items-center justify-between gap-1">검색한 첫 종목 열기 <kbd>Enter</kbd></p>
         <p class="flex flex-wrap items-center justify-between gap-1">다른 패널에서 이동 <span><kbd>Alt(⌥)</kbd> + <kbd>↑</kbd> <kbd>↓</kbd></span></p>
         <p>시세는 30초마다 갱신됩니다. 작은 차트는 최근 3개월 종가입니다.</p>
-        <p>{order === 'mine' ? '종목 아이콘을 끌어 순서나 묶음을 바꿀 수 있습니다.' : '순서나 묶음을 바꾸려면 정렬에서 ‘내 순서’를 선택하세요.'}</p>
+        <p>{order !== 'mine' ? '순서나 묶음을 바꾸려면 정렬에서 ‘내 순서’를 선택하세요.' : touch ? '종목 오른쪽의 점 여섯 개를 누르면 순서나 묶음을 바꿀 수 있습니다.' : '종목 아이콘을 끌거나 눌러서 순서나 묶음을 바꿀 수 있습니다. 아이콘에서 ↑ ↓를 눌러도 됩니다.'}</p>
       </div>
     </details>
 

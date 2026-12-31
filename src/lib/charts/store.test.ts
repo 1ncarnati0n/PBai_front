@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Api, Chart } from '#lib/api/client.ts';
+import type { Api, Chart, ChartLine } from '#lib/api/client.ts';
 import { ChartStore, securityFrom } from './store.svelte.ts';
 
 const chart = (code: string) => ({ code }) as Chart;
@@ -68,6 +68,30 @@ describe('ChartStore', () => {
     await s.select(kr('A'));
     await s.refresh();
     expect([s.data?.code, s.error]).toEqual(['A', 'broker down']);
+  });
+
+  it('keeps what was deleted while an undo was on its way, and offers no line to another security', async () => {
+    const [a, b] = ['1', '2'].map((price) => ({ id: price, kind: 'horizontal' as const, points: [{ date: '2026-01-05', price }] })) as [ChartLine, ChartLine];
+    const lines = { data: { lines: [a, b] }, response: new Response() };
+    let answer = () => {};
+    const s = new ChartStore({
+      GET: async (path: string) => (path.endsWith('/lines') ? lines : { data: { code: 'A', barSetId: 'A' }, response: new Response() }),
+      DELETE: async () => lines,
+      POST: () => new Promise((r) => (answer = () => r(lines))),
+      PUT: () => new Promise((r) => (answer = () => r(lines)))
+    } as unknown as Api);
+    await s.select(kr('A'));
+    await s.removeLine(a);
+    const undo = s.restoreLine();
+    await s.removeLine(b);
+    answer();
+    await undo;
+    expect(s.before).toBe(b);
+    const late = s.restoreLine();
+    await s.select(kr('B'));
+    answer();
+    await late;
+    expect(s.before).toBeNull();
   });
 });
 

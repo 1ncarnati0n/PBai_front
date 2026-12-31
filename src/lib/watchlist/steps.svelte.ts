@@ -1,5 +1,5 @@
-import { tick } from 'svelte';
 import type { ChartStore, Security } from '#lib/charts/store.svelte.ts';
+import { keepFocus } from '#lib/ui/focus.ts';
 import { sameSecurity } from './store.svelte.ts';
 
 export const rowId = (s: Pick<Security, 'market' | 'code'>) => `${s.market}:${s.code}`;
@@ -53,16 +53,7 @@ export class Steps {
     this.go(e, this.current);
   }
 
-  /** Runs an action whose button goes away or is off meanwhile, then gives the lost focus to where work goes on. */
-  async keep(action: unknown, ...places: string[]) {
-    await action;
-    await tick();
-    if (document.activeElement && document.activeElement !== document.body) return;
-    for (const place of places) {
-      const el = this.#list.root().querySelector<HTMLElement>(place);
-      if (el) return el.focus();
-    }
-  }
+  keep = (action: unknown, ...places: string[]) => keepFocus(this.#list.root(), action, ...places);
 
   stop() {
     clearTimeout(this.#opening);

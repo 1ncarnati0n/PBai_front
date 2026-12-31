@@ -61,7 +61,7 @@
           {#each items as s (s.market + s.code)}
             <li class="flex items-center gap-3 rounded-[10px] px-2 py-1 hover:bg-muted/40">
               <span class="min-w-0 flex-1 text-foreground">{s.name} <span class="text-xs text-muted-foreground">{s.code}</span></span>
-              <button class="btn btn-outline" aria-label="{s.name} 비교에 {store.has(s) ? '추가됨' : '추가'}" disabled={store.has(s) || full} onclick={() => store.add(s)}>{store.has(s) ? '추가됨' : '추가'}</button>
+              <button class="btn btn-outline" aria-label="{s.name} 비교에 {store.has(s) ? '추가됨' : '추가'}" aria-disabled={store.has(s) || full} onclick={() => full || store.add(s)}>{store.has(s) ? '추가됨' : '추가'}</button>
             </li>
           {/each}
         </ul>

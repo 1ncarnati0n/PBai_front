@@ -1,16 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { createChart, LineSeries, LineStyle, type IChartApi, type ISeriesApi } from 'lightweight-charts';
-  import { COLORS, DASHES, frame } from '#lib/charts/colors.ts';
+  import { COLORS, DASHES, frame, textOn } from '#lib/charts/colors.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
   import { native, pct, signClass, UNIT } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
+  import { keepFocus } from '#lib/ui/focus.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import { sameSecurity, type WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Picker from './Picker.svelte';
-  import type { CompareStore, Picked, Span } from './store.svelte.ts';
+  import { MAX, type CompareStore, type Picked, type Span } from './store.svelte.ts';
 
   let { store, portfolio, lists, onchart }: { store: CompareStore; portfolio: PortfolioStore; lists: WatchlistStore; onchart: (s: Security) => void } = $props();
 
@@ -100,15 +101,18 @@
     hovered = null;
     const dates = data?.dates ?? [];
     lines = rows.map(({ picked, item }) => {
+      const color = colors.lines[picked.color]!;
       const line = chart!.addSeries(LineSeries, {
-        color: colors.lines[picked.color]!,
+        color,
         lineStyle: DASHES[picked.color % DASHES.length]!.style,
         lineWidth: 2,
         priceLineVisible: false,
-        title: short(picked.name),
+        lastValueVisible: false,
         priceFormat: { type: 'custom', minMove: 0.01, formatter: (p: number) => pct(String(p), true) }
       });
-      line.setData(item.values.flatMap((v, i) => (v == null ? [] : [{ time: dates[i]!, value: +v }])));
+      const points = item.values.flatMap((v, i) => (v == null ? [] : [{ time: dates[i]!, value: +v }]));
+      line.setData(points);
+      if (points.length) line.createPriceLine({ price: points.at(-1)!.value, color, lineVisible: false, title: short(picked.name), axisLabelTextColor: textOn(color) });
       return line;
     });
     lines[0]?.createPriceLine({ price: 0, color: colors.volume, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' });
@@ -122,6 +126,10 @@
     if (span === 'custom') dates({});
     else store.set({ span });
   }
+
+  /** The focus goes to the next one's button, or to where another is added. */
+  const take = (s: Picked, i: number) =>
+    keepFocus(host.parentElement!, store.remove(s), `tr:nth-child(${i + 1}) [data-remove]`, 'tr:last-child [data-remove]', '[data-add]');
 
   function step(e: KeyboardEvent) {
     const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last }[e.key];
@@ -152,13 +160,16 @@
       </span>
       <span class="ml-auto flex gap-1.5">
         {#if store.choice.items.length}<button class="btn btn-outline" onclick={() => store.load(true)} disabled={store.busy}><Icon name="refresh" size={14} />{store.busy ? '받는 중…' : '시세 새로 받기'}</button>{/if}
-        <button class="btn btn-primary" onclick={() => picker.open()}>종목 추가</button>
+        <button class="btn btn-primary" data-add onclick={() => picker.open()}>종목 추가</button>
       </span>
     </div>
     <Picker bind:this={picker} {store} {portfolio} {lists} />
 
     {#if store.error}
       <div role="alert" class="mb-2 text-danger">비교하지 못했습니다: {store.error}</div>
+    {/if}
+    {#if store.left}
+      <p role="alert" class="mb-2 text-warn">한 번에 {MAX}종목까지라 {store.left} 종목은 넣지 못했습니다. 하나를 빼고 다시 넣으세요.</p>
     {/if}
     <!-- Without numbers there is no table to remove one from. -->
     {#if store.choice.items.length && !rows.length}
@@ -207,7 +218,7 @@
     ></div>
 
     {#if rows.length}
-      <div class="card shrink-0 overflow-x-auto">
+      <div class="card scroll-x shrink-0">
         <table class="grid-table text-right" aria-label="비교 결과">
           <thead>
             <tr class="border-b border-border">
@@ -220,7 +231,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each rows as { picked, item } (picked.market + picked.code)}
+            {#each rows as { picked, item }, i (picked.market + picked.code)}
               <tr class="border-b border-border last:border-b-0">
                 <td class="text-left">
                   <span class="flex items-center gap-2">{@render sample(picked.color)}<span><button class="link" title="차트 열기" onclick={() => onchart({ market: picked.market, code: picked.code, name: picked.name })}>{picked.name}</button>
@@ -228,9 +239,9 @@
                 </td>
                 <td class="font-medium {signClass(item.returnPct)}">{pct(item.returnPct, true)}</td>
                 <td class="whitespace-nowrap">{native(item.startClose, item.currency)} → {native(item.endClose, item.currency)}<span class="block text-xs text-muted-foreground">{UNIT[item.currency]}</span></td>
-                <td class="whitespace-nowrap">{pct(item.maxDrawdownPct)}{#if item.peakDate}<span class="block text-xs text-muted-foreground">{item.peakDate.slice(5)} → {item.troughDate.slice(5)}</span>{/if}</td>
+                <td>{pct(item.maxDrawdownPct)}{#if item.peakDate}<span class="block text-xs text-muted-foreground"><span class="whitespace-nowrap">{item.peakDate} →</span> <span class="whitespace-nowrap">{item.troughDate}</span></span>{/if}</td>
                 <td>{#if item.volatilityPct == null}<span class="text-xs text-muted-foreground">20거래일 미만</span>{:else}{pct(item.volatilityPct)}{/if}</td>
-                <td><button class="btn px-1.5" aria-label="{picked.name} 비교에서 빼기" title="빼기" onclick={() => store.remove(picked)}><Icon name="close" size={14} /></button></td>
+                <td><button class="btn px-1.5" aria-label="{picked.name} 비교에서 빼기" title="빼기" data-remove onclick={() => take(picked, i)}><Icon name="close" size={14} /></button></td>
               </tr>
             {/each}
           </tbody>
@@ -240,13 +251,13 @@
         <summary class="cursor-pointer">모멘텀 · 위험 · 최소분산 비중</summary>
         {#if rows[0]?.item.factors}
           <label class="my-2 flex items-center gap-2"><input type="checkbox" bind:checked={rising} />20일과 60일 모두 상승한 종목만 보기</label>
-          <div class="overflow-x-auto">
+          <div class="scroll-x">
             <table class="grid-table text-right tabular-nums" aria-label="팩터 분석">
               <thead><tr><th class="text-left">종목</th><th>20일</th><th>60일 ↓</th><th>연 변동성</th><th>최대 낙폭</th><th>최소분산</th></tr></thead>
               <tbody>
                 {#each screened as { picked, item } (picked.market + picked.code)}
                   {const f = $derived(item.factors!)}
-                  <tr><td class="text-left">{picked.name}</td><td>{pct(f.momentum20,true)}</td><td>{pct(f.momentum60,true)}</td><td>{pct(f.volatility)}</td><td>{pct(f.drawdown)}</td><td>{f.weight == null ? '—' : pct(f.weight)}</td></tr>
+                  <tr><td class="text-left">{picked.name}</td><td class={signClass(f.momentum20)}>{pct(f.momentum20, true)}</td><td class={signClass(f.momentum60)}>{pct(f.momentum60, true)}</td><td>{pct(f.volatility)}</td><td>{pct(f.drawdown)}</td><td>{f.weight == null ? '—' : pct(f.weight)}</td></tr>
                 {:else}<tr><td colspan="6" class="text-center">조건에 맞는 종목이 없습니다.</td></tr>{/each}
               </tbody>
             </table>
@@ -262,7 +273,7 @@
     {:else if store.busy}
       <p class="flex flex-1 items-center justify-center text-sm text-muted-foreground" role="status">일봉을 불러오는 중…</p>
     {:else if !store.choice.items.length}
-      <div class="flex flex-1 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+      <div class="flex flex-1 flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
         <p>종목을 고르면 같은 날을 0%로 두고 수익률을 견줍니다.</p>
         <button class="btn btn-outline" onclick={() => picker.open()}>종목 고르기</button>
       </div>

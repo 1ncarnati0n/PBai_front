@@ -23,6 +23,11 @@
   const own = (m: Member) => `${m.market}:${m.code.trim().toUpperCase()}`;
   const field = (m: Member) => `follow-${m.market}-${m.code}`;
 
+  async function openEditor(id: string) {
+    editing = id;
+    await tick();
+    document.getElementById(`limit-${id}`)?.focus();
+  }
   async function closeEditor() {
     const id = editing;
     editing = '';
@@ -75,11 +80,11 @@
       <div class="mt-1 flex min-h-6 flex-wrap items-center gap-2 text-muted-foreground">
         {#if editing === g.id}
           <LimitField {store} underlying={g.id} label="{g.label} 한도" saved={special} ondone={closeEditor} />
-          <button class="btn" onclick={closeEditor}>닫기</button>
+          <button class="btn self-start" onclick={closeEditor}>닫기</button>
         {:else}
           {#if over}<span class="badge text-warn">한도 초과</span>{/if}
           <span class="tabular-nums">{limit === null ? '한도 없음' : `한도 ${pct(limit)}${special === null ? '' : ' (이 자산만)'}`}</span>
-          <button class="link" id="limit-edit-{g.id}" aria-label="{g.label} 한도 따로 정하기" onclick={() => (editing = g.id)}
+          <button class="link" id="limit-edit-{g.id}" aria-label="{g.label} 한도 따로 정하기" onclick={() => openEditor(g.id)}
             >{special === null ? '따로 정하기' : '바꾸기'}</button
           >
         {/if}

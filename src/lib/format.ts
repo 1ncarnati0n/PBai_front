@@ -42,6 +42,16 @@ export const money = (v: Decimal, currency: 'KRW' | 'USD', signed = false) =>
 export const qty = (v: Decimal) => fmt(v, 0, 6);
 /** A plain number, such as an indicator without a unit. */
 export const num = (v: Decimal) => fmt(v, 2, 2);
+const dates = (options: Intl.DateTimeFormatOptions) => {
+  const f = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', ...options });
+  return (at: string | Date = new Date()) => f.format(new Date(at));
+};
+/** The day in Korea, today's when not told which, as the backend writes one: 2027-01-01 */
+export const day = dates({ dateStyle: 'short' });
+/** With the time: 2027-01-01 00:06 */
+export const when = dates({ dateStyle: 'short', timeStyle: 'short' });
+/** A reason of the backend without the lines the screen shows as notices already: they are the same, word for word. */
+export const beyond = (reason = '', notices: readonly string[] = []) => reason.split('\n').filter((line) => !notices.includes(line)).join('\n');
 /** 12.5 → 12.50% */
 export const pct = (v: Decimal, signed = false) => (v == null || v === '' ? DASH : `${fmt(v, 2, 2, signed)}%`);
 

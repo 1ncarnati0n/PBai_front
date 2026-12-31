@@ -15,6 +15,8 @@ it('reads saved settings and drops what it cannot use', () => {
   expect(settingsFrom({ settings: { style: 'heikin', palette: 'us' } })).toMatchObject({ style: 'heikin', palette: 'us' });
   expect(settingsFrom({ settings: { interval: 'year' } }).interval).toBe('year');
   expect(settingsFrom({ settings: { interval: 'week', studies: [] } }).studies).toEqual([]); // the user removed them all
+  expect(settingsFrom({ settings: { interval: 'week', minutes: '5' } })).toMatchObject({ interval: 'week', minutes: '5' });
+  expect(settingsFrom({ settings: { minutes: '7' } })).toEqual(DEFAULTS);
 });
 
 it('adds an indicator under a free key and a free colour', () => {

@@ -2,7 +2,7 @@
   import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { ChangeView, Portfolio, RestView } from '#lib/api/client.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
-  import { krw, native, pct, qty, signClass, usd } from '#lib/format.ts';
+  import { krw, native, pct, qty, signClass, usd, when } from '#lib/format.ts';
   import type { PortfolioStore } from './store.svelte.ts';
 
   type Holding = NonNullable<ChangeView['change']>['holdings'][number];
@@ -14,8 +14,6 @@
   let view = $state.raw<ChangeView | null>(null);
   let failed = $state('');
   let retries = $state(0);
-
-  const when = (at: string) => new Date(at).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 
   // Again after a new read of the account, and after a correction of the groups or limits: `data` is replaced each time.
   $effect(() => {
@@ -125,7 +123,7 @@
 
     <h3 class="font-medium text-foreground">종목</h3>
     {#if c.holdings.length}
-      <div class="card mt-2 mb-4 overflow-x-auto">
+      <div class="card scroll-x mt-2 mb-4">
       <table class="grid-table" aria-label="종목별 변화">
         <thead class="text-muted-foreground">
           <tr class="text-right">

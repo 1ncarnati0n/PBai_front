@@ -56,7 +56,7 @@
       <p class="text-lg font-semibold tracking-tight text-foreground tabular-nums" data-testid="net-paid-in">{krw(view.total.netPaidInKrw)}원</p>
       <p class="text-xs text-muted-foreground tabular-nums">입금 {krw(view.total.paidInKrw)} · 출금 {krw(view.total.withdrawnKrw)}</p>
     </Stat>
-    <Stat label="총평가 − 넣은 돈">
+    <Stat label="총자산 − 넣은 돈">
       {#snippet aside()}{#if view?.gain.decision.state === 'estimated'}<span class="badge text-warn">추정</span>{/if}{/snippet}
       <p class="text-lg font-semibold tracking-tight tabular-nums {signClass(view.gain.gainKrw)}" data-testid="gain">
         {view.gain.gainKrw == null ? '계산 안 함' : `${krw(view.gain.gainKrw, true)}원`}
@@ -84,7 +84,7 @@
   {/if}
 
   {#if view.years.length}
-    <div class="card mb-3 overflow-x-auto">
+    <div class="card scroll-x mb-3">
       <table class="grid-table" aria-label="해마다 합계">
         <thead><tr class="text-right"><th class="text-left">해</th><th>입금</th><th>출금</th><th>배당 (세후)</th><th>이자 (세후)</th><th>수수료 · 세금</th></tr></thead>
         <tbody>
@@ -104,7 +104,7 @@
     <span class="text-xs text-muted-foreground">{entries.length}건 · 날짜는 결제일</span>
   </div>
   {#if entries.length}
-    <div class="card overflow-x-auto">
+    <div class="card scroll-x">
       <table class="grid-table" aria-label="거래내역">
         <thead><tr class="text-right"><th class="text-left">결제일</th><th class="text-left">종류</th><th class="text-left">종목</th><th>수량</th><th>단가</th><th>정산 금액</th><th>수수료 · 세금</th></tr></thead>
         <tbody>

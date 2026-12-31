@@ -1,46 +1,54 @@
 <script lang="ts">
-  import { onMount, type Snippet } from 'svelte';
+  import { onMount } from 'svelte';
   import { CandlestickSeries, HistogramSeries, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
   import type { Api } from '#lib/api/client.ts';
-  import type { operations } from '#lib/api/schema.d.ts';
-  import { money, qty } from '#lib/format.ts';
+  import type { components, operations } from '#lib/api/schema.d.ts';
+  import { native, qty, when } from '#lib/format.ts';
   import { theme } from '#lib/theme.svelte.ts';
-  import { COLORS, frame } from './colors.ts';
+  import { frame } from './colors.ts';
+  import { fitAll } from './fit.ts';
   import type { Security } from './store.svelte.ts';
 
   type Unit = NonNullable<NonNullable<operations['getMinutes']['parameters']['query']>['unit']>;
 
-  // `children` choose the length of a bar, as on the chart this one covers.
-  let { api, security, unit, children }: { api: Api; security: Security; unit: `${Unit}`; children: Snippet } = $props();
+  // Covers the plot alone. What was last traded goes to the header, where the close of the day would be.
+  let { api, security, unit, colors, live = $bindable() }: {
+    api: Api;
+    security: Security;
+    unit: `${Unit}`;
+    colors: Record<'up' | 'down' | 'upLabel' | 'downLabel' | 'volume', string>;
+    live?: { status: string; trade?: { at: string; price: string }; provider?: string };
+  } = $props();
   let host: HTMLDivElement;
   let chart: IChartApi;
   let candles: ISeriesApi<'Candlestick'>;
   let volume: ISeriesApi<'Histogram'>;
   let ready = $state(false);
-  let source = $state('');
-  let status = $state('체결 대기');
   let failed = $state(false);
-  let trade = $state<{at: string; price: string} | null>(null);
-  let latest = $state<{at: string; close: string; volume: string} | null>(null);
-  const currency = $derived(security.market === 'KR' ? 'KRW' : 'USD');
-  const clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hourCycle:'h23' });
+  let bars = $state.raw<components['schemas']['Minute'][]>([]);
+  let picked = $state(''); // the time of the bar under the mouse
+  const bar = $derived(bars.find((b) => b.at === picked) ?? bars.at(-1));
+  const price = (v: string) => native(v, security.market === 'KR' ? 'KRW' : 'USD');
 
   $effect(() => {
     if (!ready) return;
-    const {up, down, volume: color} = COLORS[theme.now];
+    const {up, down, volume: color} = colors;
+    const last = bars.at(-1);
     chart.applyOptions(frame(theme.now));
-    candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down });
+    candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, priceLineColor: last && +last.close < +last.open ? colors.downLabel : colors.upLabel });
     volume.applyOptions({ color });
   });
 
   onMount(() => {
     const { market, code } = security;
+    live = { status: '체결 대기' };
     chart = createChart(host, { autoSize: true, layout: { background: { color: 'transparent' } },
-      localization: { locale: 'ko-KR' }, timeScale: { timeVisible: true, secondsVisible: false } });
-    candles = chart.addSeries(CandlestickSeries, { borderVisible: false, priceFormat: {type: 'price', precision: market === 'KR' ? 0 : 2, minMove: market === 'KR' ? 1 : 0.01} });
+      localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }, timeScale: { timeVisible: true, secondsVisible: false } });
+    candles = chart.addSeries(CandlestickSeries, { borderVisible: false, priceFormat: { type: 'custom', minMove: market === 'KR' ? 1 : 0.01, formatter: (p: number) => price(String(p)) } });
     volume = chart.addSeries(HistogramSeries, {priceFormat: {type: 'volume'}, priceScaleId:'volume', lastValueVisible: false, priceLineVisible: false});
     volume.priceScale().applyOptions({scaleMargins:{top:0.82, bottom:0}});
     candles.priceScale().applyOptions({scaleMargins:{top:0.06, bottom:0.22}});
+    chart.subscribeCrosshairMove((e) => (picked = bars[e.logical ?? -1]?.at ?? ''));
     ready = true;
     const abort = new AbortController();
     let refreshTimer: ReturnType<typeof setTimeout>;
@@ -51,7 +59,7 @@
     let resync = false;
     function reconnect() {
       if (abort.signal.aborted) return;
-      status = '체결 재연결 중';
+      live = { ...live, status: '체결 재연결 중' };
       resync = true;
       retry = setTimeout(connect, delay);
       delay = Math.min(30000, delay * 2);
@@ -63,15 +71,14 @@
           if (abort.signal.aborted) return;
           const tick = JSON.parse(data);
           if (!(+tick.price > 0) || !Number.isFinite(Date.parse(tick.at))) return;
-          if (trade && Date.parse(tick.at) < Date.parse(trade.at)) return;
+          if (live?.trade && Date.parse(tick.at) < Date.parse(live.trade.at)) return;
           if (resync) {
             resync = false;
             clearTimeout(refreshTimer);
             void refresh();
           }
           delay = 1000;
-          status = '최근 체결';
-          trade = tick;
+          live = { ...live, status: '최근 체결', trade: tick };
         };
         socket.onclose = reconnect;
       } catch { reconnect(); }
@@ -84,13 +91,13 @@
         const {data} = await api.GET('/api/v1/minutes/{market}/{code}', { params: { path: {market, code}, query: { unit: +unit as Unit } }, signal: abort.signal });
         if (abort.signal.aborted) return;
         if (!data?.bars.length) throw new Error();
-        source = {mock:'모의 자료', toss:'토스증권', kis:'한국투자증권'}[data.provider];
+        live = { ...live!, provider: data.provider };
         // Lightweight Charts formats its axis in UTC. Shift only the display timestamps to KST.
-        const bars = data.bars.map(b => ({time: (Date.parse(b.at) / 1000 + 9 * 3600) as UTCTimestamp, open: +b.open, high: +b.high, low: +b.low, close: +b.close, value: +b.volume}));
-        candles.setData(bars);
-        volume.setData(bars);
-        if (!latest) chart.timeScale().fitContent();
-        latest = data.bars.at(-1)!;
+        const points = data.bars.map(b => ({time: (Date.parse(b.at) / 1000 + 9 * 3600) as UTCTimestamp, open: +b.open, high: +b.high, low: +b.low, close: +b.close, value: +b.volume}));
+        candles.setData(points);
+        volume.setData(points);
+        if (!bars.length) fitAll(chart);
+        bars = data.bars;
         failed = false;
       } catch { failed = true; }
       refreshing = false;
@@ -108,22 +115,19 @@
   });
 </script>
 
-<section class="absolute inset-0 z-50 flex flex-col bg-surface text-[13px] text-foreground" aria-label="{unit}분봉">
-  <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
-    <span class="font-semibold">{security.name}</span>
-    <span class="tabular-nums" data-testid="trade">{status} {#if trade}{money(trade.price,currency)} · {clock(trade.at)}{#if security.market === 'US'} · 뉴욕 {new Date(trade.at).toLocaleTimeString('en-GB',{timeZone:'America/New_York',hourCycle:'h23'})}{/if}{/if}</span>
-    <div class="ml-auto flex items-center gap-0.5" role="toolbar" aria-label="차트 도구">{@render children()}</div>
-  </header>
-  <div class="flex flex-wrap gap-x-3 px-3 py-2 text-xs text-muted-foreground tabular-nums">
-    {#if latest}
-      <span>{source} · 원가격 · 한국 시간</span>
-      <span>{new Date(latest.at).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})} {clock(latest.at).slice(0,5)} · 종가 {money(latest.close,currency)} · 거래량 {qty(latest.volume)}</span>
+<section class="absolute inset-0 z-30 flex flex-col bg-surface" aria-label="{unit}분봉">
+  <div class="flex flex-wrap items-center gap-x-3 px-3 pt-2 text-xs text-muted-foreground tabular-nums">
+    {#if bar}
+      <dl class="flex flex-wrap items-center gap-x-2 [&_dd]:text-foreground [&>div]:flex [&>div]:gap-1" data-testid="minute-values">
+        <div><dt class="sr-only">시각</dt><dd>{when(bar.at)}</dd></div>
+        <div><dt>시가</dt><dd>{price(bar.open)}</dd></div>
+        <div><dt>고가</dt><dd>{price(bar.high)}</dd></div>
+        <div><dt>저가</dt><dd>{price(bar.low)}</dd></div>
+        <div><dt>종가</dt><dd class="font-medium">{price(bar.close)}</dd></div>
+        <div><dt>거래량</dt><dd>{qty(bar.volume)}</dd></div>
+      </dl>
     {:else if !failed}분봉을 불러오는 중…{/if}
     {#if failed}<span role="status" class="text-warn">분봉을 갱신하지 못했습니다. 15초 후 다시 시도합니다.</span>{/if}
   </div>
   <div bind:this={host} class="min-h-0 flex-1"></div>
-  <footer class="flex flex-wrap justify-between gap-x-2 border-t border-border px-3 py-2 text-xs text-muted-foreground">
-    <span>분봉은 15초마다 갱신합니다. 최근 체결과 차이가 날 수 있습니다.</span>
-    <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™, Copyright (с) 2025 TradingView, Inc.</a>
-  </footer>
 </section>

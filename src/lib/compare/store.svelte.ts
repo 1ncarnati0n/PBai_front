@@ -44,6 +44,8 @@ export class CompareStore {
   data = $state.raw<Comparison | null>(null);
   error = $state('');
   busy = $state(false);
+  /** The one there was no room for. */
+  left = $state('');
   /** Told when the user changes the choice, to save it. */
   onchange: (() => void) | undefined;
   #api: Api;
@@ -57,7 +59,9 @@ export class CompareStore {
 
   add(s: Security) {
     const { items } = this.choice;
-    if (!this.has(s) && items.length < MAX) this.set({ items: [...items, withColor(items, s)] });
+    if (this.has(s)) return;
+    if (items.length === MAX) this.left = s.name;
+    else this.set({ items: [...items, withColor(items, s)] });
   }
   remove(s: Security) {
     this.set({ items: this.choice.items.filter((i) => !sameSecurity(i, s)) });
@@ -72,8 +76,9 @@ export class CompareStore {
   async load(fresh = false) {
     const id = ++this.#latest;
     const { items, span, from, to } = this.choice;
-    this.error = '';
-    if (!items.length) {
+    this.left = '';
+    this.error = span === 'custom' && from && to && from > to ? '끝일이 시작일보다 빠릅니다.' : '';
+    if (!items.length || this.error) {
       this.data = null;
       this.busy = false;
       return;

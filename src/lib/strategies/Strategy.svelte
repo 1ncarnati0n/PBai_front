@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { StrategyView } from '#lib/api/client.ts';
   import { describe, SHORT } from '#lib/backtest/draft.ts';
-  import { pct } from '#lib/format.ts';
+  import { day, pct } from '#lib/format.ts';
   import NumberField from '#lib/principles/NumberField.svelte';
+  import { keepFocus } from '#lib/ui/focus.ts';
   import { percentError } from '#lib/principles/draft.ts';
-  import { CHECK, day, LOG, REASON, STATE } from './labels.ts';
+  import { CHECK, LOG, REASON, STATE } from './labels.ts';
   import NoteForm from './NoteForm.svelte';
 
   type Approval = { sharePct: string; note: string; confirmed: boolean };
@@ -12,8 +13,8 @@
     item: StrategyView;
     most: string; // for a trend rule, from the principles
     busy: boolean;
-    ontest: () => void;
-    onpaper: () => void;
+    ontest: () => unknown;
+    onpaper: () => unknown;
     /** Whether it was kept. */
     ondrop: (note: string) => Promise<boolean>;
     /** What the user has to agree to first; '' when that is not the answer. */
@@ -33,13 +34,20 @@
     doing = what;
     note = toConfirm = '';
   };
+  let root: HTMLElement;
+  /** What was pressed goes away with the step it was for. */
+  const next = (action: unknown, ...places: string[]) => keepFocus(root, action, ...places, '[data-steps] button', 'summary');
+  const cancel = () => {
+    const opener = `[data-open="${doing}"]`;
+    return next(open(''), opener);
+  };
   $effect(() => {
     void share; // what was agreed to was for another share
     toConfirm = '';
   });
 </script>
 
-<article class="card mb-3 px-4 py-3" aria-labelledby="s-{item.id}">
+<article bind:this={root} class="card mb-3 px-4 py-3" aria-labelledby="s-{item.id}">
   <div class="flex flex-wrap items-baseline gap-x-2">
     <h3 id="s-{item.id}" class="font-medium text-foreground">{item.card.name}</h3>
     <span class="badge {STATE[item.state].tone}">{STATE[item.state].label}</span>
@@ -72,7 +80,8 @@
           <li class="flex flex-wrap gap-x-3 py-1.5">
             <span class="w-12 shrink-0 {CHECK[c.state].tone}">{CHECK[c.state].label}</span>
             <span class="w-44 shrink-0 text-foreground/85">{c.label}</span>
-            <span class="min-w-0 flex-1 basis-56 text-muted-foreground">{c.detail}</span>
+            <!-- By word: a browser breaks a date at its hyphens. -->
+            <span class="min-w-0 flex-1 basis-56 text-muted-foreground">{#each c.detail.split(' ') as word}<span class="whitespace-nowrap">{word}</span>{' '}{/each}</span>
           </li>
         {/each}
       </ul>
@@ -80,15 +89,15 @@
     {/if}
   {/if}
 
-  <div class="mt-3 flex flex-wrap gap-2">
-    {#if item.state === 'registered'}<button class="btn btn-primary" disabled={busy} onclick={ontest}>백테스트하기</button>{/if}
-    {#if item.state === 'tested'}<button class="btn btn-primary" disabled={busy} onclick={onpaper}>모의 운용 시작</button>{/if}
-    {#if item.state === 'paper' && paper?.ready}<button class="btn btn-primary" disabled={busy} onclick={() => open('approve')}>쓸지 정하기</button>{/if}
-    {#if item.state === 'registered' || item.state === 'tested' || item.state === 'paper'}<button class="btn btn-outline" disabled={busy} onclick={() => open('drop')}>버리기</button>{/if}
+  <div class="mt-3 flex flex-wrap gap-2" data-steps>
+    {#if item.state === 'registered'}<button class="btn btn-primary" disabled={busy} onclick={() => next(ontest())}>백테스트하기</button>{/if}
+    {#if item.state === 'tested'}<button class="btn btn-primary" disabled={busy} onclick={() => next(onpaper())}>모의 운용 시작</button>{/if}
+    {#if item.state === 'paper' && paper?.ready}<button class="btn btn-primary" disabled={busy} data-open="approve" onclick={() => open('approve')}>쓸지 정하기</button>{/if}
+    {#if item.state === 'registered' || item.state === 'tested' || item.state === 'paper'}<button class="btn btn-outline" disabled={busy} data-open="drop" onclick={() => open('drop')}>버리기</button>{/if}
   </div>
 
   {#if doing === 'drop'}
-    <NoteForm label="전략 버리기" action="버리기" bind:note {busy} oncancel={() => open('')} onsave={async () => { if (await ondrop(note)) open(''); }}>
+    <NoteForm label="전략 버리기" action="버리기" bind:note {busy} oncancel={cancel} onsave={async () => { if (await ondrop(note)) cancel(); }}>
       <p>모의 운용을 멈춥니다. 기록은 남고, 다시 쓰려면 새로 적어야 합니다.</p>
     </NoteForm>
   {:else if doing === 'approve' && item.state === 'paper'}
@@ -98,8 +107,8 @@
       bind:note
       {busy}
       blocked={!share || !!shareError}
-      oncancel={() => open('')}
-      onsave={async () => { toConfirm = await onapprove({ sharePct: share, note, confirmed: !!toConfirm }); }}
+      oncancel={cancel}
+      onsave={() => next(onapprove({ sharePct: share, note, confirmed: !!toConfirm }).then((t) => (toConfirm = t)))}
     >
       <NumberField label="증권 계좌에서 맡길 비중" bind:value={share} unit="%" failed={shareError} hint={trend ? `투자 원칙의 적극적 투자 최대 비중은 ${most}%입니다` : ''} />
       {#if toConfirm}<p class="notice" role="status">{toConfirm}</p>{/if}

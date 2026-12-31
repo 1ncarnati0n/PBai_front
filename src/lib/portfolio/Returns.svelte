@@ -1,7 +1,7 @@
 <script lang="ts">
   import Dropdown from '#lib/ui/Dropdown.svelte';
   import type { Portfolio, ReturnsView } from '#lib/api/client.ts';
-  import { krw, pct, signClass, usd } from '#lib/format.ts';
+  import { beyond, krw, pct, signClass, usd } from '#lib/format.ts';
   import Stat from '#lib/ui/Stat.svelte';
   import type { PortfolioStore } from './store.svelte.ts';
 
@@ -43,7 +43,7 @@
     return () => (stale = true);
   });
 
-  const reason = $derived(view?.decision.reason.split('\n').filter(Boolean) ?? []);
+  const reason = $derived(beyond(view?.decision.reason, data.quality.notices).split('\n').filter(Boolean));
   // The answer for the alternative chosen before must not show under the new name.
   const b = $derived(view?.benchmark?.code === code ? view.benchmark : undefined);
 </script>
@@ -59,7 +59,7 @@
 {:else if !view}
   <p class="text-muted-foreground">거래내역을 읽는 중… 거래가 많으면 1분쯤 걸립니다.</p>
 {:else}
-  {#if reason.length}
+  {#if view.decision.state === 'withheld' || reason.length}
     <ul role="status" class="notice mb-3 list-disc pl-7" data-testid="returns-notices">
       {#if view.decision.state === 'withheld'}<li>수익률을 계산하지 않았습니다.</li>{/if}
       {#each reason as r (r)}<li>{r}</li>{/each}
