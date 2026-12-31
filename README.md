@@ -74,7 +74,7 @@ pnpm dev                                   # http://localhost:5173
 | 명령 | 하는 일 |
 |---|---|
 | `pnpm dev` | 개발 서버 :5173 |
-| `pnpm dev:remote` | 테일스케일의 다른 기기에서 볼 때. MOCK 백엔드와 화면을 `http://<테일스케일 IP>:4400` 한 주소로 띄웁니다. 백엔드 위치가 다르면 `PBAI_BACKEND_DIR`로 알려 줍니다 |
+| `pnpm dev:remote` | 테일스케일의 다른 기기에서 볼 때. 백엔드와 화면을 `http://<테일스케일 IP>:4400` 한 주소로 띄웁니다. 두 저장소가 모두 `main`이나 `stage`면 `.env`대로(실계좌), 하나라도 다른 브랜치면 MOCK입니다. `PBAI_SOURCE=mock pnpm dev:remote`는 늘 MOCK입니다. 백엔드 위치가 다르면 `PBAI_BACKEND_DIR`로 알려 줍니다 |
 | `pnpm sync:api` | 백엔드의 `contracts/openapi.json`을 복사하고 TS 타입을 다시 만듭니다 |
 | `pnpm gen:api` | 이 저장소의 계약 복사본으로 TS 타입을 다시 만듭니다 |
 | `pnpm check` | svelte-check(경고도 실패로 침) |

@@ -1,7 +1,9 @@
-// `pnpm dev:remote`: run the mock backend and the dev server for another device
-// on the tailnet, on one address. The page and /api share that address, so it also
-// works in embedded browsers that refuse requests to a second port.
+// `pnpm dev:remote`: run the backend and the dev server for another device on the
+// tailnet, on one address. The page and /api share that address, so it also works
+// in embedded browsers that refuse requests to a second port.
+// Like `make dev`: main and stage show what .env says, any other branch made-up data.
 //
+//   PBAI_SOURCE       mock shows made-up data on main and stage too
 //   PBAI_BACKEND_DIR  backend checkout (default: PBai_backEnd beside this repository)
 //   PBAI_DEV_HOST     address to listen on (default: this machine's Tailscale IPv4)
 //   PBAI_DEV_PORT     default 4400
@@ -11,6 +13,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import { refusal } from '../src/lib/api/connection.ts';
 
 const front = dirname(dirname(fileURLToPath(import.meta.url)));
 const API = '127.0.0.1:8780';
@@ -42,11 +45,16 @@ if (!host) {
 }
 const origins = [host, name].filter(Boolean).map((h) => `http://${h}:${port}`);
 
+const file = parseEnv(readFileSync(envFile, 'utf8'));
+// The real account only when both checkouts are on main or stage, as the page itself demands.
+const [page, api] = [front, backend].map((cwd) => run('git', ['branch', '--show-current'], { cwd }));
+const source = refusal('live', page) || refusal('live', api) ? 'mock' : process.env.PBAI_SOURCE || file.PBAI_SOURCE || 'mock';
+
 const env = {
   ...process.env,
-  ...parseEnv(readFileSync(envFile, 'utf8')),
+  ...file,
   PATH: [process.env.PATH, join(homedir(), '.local/go/bin'), '/usr/local/go/bin'].join(delimiter),
-  PBAI_SOURCE: 'mock', // never share a live account this way
+  PBAI_SOURCE: source,
   PBAI_ADDR: API, // only the dev server is reachable from outside
   PBAI_ALLOWED_ORIGINS: origins.join(',')
 };
@@ -60,12 +68,12 @@ try {
   fail('백엔드를 빌드하지 못했습니다.');
 }
 
-const { PBAI_API_TOKEN: _, ...viteEnv } = env; // the dev server has no use for the token
 const children = [
   spawn(join(bin, 'pbai-server'), { cwd: backend, env, stdio: 'inherit' }),
+  // Reachable from outside, so it is given none of the keys in .env.
   spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'dev', '--host', host, '--port', port, '--strictPort'], {
     cwd: front,
-    env: { ...viteEnv, PBAI_DEV_API: `http://${API}`, PBAI_DEV_NAME: name ?? '' },
+    env: { ...process.env, PBAI_DEV_API: `http://${API}`, PBAI_DEV_NAME: name ?? '' },
     stdio: 'inherit'
   })
 ];
@@ -81,4 +89,4 @@ for (const c of children) {
   c.on('exit', (code) => stop(code ?? 1)); // one is no use without the other
 }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => stop(0));
-console.log(`\nPBai (MOCK, 백엔드 ${backend})\n${origins.map((o) => `  ${o}`).join('\n')}\n`);
+console.log(`\nPBai (${source.toUpperCase()}, 화면 ${page || '브랜치 없음'} · 백엔드 ${api || '브랜치 없음'}, ${backend})\n${origins.map((o) => `  ${o}`).join('\n')}\n`);
