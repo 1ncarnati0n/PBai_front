@@ -39,7 +39,9 @@ PBai의 프론트엔드입니다. PBai는 국내 트랙과 미국 트랙을 한 
 
 ## 준비
 
-Node 22 이상과 pnpm이 필요합니다. e2e를 돌리려면 백엔드 저장소를 **같은 부모 폴더에 나란히** 클론합니다.
+pnpm 10.14 이상과, pnpm을 띄울 Node 22 이상이 필요합니다. 개발 서버 · 시험 · 빌드는 `pnpm install`이 이 저장소용으로 받는 Node 26에서 돕니다(`package.json`의 `devEngines`). `nvm use`는 필요 없고, 버전은 `pnpm update node`로 올립니다.
+
+e2e를 돌리려면 백엔드 저장소를 **같은 부모 폴더에 나란히** 클론합니다.
 
 ```text
 xDev/
