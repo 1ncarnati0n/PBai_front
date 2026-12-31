@@ -1942,7 +1942,6 @@ test('the agent answers with the figures of the server, leaves out one without e
   await page.getByLabel('질문', { exact: true }).press('Enter');
   const first = page.getByTestId('agent-run').first();
   await expect(first.getByTestId('agent-answer')).toContainText(/총자산: [\d,]+원/);
-  await first.getByText(/^근거 \d+/).click();
   await expect(first.getByRole('list')).toContainText('계좌 구성');
   // The amount on the screen is not in what went out.
   await first.getByText(/^AI에 보낸 것/).click();
@@ -1957,6 +1956,20 @@ test('the agent answers with the figures of the server, leaves out one without e
   await expect(second.getByTestId('agent-answer')).not.toContainText('98,765,432');
   await page.screenshot({ path: 'test-results/agent.png' });
 
+  // A return says which days it covers, and a wrong citation takes its sentence away.
+  await page.route('**/api/v1/agent/runs/*', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.question === '얼마나 벌었나요?' && body.state === 'done') body.answer.push({ kind: 'withheld', text: '인용한 숫자의 기간이 다릅니다', fact: '' });
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.getByLabel('이어서 묻기').fill('얼마나 벌었나요?');
+  await page.getByRole('button', { name: '묻기', exact: true }).click();
+  const third = page.getByTestId('agent-run').nth(2);
+  await expect(third.getByTestId('agent-answer')).toContainText(/\(\d{4}-\d\d-\d\d~\d{4}-\d\d-\d\d · 표본 \d+일\)/);
+  await expect(third.getByTestId('agent-answer')).toContainText('문장 보류');
+  await page.screenshot({ path: 'test-results/agent-period.png' });
+
   await page.getByText('이번 달').click();
   await page.getByLabel('한 달 한도(달러)').fill('5');
   await page.getByRole('button', { name: '한도 저장' }).click();
@@ -1964,7 +1977,7 @@ test('the agent answers with the figures of the server, leaves out one without e
   await page.getByRole('button', { name: '새 대화' }).click();
   await page.getByText('지난 대화 1').click();
   await page.getByRole('button', { name: /지금 내 계좌를 설명해 주세요/ }).last().click();
-  await expect(page.getByTestId('agent-run')).toHaveCount(2);
+  await expect(page.getByTestId('agent-run')).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 800 });
   await expect.poll(() => first.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/agent-phone.png' });

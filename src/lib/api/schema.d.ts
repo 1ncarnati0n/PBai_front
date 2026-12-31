@@ -1918,10 +1918,16 @@ export interface components {
             amount: boolean;
             /** @description Korean day; may be empty */
             asOf: string;
+            /** @description The records and the version of the rules it was computed from */
+            basis: string;
             id: string;
             label: string;
+            /** @description The day it holds for, or from~to with the sample size; empty when it has none */
+            period: string;
             /** @description Where it comes from */
             source: string;
+            /** @description Such as %, %·연율 or 원 */
+            unit: string;
             value: string;
         };
         Factors: {
@@ -2947,10 +2953,10 @@ export interface components {
             /** @description Id of the fact; empty for other kinds */
             fact: string;
             /**
-             * @description fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here
+             * @description fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here. withheld: a whole sentence whose citation does not match; text says why
              * @enum {string}
              */
-            kind: "text" | "fact" | "example" | "removed";
+            kind: "text" | "fact" | "example" | "removed" | "withheld";
             /** @description Empty when removed */
             text: string;
         };

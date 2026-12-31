@@ -2377,14 +2377,26 @@
             "description": "Korean day; may be empty",
             "type": "string"
           },
+          "basis": {
+            "description": "The records and the version of the rules it was computed from",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "label": {
             "type": "string"
           },
+          "period": {
+            "description": "The day it holds for, or from~to with the sample size; empty when it has none",
+            "type": "string"
+          },
           "source": {
             "description": "Where it comes from",
+            "type": "string"
+          },
+          "unit": {
+            "description": "Such as %, %·연율 or 원",
             "type": "string"
           },
           "value": {
@@ -2397,7 +2409,10 @@
           "value",
           "amount",
           "source",
-          "asOf"
+          "asOf",
+          "period",
+          "unit",
+          "basis"
         ],
         "type": "object"
       },
@@ -5719,12 +5734,13 @@
             "type": "string"
           },
           "kind": {
-            "description": "fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here",
+            "description": "fact: the server's figure. example: a made-up one, marked so. removed: a figure without evidence stood here. withheld: a whole sentence whose citation does not match; text says why",
             "enum": [
               "text",
               "fact",
               "example",
-              "removed"
+              "removed",
+              "withheld"
             ],
             "type": "string"
           },
