@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config';
 const { PBAI_DEV_API, PBAI_DEV_NAME } = process.env;
 const oneAddress = PBAI_DEV_API ? { proxy: { '/api': { target: PBAI_DEV_API, ws: true } }, allowedHosts: PBAI_DEV_NAME ? [PBAI_DEV_NAME] : [] } : {};
 
-// The branch this page is made from; connection.ts keeps the real account to main and stage. Without git it is empty.
+// The branch this page is made from; connection.ts keeps the real account to main. Without git it is empty.
 // shortcut: read once at start, so restart `pnpm dev` after switching branches.
 const BRANCH = spawnSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).stdout?.trim() ?? '';
 

@@ -24,10 +24,10 @@ describe('defaultBaseUrl', () => {
 });
 
 describe('refusal', () => {
-  it('keeps the real account to main and stage', () => {
-    for (const branch of ['main', 'stage']) expect(refusal('live', branch)).toBe('');
-    for (const branch of ['fix-chart', 'stage-2', '']) expect(refusal('live', branch)).toMatch(/실계좌/); // '': no branch, or no git
-    expect(refusal('mock', 'fix-chart')).toBe('');
+  it('keeps the real account to main', () => {
+    expect(refusal('live', 'main')).toBe('');
+    for (const branch of ['stage', 'fix-chart', 'main-2', '']) expect(refusal('live', branch)).toMatch(/실계좌/); // '': no branch, or no git
+    expect(refusal('mock', 'stage')).toBe('');
   });
 });
 

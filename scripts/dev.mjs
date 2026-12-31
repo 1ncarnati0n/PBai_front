@@ -2,9 +2,9 @@
 // `pnpm dev:remote`: the same for another device on the tailnet, on port 4400.
 // The page and /api share that address, so it also works in embedded browsers that
 // refuse requests to a second port.
-// Like `make dev`: main and stage show what .env says, any other branch made-up data.
+// Like `make dev`: main shows what .env says, any other branch made-up data.
 //
-//   PBAI_SOURCE       mock shows made-up data on main and stage too
+//   PBAI_SOURCE       mock shows made-up data on main too
 //   PBAI_BACKEND_DIR  backend checkout (default: PBai_backEnd beside this repository)
 //   PBAI_DEV_HOST     address for dev:remote (default: this machine's Tailscale IPv4)
 //   PBAI_DEV_PORT     default 5173, or 4400 for dev:remote
@@ -72,9 +72,10 @@ async function startBackend() {
   if (!envFile) fail('백엔드 .env가 없습니다. .env.example을 복사하고 PBAI_API_TOKEN을 채우세요.');
 
   const file = parseEnv(readFileSync(envFile, 'utf8'));
-  // The real account only when both checkouts are on main or stage, as the page itself demands.
+  // The real account only when both checkouts are on main, as the page itself demands.
   const [page, api] = [front, backend].map((cwd) => run('git', ['branch', '--show-current'], { cwd }));
-  const source = refusal('live', page) || refusal('live', api) ? 'mock' : process.env.PBAI_SOURCE || file.PBAI_SOURCE || 'mock';
+  const wanted = process.env.PBAI_SOURCE || file.PBAI_SOURCE || 'mock';
+  const source = refusal(wanted, page) || refusal(wanted, api) ? 'mock' : wanted;
   const env = {
     ...process.env,
     ...file,
@@ -95,7 +96,7 @@ async function startBackend() {
   start(join(bin, 'pbai-server'), [], { cwd: backend, env });
   // It asks the broker for the account before it listens, and a page opened sooner could only say it cannot connect.
   while (!stopping && !(await sameOriginApi(`http://${API}`))) await sleep(200);
-  return `${source.toUpperCase()}, 화면 ${page || '브랜치 없음'} · 백엔드 ${api || '브랜치 없음'}, ${backend}`;
+  return `${source.toUpperCase()}, 화면 ${page || '브랜치 없음'} · 백엔드 ${api || '브랜치 없음'}, ${backend}${source === wanted ? '' : '. 실계좌는 둘 다 main일 때만 뜹니다'}`;
 }
 
 // Only one backend may read the real account, so one that is up already is used as it is.
