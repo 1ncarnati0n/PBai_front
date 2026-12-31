@@ -3,7 +3,7 @@
   import type { Portfolio } from '#lib/api/client.ts';
   import { krw, money, native, pct, qty, signClass, usd } from '#lib/format.ts';
   import type { Security } from '#lib/charts/store.svelte.ts';
-  import type { PortfolioStore } from './store.svelte.ts';
+  import { HOLDINGS_VIEWS, type PortfolioStore } from './store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import Segmented from '#lib/ui/Segmented.svelte';
   import ShareBar from '#lib/ui/ShareBar.svelte';
@@ -57,14 +57,6 @@
   const hasInverse = $derived(!!exposure && exposure.netPct !== exposure.grossPct);
 
   const view = $derived(store.holdingsView);
-  const VIEWS = [
-    { id: 'holdings', label: '종목별' },
-    { id: 'underlyings', label: '자산별' },
-    { id: 'targets', label: '목표' },
-    { id: 'returns', label: '성과' },
-    { id: 'change', label: '변화' },
-    { id: 'trend', label: '추이' }
-  ] as const;
 
   type Row = Portfolio['holdings'][number];
   type Column = { id: string; label: string; of: (h: Row) => string; left?: boolean; wide?: boolean };
@@ -140,7 +132,7 @@
 
   {#if data}
     <div class="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-2 text-xs text-muted-foreground">
-      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={VIEWS} bind:value={store.holdingsView} /></span>
+      <span class="text-[13px]"><Segmented label="보유 보기 방식" options={HOLDINGS_VIEWS} bind:value={store.holdingsView} /></span>
       <p class="tabular-nums" title={new Date(data.asOf).toLocaleString('ko-KR')}>{data.accountMasked} · {new Date(data.asOf).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p>
       {#if daily}
         <p data-testid="daily-capture">

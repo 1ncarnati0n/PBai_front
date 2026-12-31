@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { createDockview, themeAbyssSpaced, type DockviewApi, type SerializedDockview } from 'dockview-core';
   // dockview-core 8.11.1 ships no stylesheet; the same-version `dockview` package does.
   // Keep both pinned to one version.
   import 'dockview/dist/styles/dockview.css';
+  import Corner from '#lib/agent/Corner.svelte';
+  import type { Screen } from '#lib/agent/screen.ts';
+  import { AgentStore } from '#lib/agent/store.svelte.ts';
   import type { Api } from '#lib/api/client.ts';
   import { ChartStore, type Security } from '#lib/charts/store.svelte.ts';
   import { CompareStore } from '#lib/compare/store.svelte.ts';
-  import { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import { HOLDINGS_VIEWS, PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Icon from '#lib/ui/Icon.svelte';
   import { createPanel, PANELS, type PanelName } from './panels';
@@ -21,10 +24,34 @@
   let host: HTMLDivElement;
   let dock = $state.raw<DockviewApi>();
   let toggle = $state<(name: PanelName, on: boolean) => void>();
-  let visible = $state.raw<string[]>([]); // panels not behind another tab
-  let active = $state<string>();
+  let dockAgent = $state<() => void>();
+  let visible = $state.raw<PanelName[]>([]); // panels not behind another tab
+  let active = $state<PanelName>();
+  let recent = $state<PanelName>(); // the last one in use that is not beside the others
   const phone = new MediaQuery('(width < 40rem)');
   const NAMES = Object.keys(PANELS) as PanelName[];
+
+  // svelte-ignore state_referenced_locally -- another connection mounts another workspace
+  const [store, chart, watchlist, compare, agent] = [new PortfolioStore(api), new ChartStore(api), new WatchlistStore(api), new CompareStore(api), new AgentStore(api)];
+
+  const shown = $derived(!phone.current ? visible : active ? [active] : []); // a phone has room for one
+  const docked = $derived(shown.includes('agent'));
+  // What a question is about. The lists at the side count only where they fill the screen.
+  const screen = $derived.by((): Screen | undefined => {
+    const main = shown.filter((n) => n !== 'agent' && (n !== 'watchlist' || shown.length === 1));
+    const name = main.find((n) => n === recent) ?? main[0];
+    const code = (s: Security) => `${s.market}:${s.code}`;
+    if (!name || name === 'agent') return;
+    const { title } = PANELS[name];
+    if (name === 'holdings') return { on: { name: store.holdingsView }, label: `${title} · ${HOLDINGS_VIEWS.find((v) => v.id === store.holdingsView)!.label}` };
+    if (name === 'chart' && chart.security) return { on: { name, securities: [code(chart.security)] }, label: `${title} · ${chart.security.name}` };
+    const { items } = compare.choice;
+    if (name === 'compare' && items.length) {
+      const { from, to } = (!compare.busy && compare.data) || {};
+      return { on: { name, securities: items.map(code), from: from || undefined, to: to || undefined }, label: `${title} · ${items.length}종목` };
+    }
+    return { on: { name }, label: title };
+  });
 
   let hint = $state.raw<{ name: PanelName; x: number; y: number } | null>(null);
 
@@ -47,6 +74,10 @@
     dv.addPanel({ id: 'today', component: 'today', title: PANELS.today.title, position: { referencePanel: 'chart', direction: 'within', index: 0 } });
     dv.getPanel('today')?.api.setActive();
   }
+
+  type Group = DockviewApi['groups'][number];
+  // The visual order, including when a new column opens on the left.
+  const byPlace = (a: Group, b: Group) => (a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 
   // Keep Dockview's tab nodes, including their focus, drag and close handlers.
   // Only docked groups share the top bar. Floating windows keep their own title bars.
@@ -71,9 +102,7 @@
     }
     const sync = () => {
       const current = new Set<HTMLElement>();
-      // Match the visual order, including when a new column opens on the left.
-      const groups = dv.groups.filter((g) => g.api.location.type === 'grid' && !g.header.hidden);
-      groups.sort((a, b) => a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+      const groups = dv.groups.filter((g) => g.api.location.type === 'grid' && !g.header.hidden).sort(byPlace);
       for (const group of groups) {
         const list = group.model.tabsListElement;
         const strip = list.closest<HTMLElement>('.dv-tabs-and-actions-container');
@@ -109,21 +138,25 @@
   });
 
   onMount(() => {
-    const store = new PortfolioStore(api);
-    const chart = new ChartStore(api);
-    const watchlist = new WatchlistStore(api);
-    const compare = new CompareStore(api);
     let watchWidth = 340;
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
-      // It joins the wide panels as a tab; the watchlist is a column of its own.
-      const beside = NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
+      // It joins the wide panels as a tab; the watchlist is a column of its own. So is the agent where there
+      // is room for both, so that the screen it is asked about stays in view.
+      const aside = name === 'agent' && [...widths.values()].some((w) => w > 760);
+      const beside = aside ? undefined : NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
       const place =
         name === 'watchlist'
           ? { position: { direction: 'left' as const }, initialWidth: watchWidth }
-          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const } };
+          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const }, initialWidth: aside ? 400 : undefined };
       const params = name === 'chart' ? { ...chart.security, settings: chart.settings } : name === 'compare' ? { ...compare.choice } : undefined;
-      const panel = dv.getPanel(name) ?? dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...place });
+      let panel = dv.getPanel(name);
+      if (!panel) {
+        const before = widths; // look() takes the new ones as soon as the panel is active
+        panel = dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...place });
+        if (place.initialWidth) before.set(panel.group, place.initialWidth);
+        keepWidths(before);
+      }
       panel.api.setActive();
       return panel;
     };
@@ -149,7 +182,7 @@
       else panel?.api.maximize();
     };
     // The space between groups is CSS (app.css): with dockview's own `gap`, every restore narrows a group by a few pixels.
-    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, watchlist, compare, open, showChart, toggleMaximized }) });
+    const dv: DockviewApi = createDockview(host, { theme: { ...themeAbyssSpaced, gap: 0 }, createComponent: (o) => createPanel(o.name, { api, store, chart, watchlist, compare, agent, screen: () => screen, open, showChart, toggleMaximized }) });
     dock = dv;
     // Never save before the saved layout has been read: a failed load must not
     // overwrite the user's layout with the default one.
@@ -170,13 +203,29 @@
       clearTimeout(timer);
       timer = setTimeout(save, 500);
     }
+    // Dockview shares the width out evenly when a column comes or goes. All but the widest keep theirs,
+    // set from the left, since what each gives up goes to the last one.
+    let widths = new Map<Group, number>();
+    const keepWidths = (of: Map<Group, number>) => {
+      const kept = dv.groups.filter((g) => of.has(g)).sort((a, b) => of.get(a)! - of.get(b)!).slice(0, -1);
+      for (const g of kept.sort(byPlace)) g.api.setSize({ width: of.get(g) });
+    };
     const look = () => {
-      active = dv.activePanel?.id;
-      visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id);
+      active = dv.activePanel?.id as PanelName | undefined;
+      if (active !== 'agent' && active !== 'watchlist') recent = active;
+      visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id as PanelName);
+      if (!dv.hasMaximizedGroup()) widths = new Map(dv.groups.map((g) => [g, g.api.width])); // the others have none then
     };
     const subs = [
       dv.onDidMaximizedGroupChange(() => (chart.maximized = !!dv.getPanel('chart')?.api.isMaximized())),
+      dv.onDidRemoveGroup(() => {
+        keepWidths(widths);
+        if (recent) dv.getPanel(recent)?.api.setActive(); // rather than the first column, the watchlist
+      }),
       dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
+    // To dockview a window's change of size is no change of layout, and it follows in the next frame.
+    const resize = new ResizeObserver(() => requestAnimationFrame(look));
+    resize.observe(host);
     // Only the navigation buttons toggle. Opening a chart from a security always shows it.
     toggle = (name, on) => {
       const panel = dv.getPanel(name);
@@ -184,6 +233,14 @@
         if (name === 'watchlist' && !phone.current && dv.groups.length > 1) watchWidth = panel.api.group.api.width;
         panel.api.close();
       } else open(name);
+    };
+    // From behind another tab it would come forward over the screen, so it is placed anew. The store keeps the conversation.
+    dockAgent = async () => {
+      const panel = dv.getPanel('agent');
+      if (!panel?.api.isVisible) panel?.api.close();
+      open('agent');
+      await tick();
+      host.querySelector<HTMLElement>('[data-agent] textarea')?.focus();
     };
 
     (async () => {
@@ -209,6 +266,8 @@
 
     return () => {
       clearTimeout(timer);
+      agent.close();
+      resize.disconnect();
       for (const s of subs) s.dispose();
       dv.dispose();
     };
@@ -217,14 +276,16 @@
 
 <svelte:window onresize={() => (hint = null)} onkeydown={(e) => { if (e.key === 'Escape') hint = null; }} />
 
-<div class="flex h-full max-sm:flex-col-reverse">
+<!-- Isolated: what floats in here stays under the client page, which covers the workspace. -->
+<div class="relative isolate grid h-full grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] max-sm:grid-cols-[minmax(0,1fr)_auto]">
   <!-- Toggles each visible panel; the only way back to one whose tab was closed. -->
-  <nav aria-label="패널 열기" class="flex w-12 shrink-0 flex-col gap-1 overflow-y-auto rounded-xl bg-surface p-1 [scrollbar-width:none] sm:my-1 sm:bg-background max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
-    {#each NAMES as name (name)}
+  <nav aria-label="패널 열기" class="row-span-2 flex w-12 flex-col gap-1 overflow-y-auto rounded-xl bg-surface p-1 [scrollbar-width:none] sm:my-1 sm:bg-background max-sm:order-2 max-sm:row-span-1 max-sm:w-full max-sm:flex-row max-sm:overflow-x-auto max-sm:gap-0" onscroll={() => (hint = null)}>
+    <!-- On a phone the agent's own button stands at the end of this bar, until its panel fills the screen. -->
+    {#each phone.current && !docked ? NAMES.filter((n) => n !== 'agent') : NAMES as name (name)}
       {#if name === 'holdings' || name === 'agent'}
         <span class="mx-2 my-1 h-px shrink-0 bg-border max-sm:hidden" aria-hidden="true"></span>
       {/if}
-      {const on = $derived(phone.current ? name === active : visible.includes(name))}
+      {const on = $derived(shown.includes(name))}
       <button
         class="flex h-10 shrink-0 items-center justify-center rounded-[11px] transition-colors duration-[120ms] max-sm:min-w-10 max-sm:flex-1 {on
           ? 'bg-selected text-accent'
@@ -243,5 +304,6 @@
     <span role="tooltip" class="pointer-events-none fixed z-50 -translate-y-1/2 rounded-md bg-foreground px-2 py-1 text-xs whitespace-nowrap text-surface shadow-sm max-sm:-translate-x-1/2 max-sm:-translate-y-full"
       style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}</span>
   {/if}
-  <div bind:this={host} class="dock min-h-0 min-w-0 flex-1 pb-1 sm:pr-1" data-testid="workspace"></div>
+  <div bind:this={host} class="dock min-h-0 min-w-0 pb-1 max-sm:order-1 max-sm:col-span-2 sm:pr-1" data-testid="workspace"></div>
+  <Corner {agent} portfolio={store} {screen} {docked} ondock={() => dockAgent?.()} />
 </div>

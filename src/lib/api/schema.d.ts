@@ -1269,6 +1269,8 @@ export interface components {
             /** @description Of an earlier run, to go on from it; empty starts anew */
             conversationId: string;
             question: string;
+            /** @description What the user is looking at, so that the agent knows what "this" is. May be left out */
+            screen?: components["schemas"]["ScreenInput"];
             /** @description The lesson the user is on; its question goes along so that the agent can give a hint. May be empty */
             topic: string;
         };
@@ -2946,6 +2948,16 @@ export interface components {
              * @description Bars averaged
              */
             window: number;
+        };
+        ScreenInput: {
+            /** @description First day of the comparison; left out for the usual spans */
+            from?: string;
+            /** @enum {string} */
+            name: "today" | "watchlist" | "chart" | "compare" | "screener" | "holdings" | "underlyings" | "targets" | "returns" | "change" | "trend" | "classification" | "backtest" | "strategies" | "learning";
+            /** @description On the chart or being compared, such as KR:005930 */
+            securities?: string[];
+            /** @description Last day of the comparison */
+            to?: string;
         };
         ScreenPage: {
             rows: components["schemas"]["ScreenRow"][];

@@ -3,6 +3,8 @@ import type { IContentRenderer } from 'dockview-core';
 import type { Api } from '#lib/api/client.ts';
 import Today from '#lib/review/Today.svelte';
 import Agent from '#lib/agent/Agent.svelte';
+import type { Screen } from '#lib/agent/screen.ts';
+import type { AgentStore } from '#lib/agent/store.svelte.ts';
 import Backtest from '#lib/backtest/Backtest.svelte';
 import Chart from '#lib/charts/Chart.svelte';
 import { settingsFrom } from '#lib/charts/studies.ts';
@@ -43,12 +45,15 @@ export type PanelContext = {
   chart: ChartStore;
   watchlist: WatchlistStore;
   compare: CompareStore;
+  agent: AgentStore;
+  /** What is in view beside the agent. */
+  screen: () => Screen | undefined;
   open: (name: PanelName) => void;
   showChart: (s: Security) => void;
   toggleMaximized: () => void;
 };
 
-export function createPanel(name: string, { api, store, chart, watchlist, compare, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
+export function createPanel(name: string, { api, store, chart, watchlist, compare, agent, screen, open, showChart, toggleMaximized }: PanelContext): IContentRenderer {
   const element = document.createElement('div');
   element.style.height = '100%';
   let instance: ReturnType<typeof mount> | undefined;
@@ -102,7 +107,7 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
         return;
       }
       if (name === 'agent') {
-        instance = mount(Agent, { target: element, props: { api, portfolio: store } });
+        instance = mount(Agent, { target: element, props: { agent, portfolio: store, get screen() { return screen(); } } });
         return;
       }
       if (name === 'learning') {

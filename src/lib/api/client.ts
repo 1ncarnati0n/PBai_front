@@ -32,6 +32,7 @@ export type Research = components['schemas']['ResearchView'];
 export type Candidate = components['schemas']['CandidateView'];
 export type AgentStatus = components['schemas']['StatusView'];
 export type AgentRun = components['schemas']['RunView'];
+export type AskInput = components['schemas']['AskInput'];
 export type LearningView = components['schemas']['LearningView'];
 export type LessonView = components['schemas']['LessonView'];
 export type LedgerView = components['schemas']['LedgerView'];

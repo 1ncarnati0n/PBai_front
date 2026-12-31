@@ -6,6 +6,16 @@ export const OFFLINE = '서버에 연결할 수 없습니다.';
 export const problemText = (e: Problem | undefined, r: Response) =>
   e?.detail ?? e?.title ?? `서버가 ${r.status}로 응답했습니다.`;
 
+/** The tabs of the holdings panel. */
+export const HOLDINGS_VIEWS = [
+  { id: 'holdings', label: '종목별' },
+  { id: 'underlyings', label: '자산별' },
+  { id: 'targets', label: '목표' },
+  { id: 'returns', label: '성과' },
+  { id: 'change', label: '변화' },
+  { id: 'trend', label: '추이' }
+] as const;
+
 /**
  * The portfolio as recorded, shared by every panel so that they never show
  * different numbers. Assumptions do not belong here.
@@ -17,7 +27,7 @@ export class PortfolioStore {
   data = $state.raw<Portfolio | null>(null);
   error = $state('');
   notesRevision = $state(0);
-  holdingsView = $state<'holdings' | 'underlyings' | 'targets' | 'returns' | 'change' | 'trend'>('holdings');
+  holdingsView = $state<(typeof HOLDINGS_VIEWS)[number]['id']>('holdings');
   /** Whether the server records the account by itself; null until read or when it cannot be read. */
   daily = $state.raw<DailyCapture | null>(null);
   busy = $state(false);

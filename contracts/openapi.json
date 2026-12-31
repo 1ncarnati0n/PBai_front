@@ -286,6 +286,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "screen": {
+            "$ref": "#/components/schemas/ScreenInput",
+            "description": "What the user is looking at, so that the agent knows what \"this\" is. May be left out"
+          },
           "topic": {
             "description": "The lesson the user is on; its question goes along so that the agent can give a hint. May be empty",
             "maxLength": 40,
@@ -5655,6 +5659,54 @@
         "required": [
           "window",
           "values"
+        ],
+        "type": "object"
+      },
+      "ScreenInput": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First day of the comparison; left out for the usual spans",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "today",
+              "watchlist",
+              "chart",
+              "compare",
+              "screener",
+              "holdings",
+              "underlyings",
+              "targets",
+              "returns",
+              "change",
+              "trend",
+              "classification",
+              "backtest",
+              "strategies",
+              "learning"
+            ],
+            "type": "string"
+          },
+          "securities": {
+            "description": "On the chart or being compared, such as KR:005930",
+            "items": {
+              "pattern": "^(KR|US):[A-Za-z0-9.-]{1,16}$",
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
+          "to": {
+            "description": "Last day of the comparison",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },

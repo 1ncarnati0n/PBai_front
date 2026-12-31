@@ -16,6 +16,13 @@ async function openPanel(page: Page, name: string) {
   await expect(button).toHaveAttribute('aria-current', 'true');
 }
 
+async function closePanel(page: Page, name: string) {
+  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃|저장됨|저장 중/);
+  const button = page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name, exact: true });
+  if (await button.getAttribute('aria-current')) await button.click();
+  await expect(button).not.toHaveAttribute('aria-current');
+}
+
 async function pickOption(trigger: Locator, label: string) {
   await trigger.click();
   const menu = trigger.page().locator('[popover]:popover-open');
@@ -2022,6 +2029,7 @@ test('approving a strategy says what it means first, and it can be taken back', 
 
 test('the agent answers with the figures of the server, leaves out one without evidence, and shows what was sent', async ({ page }) => {
   await connect(page, E2E_TOKEN);
+  await openPanel(page, '보유'); // the examples are about the screen beside the agent
   await openPanel(page, '에이전트');
   await expect(page.getByText('시험용으로 지어낸 답입니다')).toBeVisible();
   await page.getByRole('button', { name: '지금 내 계좌를 설명해 주세요' }).click();
@@ -2086,7 +2094,7 @@ test('a stopped agent says why and asks nothing', async ({ page }) => {
   });
   await connect(page, E2E_TOKEN);
   await openPanel(page, '에이전트');
-  await expect(page.getByText('한도 10달러에 닿아 멈췄습니다')).toBeVisible();
+  await expect(page.getByRole('tabpanel', { name: '에이전트' }).getByText('한도 10달러에 닿아 멈췄습니다')).toBeVisible();
   let asked = 0;
   page.on('request', (r) => {
     if (r.method() === 'POST' && r.url().endsWith('/agent/runs')) asked++;
@@ -2139,6 +2147,110 @@ test('the button that asks the agent also stops it, but not by a double click or
   await stop.press('Enter');
   await expect(page.getByTestId('agent-run').nth(1)).toContainText('멈췄습니다');
   expect(stops).toBe(1);
+});
+
+test('the agent floats beside any screen, hears which one it is, and keeps the conversation in its panel', async ({ page }) => {
+  const sent: { screen?: object }[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/agent/runs')) sent.push(r.postDataJSON());
+  });
+  const button = page.getByRole('button', { name: 'AI에게 묻기' });
+  const card = page.getByRole('dialog', { name: 'AI에게 묻기' });
+  const runs = page.getByTestId('agent-run');
+  const columns = () => page.locator('.dock .dv-groupview').evaluateAll((all) => all.map((g) => Math.round(g.getBoundingClientRect().width)).sort((a, b) => a - b));
+  // It never lies over the panels: the corner of nearly every one holds figures.
+  const clear = async () => {
+    const [b, dock] = [(await button.boundingBox())!, (await page.getByTestId('workspace').boundingBox())!];
+    expect(b.y).toBeGreaterThanOrEqual(dock.y + dock.height);
+  };
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '관심종목');
+  await closePanel(page, '에이전트');
+  await openPanel(page, '보유');
+  await page.getByRole('group', { name: '보유 보기 방식' }).getByRole('button', { name: '목표' }).click();
+  await clear();
+
+  // The key by its place, which works with Hangul on as well.
+  await page.keyboard.press('Control+KeyJ');
+  await expect(card.getByRole('textbox', { name: '내 계좌에 대해 물어보세요' })).toBeFocused();
+  const along = card.getByRole('button', { name: /^보고 있는 화면 함께 보내기/ });
+  await expect(along).toHaveText('보유 · 목표');
+  await card.getByRole('button', { name: '목표에서 얼마나 벗어났나요?' }).click();
+  await page.keyboard.press('Enter');
+  await expect(runs.first().getByTestId('agent-answer')).toBeVisible();
+  await runs.first().getByText(/^AI에 보낸 것/).click();
+  await expect(runs.first().locator('pre').first()).toContainText('지금 보는 화면: 보유 > 목표');
+  await page.screenshot({ path: 'test-results/agent-corner.png' });
+
+  // The screen behind it can still be used, and what is asked next is about the new one.
+  await page.getByRole('group', { name: '보유 보기 방식' }).getByRole('button', { name: '종목별' }).click();
+  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).first().click();
+  await expect(along).toHaveText('차트 · Vanguard S&P 500 ETF');
+  await expect.poll(() => painted(page)).toBe(true);
+  await card.getByRole('textbox', { name: '이어서 묻기' }).fill('이 종목은 어떻게 움직였나요?');
+  await page.keyboard.press('Enter');
+  await expect(runs.nth(1).getByTestId('agent-answer')).toContainText(/가격 변화: −?[\d.]+%/);
+  await page.screenshot({ path: 'test-results/agent-corner-chart.png' });
+  await along.click();
+  await expect(along).toHaveAttribute('aria-pressed', 'false');
+  await card.getByRole('textbox', { name: '이어서 묻기' }).fill('화면은 빼고 물어요');
+  await page.keyboard.press('Enter');
+  await expect(runs.nth(2).getByTestId('agent-answer')).toBeVisible();
+  expect(sent.map((q) => q.screen)).toEqual([{ name: 'targets' }, { name: 'chart', securities: ['US:VOO'] }, undefined]);
+
+  // Closed and opened again, or moved to a column of its own: the same conversation, and the others keep their widths.
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(button).toBeFocused();
+  const before = await columns();
+  await button.click();
+  await expect(runs).toHaveCount(3);
+  await card.getByRole('button', { name: '패널로 열기' }).click();
+  await expect(card).toHaveCount(0);
+  await expect(button).toHaveCount(0); // one of them is enough
+  await expect(runs).toHaveCount(3);
+  await expect(runs.last()).toBeInViewport(); // not where the conversation began
+  await expect(page.getByRole('textbox', { name: '이어서 묻기' })).toBeFocused();
+  await expect(page.getByTestId('chart')).toBeVisible();
+  expect(await columns()).toEqual([before[0], expect.any(Number), expect.any(Number)].sort());
+  await page.screenshot({ path: 'test-results/agent-docked.png' });
+  await closePanel(page, '에이전트');
+  await expect.poll(columns).toEqual(before);
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await clear();
+  await expect(page.getByRole('navigation', { name: '패널 열기' }).getByRole('button', { name: '에이전트' })).toHaveCount(0); // not twice in one bar
+  await button.click();
+  await expect(along).toHaveText('차트 · Vanguard S&P 500 ETF'); // what was in use beside the agent
+  await expect(runs).toHaveCount(3);
+  await expect(card.getByRole('button', { name: '패널로 열기' })).toBeHidden(); // a column made here would spoil the layout of a wide screen
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => card.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  await page.screenshot({ path: 'test-results/agent-corner-phone.png' });
+});
+
+test('a question goes on while the agent is closed, and its button says when the answer is there', async ({ page }) => {
+  let held = true; // the invented answer comes at once
+  await page.route(/\/agent\/runs\/[^/]+$/, async (route) => {
+    const res = await route.fetch();
+    const run = await res.json();
+    await route.fulfill({ response: res, json: held ? { ...run, state: 'running', answer: [], facts: [] } : run });
+  });
+  await connect(page, E2E_TOKEN);
+  await closePanel(page, '에이전트');
+  const button = page.getByRole('button', { name: /AI에게 묻기|답하는 중|답이 왔습니다/ });
+  await button.click();
+  await page.getByRole('textbox', { name: '내 계좌에 대해 물어보세요' }).fill('지금 내 계좌는 어떤가요?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('생각하는 중…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(button).toHaveText(/^답하는 중…/);
+  held = false;
+  await expect(button).toHaveText(/^답이 왔습니다/);
+  await button.click();
+  await expect(page.getByTestId('agent-answer')).toBeVisible();
+  await page.getByRole('dialog', { name: 'AI에게 묻기' }).getByRole('button', { name: '닫기' }).click();
+  await expect(button).toHaveText(/^AI에게 묻기/);
 });
 
 test('a lesson is asked before it is explained, marked by the server, and help makes it practice', async ({ page }) => {

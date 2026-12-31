@@ -1,4 +1,4 @@
-import type { AgentRun, AgentStatus, Api } from '#lib/api/client.ts';
+import type { AgentRun, AgentStatus, Api, AskInput } from '#lib/api/client.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 type Answer<T> = { data?: T; error?: { detail?: string; title?: string }; response: Response };
@@ -12,6 +12,11 @@ export class AgentStore {
   runs = $state.raw<AgentRun[]>([]); // newest first
   failed = $state('');
   busy = $state(false);
+  /** The conversation on show, '' for a new one, and what is typed: kept while the agent is closed or moved. */
+  conversation = $state('');
+  question = $state('');
+  /** Whether the screen in view goes along with a question. */
+  withScreen = $state(true);
   #api: Api;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #closed = false;
@@ -45,7 +50,9 @@ export class AgentStore {
     if (!this.status) return;
     const v = await this.#ask(() => this.#api.GET('/api/v1/agent/runs'));
     if (v) this.runs = v.items;
-    if (this.status.running) this.#follow(this.status.running);
+    if (!this.status.running) return;
+    this.conversation ||= this.runs.find((r) => r.id === this.status?.running && r.topic !== RESEARCH)?.conversationId ?? '';
+    this.#follow(this.status.running);
   }
 
   #follow(id: string) {
@@ -59,7 +66,7 @@ export class AgentStore {
     }, this.failed ? 5000 : 1000);
   }
 
-  ask(q: { accountId: string; conversationId: string; question: string; topic: string }) {
+  ask(q: AskInput) {
     return this.#start(() => this.#api.POST('/api/v1/agent/runs', { body: q }));
   }
 

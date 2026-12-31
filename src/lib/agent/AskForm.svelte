@@ -3,10 +3,12 @@
   import Icon from '#lib/ui/Icon.svelte';
 
   // `onstop` is given while an answer is on its way: the same button then stops it.
-  let { label, question = $bindable(), blocked, onask, onstop, children }: {
+  // `focus` takes the keyboard at once, but not on a touch screen, where a keyboard would cover what is being looked at.
+  let { label, question = $bindable(), blocked, focus = false, onask, onstop, children }: {
     label: string;
     question: string;
     blocked: boolean;
+    focus?: boolean;
     onask: () => void;
     onstop?: () => void;
     children?: Snippet;
@@ -22,6 +24,7 @@
 
 <form class="rounded-xl border border-border bg-card transition-colors focus-within:border-input" onsubmit={(e) => { e.preventDefault(); if (ready) onask(); }}>
   <textarea
+    {@attach (e) => { if (focus && matchMedia('(pointer: fine)').matches) e.focus(); }}
     bind:value={question}
     onkeydown={key}
     aria-label={label}
