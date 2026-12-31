@@ -10,8 +10,8 @@
     }
   },
   "scripts": {
-    "dev": "vite dev",
-    "dev:remote": "node scripts/dev-remote.mjs",
+    "dev": "pnpm exec node scripts/dev.mjs",
+    "dev:remote": "pnpm exec node scripts/dev.mjs --remote",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",

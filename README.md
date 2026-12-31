@@ -59,22 +59,23 @@ pnpm exec playwright install chromium     # WSL은 이어서: pnpm exec playwrig
 ## 실행
 
 ```bash
-# 백엔드 저장소에서: make dev               # http://127.0.0.1:8780
-pnpm dev                                   # http://localhost:5173
+pnpm dev                                   # 백엔드와 화면을 함께 띄웁니다: http://127.0.0.1:5173
 ```
 
-처음 열면 연결 화면이 나옵니다. 서버 주소(기본값은 화면을 연 호스트의 8780 포트, 이 컴퓨터면 `http://127.0.0.1:8780`)와 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
+백엔드(`127.0.0.1:8780`)가 이미 떠 있으면 그것을 쓰고, 없으면 함께 띄웁니다. 백엔드가 답할 때까지 기다렸다가 화면을 켭니다. `deno task dev`로 켜도 같습니다. 화면만 띄우려면 `pnpm exec vite dev`입니다.
 
-실계좌(LIVE) 서버에는 `stage`와 `main`에서 띄운 화면만 연결됩니다. 다른 브랜치에서 화면을 고칠 때는 백엔드를 `make dev PBAI_SOURCE=mock`으로 띄웁니다. 브랜치는 `pnpm dev`나 빌드를 시작할 때 한 번 읽으므로, 브랜치를 바꾸면 다시 띄웁니다.
+처음 열면 연결 화면이 나옵니다. 서버 주소는 그대로 두고 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 한 번 넣으면 다음부터는 바로 열립니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
 
-`pnpm dev`는 Vite proxy를 쓰지 않습니다. :5173에서 :8780으로 교차 출처 요청을 보내므로 실제 배포와 조건이 같습니다.
+실계좌(LIVE) 서버에는 `stage`와 `main`에서 띄운 화면만 연결됩니다. 다른 브랜치에서 `pnpm dev`를 하면 백엔드도 모의 자료로 뜹니다. 실계좌 서버가 이미 떠 있으면 먼저 끕니다. 브랜치는 `pnpm dev`나 빌드를 시작할 때 한 번 읽으므로, 브랜치를 바꾸면 다시 띄웁니다.
+
+화면과 `/api`는 한 주소(:5173)에서 나옵니다. 두 번째 포트를 막는 내장 브라우저에서도 연결됩니다. 실제 배포처럼 출처가 다른 조건은 `pnpm e2e`가 확인합니다.
 
 ## 명령
 
 | 명령 | 하는 일 |
 |---|---|
-| `pnpm dev` | 개발 서버 :5173 |
-| `pnpm dev:remote` | 테일스케일의 다른 기기에서 볼 때. 백엔드와 화면을 `http://<테일스케일 IP>:4400` 한 주소로 띄웁니다. 두 저장소가 모두 `main`이나 `stage`면 `.env`대로(실계좌), 하나라도 다른 브랜치면 MOCK입니다. `PBAI_SOURCE=mock pnpm dev:remote`는 늘 MOCK입니다. 백엔드 위치가 다르면 `PBAI_BACKEND_DIR`로 알려 줍니다 |
+| `pnpm dev` | 백엔드와 화면을 이 컴퓨터의 :5173에 띄웁니다. 두 저장소가 모두 `main`이나 `stage`면 `.env`대로(실계좌), 하나라도 다른 브랜치면 MOCK입니다. `PBAI_SOURCE=mock pnpm dev`는 늘 MOCK입니다. 백엔드 위치가 다르면 `PBAI_BACKEND_DIR`로 알려 줍니다 |
+| `pnpm dev:remote` | 테일스케일의 다른 기기에서 볼 때. `pnpm dev`와 같되 `http://<테일스케일 IP>:4400`에 띄웁니다. 둘 가운데 하나만 켤 수 있습니다 |
 | `pnpm sync:api` | 백엔드의 `contracts/openapi.json`을 복사하고 TS 타입을 다시 만듭니다 |
 | `pnpm gen:api` | 이 저장소의 계약 복사본으로 TS 타입을 다시 만듭니다 |
 | `pnpm check` | svelte-check(경고도 실패로 침) |

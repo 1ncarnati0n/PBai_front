@@ -130,6 +130,21 @@ test('user information can be edited in client management, and typed values surv
   await expect(form.getByText('55세가 됩니다')).toHaveCount(0);
 });
 
+// `pnpm dev` serves the API on the page's own address, for embedded browsers that refuse a second port.
+test('a saved server that is blocked gives way to the address of the page, but one elsewhere does not', async ({ page, baseURL }) => {
+  await page.route(/^http:\/\/(127\.0\.0\.1|other\.example):8780\//, (route) => route.abort());
+  await page.route(`${baseURL}/api/**`, (route) => route.continue({ url: route.request().url().replace(baseURL!, 'http://127.0.0.1:18780') }));
+  const reopen = async (server: string) => {
+    await page.evaluate((c) => localStorage.setItem('pbai.connection', JSON.stringify(c)), { baseUrl: server, token: E2E_TOKEN });
+    await page.reload();
+  };
+  await page.goto('/');
+  await reopen('http://other.example:8780');
+  await expect(page.getByRole('alert')).toContainText('http://other.example:8780에 연결할 수 없습니다');
+  await reopen('http://127.0.0.1:8780');
+  await expect(page.getByTestId('source')).toHaveText('MOCK');
+});
+
 test('the layout is saved to the backend and restored after a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('source')).toHaveText('MOCK');

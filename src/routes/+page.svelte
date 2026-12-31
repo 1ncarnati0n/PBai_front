@@ -110,10 +110,13 @@
     const saved = loadConnection();
     if (saved) {
       baseUrl = saved.baseUrl;
+      token = saved.token; // the address may have moved; do not ask for the token again
       await connect(saved);
+      // An embedded browser may refuse this host's second port, while the page's own address serves the API too.
+      const own = !api && baseUrl === defaultBaseUrl(location) ? await sameOriginApi(location.origin) : null;
+      if (own) await connect({ baseUrl: own, token });
       restoring = false;
       if (api) return;
-      token = saved.token; // the address may have moved; do not ask for the token again
     }
     await offerSameOrigin();
   });
