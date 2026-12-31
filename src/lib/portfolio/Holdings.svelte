@@ -162,6 +162,9 @@
       <Stat label="총평가">
         {#snippet aside()}{#if !data.quality.totalsComplete}<span class="badge text-warn">부분 합계</span>{/if}{/snippet}
         <p class="text-2xl font-semibold tracking-tight whitespace-nowrap text-foreground tabular-nums" data-testid="total-krw">{krw(data.totalKrw)}원</p>
+        {#if data.hidden.holdings.length}
+          <p class="flex items-center gap-1 text-xs text-muted-foreground tabular-nums" data-testid="hidden-note"><Icon name="hidden" size={13} />숨긴 종목 {data.hidden.holdings.length}개 {krw(data.hidden.totalKrw)}원 제외</p>
+        {/if}
         <p class="tabular-nums">
           <span class="sr-only">손익</span>
           <span class="badge {signClass(data.profitLossKrw)}">{krw(data.profitLossKrw, true)}원 · {pct(data.profitLossRatePct, true)}</span>

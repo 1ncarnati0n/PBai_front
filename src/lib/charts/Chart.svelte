@@ -117,7 +117,9 @@
   const latest = $derived(data?.bars.at(-1));
   const bar = $derived(data?.bars[index]);
   const price = (v: string | null | undefined, signed = false) => native(v, data?.currency ?? 'KRW', signed);
-  const held = $derived(data && portfolio.data?.holdings.find((h) => h.market === data.market && h.code === data.code));
+  // A hidden holding is still held, unless it was sold since.
+  const owned = $derived(portfolio.data ? [...portfolio.data.holdings, ...portfolio.data.hidden.holdings.filter((h) => h.quantity !== '0')] : []);
+  const held = $derived(data && owned.find((h) => h.market === data.market && h.code === data.code));
 
   type Row = { study: Study; def: NonNullable<ReturnType<typeof defOf>>; lines: Chart['indicators'][number]['lines'] };
   /** The indicators there are numbers for: a new one appears when its answer comes. */

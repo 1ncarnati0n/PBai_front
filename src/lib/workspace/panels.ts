@@ -16,7 +16,7 @@ import Holdings from '#lib/portfolio/Holdings.svelte';
 import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
 import Strategies from '#lib/strategies/Strategies.svelte';
 import { WatchlistStore } from '#lib/watchlist/store.svelte.ts';
-import Watchlist from '#lib/watchlist/Watchlist.svelte';
+import Lists from '#lib/watchlist/Lists.svelte';
 import Placeholder from './Placeholder.svelte';
 
 // Panel registry: dockview stores only the panel name in a layout, and this
@@ -64,7 +64,7 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
         return;
       }
       if (name === 'watchlist') {
-        instance = mount(Watchlist, { target: element, props: { store: watchlist, chart, onchart: showChart } });
+        instance = mount(Lists, { target: element, props: { store: watchlist, portfolio: store, chart, onchart: showChart } });
         return;
       }
       if (name === 'chart') {

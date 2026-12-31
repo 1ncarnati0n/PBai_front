@@ -30,12 +30,12 @@
   let performance = $state.raw<ReturnsView>();
   let performanceError = $state('');
   const accountID = $derived(data?.accountId ?? '');
-  const snapshot = $derived(visible ? data?.snapshotId : undefined);
+  // Hiding a holding leaves the snapshot as it is, so the ID alone would keep the old return.
+  const basis = $derived(visible && data ? [data.snapshotId, ...data.hidden.holdings.map((h) => h.market + h.code)].join(' ') : '');
 
-  // Read the ledger once per snapshot. An old response must never appear on a newer account.
+  // Read the ledger once per basis. An old response must never appear on a newer account.
   $effect(() => {
-    const current = snapshot;
-    if (!current) return;
+    if (!basis) return;
     let stale = false;
     performance = undefined;
     performanceError = '';
@@ -115,7 +115,7 @@
     {#if data}
       <section class="grid grid-cols-2 gap-4 rounded-2xl bg-muted/55 p-5 tabular-nums @lg:grid-cols-3" aria-label="계좌 요약">
         <button class="col-span-2 text-left @lg:col-span-1" onclick={() => holdings('holdings')}>
-          <span class="text-muted-foreground">총자산 {data.quality.totalsComplete ? '' : '· 부분 합계'}</span>
+          <span class="text-muted-foreground">총자산 {data.quality.totalsComplete ? '' : '· 부분 합계'} {data.hidden.holdings.length ? '· 숨긴 종목 제외' : ''}</span>
           <strong class="mt-1 block text-xl tracking-tight @3xl:text-2xl">{krw(data.totalKrw)}원</strong>
         </button>
         <button class="text-left" onclick={() => holdings('change')}>

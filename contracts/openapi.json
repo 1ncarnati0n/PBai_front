@@ -2584,6 +2584,31 @@
         ],
         "type": "object"
       },
+      "Hidden": {
+        "additionalProperties": false,
+        "properties": {
+          "holdings": {
+            "description": "Weights are of wholeKrw; quantity 0 when not held at that time",
+            "items": {
+              "$ref": "#/components/schemas/HoldingMetric"
+            },
+            "type": "array"
+          },
+          "totalKrw": {
+            "type": "string"
+          },
+          "wholeKrw": {
+            "description": "The account's total with them",
+            "type": "string"
+          }
+        },
+        "required": [
+          "holdings",
+          "totalKrw",
+          "wholeKrw"
+        ],
+        "type": "object"
+      },
       "HistoryExposure": {
         "additionalProperties": false,
         "properties": {
@@ -4256,6 +4281,9 @@
           "geography": {
             "$ref": "#/components/schemas/Geography"
           },
+          "hidden": {
+            "$ref": "#/components/schemas/Hidden"
+          },
           "holdings": {
             "description": "Largest KRW value first",
             "items": {
@@ -4342,6 +4370,7 @@
           "concentration",
           "underlyings",
           "gates",
+          "hidden",
           "source",
           "asOf",
           "accountMasked",
@@ -6958,6 +6987,124 @@
           }
         },
         "summary": "Analytics of the account's newest stored snapshot",
+        "tags": [
+          "portfolio"
+        ]
+      }
+    },
+    "/api/v1/accounts/{account}/hidden/{market}/{code}": {
+      "delete": {
+        "operationId": "unhideHolding",
+        "parameters": [
+          {
+            "description": "Account id from listAccounts",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "description": "Account id from listAccounts",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "market",
+            "required": true,
+            "schema": {
+              "enum": [
+                "KR",
+                "US"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Code as listed; stored in upper case",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "Code as listed; stored in upper case",
+              "pattern": "^[A-Za-z0-9.-]{1,16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Count a hidden holding again",
+        "tags": [
+          "portfolio"
+        ]
+      },
+      "put": {
+        "operationId": "hideHolding",
+        "parameters": [
+          {
+            "description": "Account id from listAccounts",
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "description": "Account id from listAccounts",
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "market",
+            "required": true,
+            "schema": {
+              "enum": [
+                "KR",
+                "US"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Code as listed; stored in upper case",
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "description": "Code as listed; stored in upper case",
+              "pattern": "^[A-Za-z0-9.-]{1,16}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Leave a holding out of the account's figures; stored snapshots do not change",
         "tags": [
           "portfolio"
         ]

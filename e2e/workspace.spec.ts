@@ -1287,6 +1287,78 @@ test('targets are set per asset, drift is shown, and new money goes where it is 
   await expect(page.getByTestId('target-sp500')).toContainText('94.50%');
 });
 
+// Ends with everything counted again: the later tests expect the whole account.
+test('holdings are listed on the left, and a hidden one leaves every figure until it is included again', async ({ page }) => {
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '오늘의 점검');
+  const today = page.getByTestId('today');
+  const back = page.getByTestId('today-return');
+  await expect(back).toHaveText(/^\+\d+\.\d\d%$/);
+  const whole = await back.innerText();
+  await page.getByRole('group', { name: '목록', exact: true }).getByRole('button', { name: '보유' }).click();
+  const held = page.getByRole('list', { name: '보유 종목' }).getByRole('listitem');
+  const hidden = page.getByRole('list', { name: '숨긴 종목' }).getByRole('listitem');
+  const total = page.getByTestId('held-total');
+  await expect(held).toHaveCount(8);
+  await expect(held.first()).toContainText('Vanguard S&P 500 ETF 10주 · 19.53%');
+  await expect(total).toHaveText('38,883,100원');
+
+  const name = (n: string) => page.getByRole('button', { name: n, exact: true });
+  await name('삼성전자 숨기기').click();
+  await expect(total).toHaveText('35,575,600원');
+  await expect(hidden).toContainText(['삼성전자 45주']);
+  const undo = page.getByRole('button', { name: '되돌리기' });
+  await expect(undo).toBeFocused();
+  await undo.press('Enter');
+  await expect(held).toHaveCount(8);
+  await expect(name('삼성전자')).toBeFocused();
+  await expect(undo).toHaveCount(0);
+
+  for (const n of ['삼성전자', 'NVIDIA Corporation', 'Vanguard S&P 500 ETF']) {
+    await name(`${n} 숨기기`).click();
+    await expect(name(`${n} 다시 포함`)).toBeVisible();
+  }
+  await expect(total).toHaveText('24,465,200원');
+  await expect(page.getByTestId('hidden-total')).toHaveText('14,417,900원');
+  await expect(today).toContainText('총자산 · 숨긴 종목 제외 24,465,200원');
+  await expect(back).toHaveText(/^\+\d+\.\d\d%$/);
+  expect(await back.innerText()).not.toBe(whole); // asked again, though the snapshot is the same
+  await page.screenshot({ path: 'test-results/hidden.png' });
+
+  // By key through both lists; a hidden one is still held, so its chart has the average price.
+  await held.first().locator('[data-name]').focus();
+  await page.keyboard.press('End');
+  await expect(page.getByTestId('chart-title')).toContainText('삼성전자');
+  await expect(name('삼성전자')).toBeFocused();
+  await expect(page.getByTestId('average-price')).toBeVisible();
+
+  // The server keeps it, and the browser the list. What is asked about the account follows at once.
+  await page.reload();
+  await expect(hidden).toHaveCount(3);
+  await openPanel(page, '보유');
+  await expect(page.getByTestId('total-krw')).toHaveText('24,465,200원');
+  await expect(page.getByTestId('hidden-note')).toHaveText('숨긴 종목 3개 14,417,900원 제외');
+  await page.getByRole('button', { name: '목표', exact: true }).click();
+  const split = page.getByTestId('contribution');
+  await split.getByLabel('금액').fill('1000000');
+  await expect(split.getByTestId('contribution-cash')).toBeVisible();
+  const again = page.waitForRequest((r) => r.url().includes('/targets/contribution'));
+  const preview = page.getByTestId('rebalance');
+  await preview.locator('summary').click();
+  await preview.getByRole('button', { name: '미리 계산하기' }).click();
+  const plan = page.getByTestId('rebalance-result');
+  await expect(plan).toContainText('숨긴 종목은 금융자산과 위험자산에 세지 않았습니다');
+  for (const n of ['Vanguard S&P 500 ETF', 'NVIDIA Corporation', '삼성전자']) {
+    await name(`${n} 다시 포함`).click();
+    await expect(name(`${n} 숨기기`)).toBeVisible();
+  }
+  await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
+  await expect(page.getByTestId('hidden-note')).toHaveCount(0);
+  await expect(hidden).toHaveCount(0);
+  await again;
+  await expect(plan).toHaveCount(0); // it was for the holdings before
+});
+
 test('the ledger says what was put in, what came of it, and lists the transactions', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);

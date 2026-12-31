@@ -70,6 +70,22 @@ export class PortfolioStore {
     });
   }
 
+  /** Leaves a holding out of every figure of the account. Returns an error message, '' when saved. */
+  hide(market: Assigned['market'], code: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.PUT('/api/v1/accounts/{account}/hidden/{market}/{code}', { params: { path: { account: this.data!.accountId, market, code } } });
+      return response.ok ? '' : problemText(error, response);
+    });
+  }
+
+  /** Counts a hidden holding again. */
+  include(market: Assigned['market'], code: string): Promise<string> {
+    return this.#change(async () => {
+      const { error, response } = await this.#api.DELETE('/api/v1/accounts/{account}/hidden/{market}/{code}', { params: { path: { account: this.data!.accountId, market, code } } });
+      return response.ok || response.status === 404 ? '' : problemText(error, response);
+    });
+  }
+
   /** Saves what a security follows. Returns an error message, '' when saved. */
   follow(market: Assigned['market'], code: string, underlying: string): Promise<string> {
     return this.#change(async () => {

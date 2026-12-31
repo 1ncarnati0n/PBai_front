@@ -7,6 +7,7 @@
   import { DASH, money, native, pct, signClass } from '#lib/format.ts';
   import SecurityMark from './SecurityMark.svelte';
   import Spark from './Spark.svelte';
+  import { rowId, Steps } from './steps.svelte.ts';
   import { arrange, sameSecurity, sections, WatchlistStore, type Order } from './store.svelte.ts';
 
   let { store, chart, onchart }: { store: WatchlistStore; chart: ChartStore; onchart: (s: Security) => void } = $props();
@@ -53,62 +54,20 @@
     if (!to) return;
     await store.place(w, to.name, inside ? at + by : by > 0 ? 0 : to.items.length);
     await tick();
-    row(w)?.querySelector<HTMLElement>('[draggable]')?.focus(); // the row may be a new one, in another list
+    steps.row(w)?.querySelector<HTMLElement>('[draggable]')?.focus(); // the row may be a new one, in another list
   }
 
   let root: HTMLElement;
   const prefix = $props.id();
-  const id = (s: Pick<Security, 'market' | 'code'>) => `${s.market}:${s.code}`;
-  const row = (s: Security) => root.querySelector<HTMLElement>(`[data-row="${CSS.escape(id(s))}"]`);
+  const steps = new Steps({ root: () => root, items: () => flat, chart: () => chart, onchart: (s) => onchart(s) });
 
-  // The security gone to by key. Its chart opens once the keys rest, so passing by does not download it.
-  let going = $state.raw<WatchItem | null>(null);
-  let opening: ReturnType<typeof setTimeout> | undefined;
-  const current = $derived(going ?? chart.security);
-
-  function go(e: KeyboardEvent, from: Security | null) {
-    const at = flat.findIndex((w) => sameSecurity(w, from));
-    const to = { ArrowUp: at < 0 ? flat.length - 1 : at - 1, ArrowDown: at + 1, Home: 0, End: flat.length - 1 }[e.key];
-    if (to === undefined || !flat.length) return;
-    e.preventDefault();
-    const w = flat[to];
-    if (!w) return;
-    const inside = root.contains(document.activeElement);
-    const focus = () => inside && row(w)?.querySelector<HTMLElement>('[data-name]')?.focus();
-    focus();
-    row(w)?.scrollIntoView({ block: 'nearest' });
-    going = w;
-    clearTimeout(opening);
-    opening = setTimeout(() => {
-      going = null;
-      onchart({ market: w.market, code: w.code, name: w.name });
-      focus(); // opening the panel can take it
-    }, 150);
-  }
-  /** Alt with an arrow works from anywhere, a chart in full view too, but not while typing or in a window. */
-  function anywhere(e: KeyboardEvent) {
-    if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-    if ((e.target as HTMLElement).closest?.('input, textarea, select, dialog, [popover], [popovertarget]')) return;
-    go(e, current);
-  }
-
-  /** Runs an action whose button goes away or is off meanwhile, then gives the lost focus to where work goes on. */
-  async function keep(action: unknown, ...places: string[]) {
-    await action;
-    await tick();
-    if (document.activeElement && document.activeElement !== document.body) return;
-    for (const place of places) {
-      const el = root.querySelector<HTMLElement>(place);
-      if (el) return el.focus();
-    }
-  }
   const inGroup = (name: string, what: string) => `[data-group="${CSS.escape(name)}"] ${what}:not(:disabled)`;
-  const remove = (w: WatchItem) => keep(store.remove(w), '[data-undo]', '[data-name]');
-  const dropGroup = (name: string) => keep(store.dropGroup(name), '[data-undo]');
-  const moveGroup = (name: string, to: number, what: string) => keep(store.moveGroup(name, to), inGroup(name, what), inGroup(name, 'button'));
+  const remove = (w: WatchItem) => steps.keep(store.remove(w), '[data-undo]', '[data-name]');
+  const dropGroup = (name: string) => steps.keep(store.dropGroup(name), '[data-undo]');
+  const moveGroup = (name: string, to: number, what: string) => steps.keep(store.moveGroup(name, to), inGroup(name, what), inGroup(name, 'button'));
   function undo() {
-    if (store.removed) keep(store.undo(), `[data-row="${CSS.escape(id(store.removed))}"] [data-name]`);
-    else if (store.dropped) keep(store.undoGroup(), inGroup(store.dropped.name, 'button'));
+    if (store.removed) steps.keep(store.undo(), `[data-row="${CSS.escape(rowId(store.removed))}"] [data-name]`);
+    else if (store.dropped) steps.keep(store.undoGroup(), inGroup(store.dropped.name, 'button'));
   }
 
   // The group being named: null for none, '' for a new one.
@@ -126,7 +85,7 @@
   function unname(group = naming) {
     const made = naming === '';
     naming = null;
-    keep(null, made ? '[data-make]' : inGroup(group ?? '', '[data-edit]'));
+    steps.keep(null, made ? '[data-make]' : inGroup(group ?? '', '[data-edit]'));
   }
   const focused = (el: HTMLInputElement) => el.select();
 
@@ -150,7 +109,8 @@
     const poll = setInterval(() => document.hidden || (store.refreshQuotes(), store.readRecents()), QUOTE_EVERY);
     return () => {
       clearTimeout(timer);
-      clearTimeout(opening);
+      store.search(''); // the box is empty when the list comes back
+      steps.stop();
       clearInterval(poll);
     };
   });
@@ -159,7 +119,7 @@
   const button = 'btn';
 </script>
 
-<svelte:window onkeydown={anywhere} />
+<svelte:window onkeydown={(e) => steps.anywhere(e)} />
 
 {#snippet security(s: Security, note: string)}
   <span class="@max-[16rem]:hidden"><SecurityMark security={s} /></span>
@@ -272,8 +232,8 @@
       <ul aria-label={store.groups.length ? g.name || '묶음 없음' : '관심종목'}>
         {#each g.items as w, i (w.market + w.code)}
           <li
-            data-row={id(w)}
-            class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(current, w) ? 'bg-selected' : 'hover:bg-muted'} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
+            data-row={rowId(w)}
+            class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, w) ? 'bg-selected' : 'hover:bg-muted'} {dragged && over === spot(g.name, i) ? 'outline-2 outline-ring' : ''}"
             ondragover={(e) => dragged && (e.preventDefault(), (over = spot(g.name, i)))}
             ondrop={(e) => drop(e, g.name, i)}
           >
@@ -304,18 +264,18 @@
               class="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left tabular-nums @max-[14rem]:gap-1 @max-[14rem]:text-xs @max-[10rem]:flex-col @max-[10rem]:items-stretch"
               data-name
               aria-label={w.name}
-              aria-describedby="{prefix}-code-{id(w)} {prefix}-price-{id(w)}"
+              aria-describedby="{prefix}-code-{rowId(w)} {prefix}-price-{rowId(w)}"
               title="{w.name} · 차트 열기{q ? ` · 체결 ${at(q.tradedAt)} · 전일 정규장 종가 ${money(q.prevClose, q.currency)}` : ''}"
-              onkeydown={(e) => e.altKey || go(e, w)}
+              onkeydown={(e) => e.altKey || steps.go(e, w)}
               aria-current={sameSecurity(chart.security, w) ? 'true' : undefined}
               onclick={() => onchart({ market: w.market, code: w.code, name: w.name })}
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{w.name}</span>
-                <span id="{prefix}-code-{id(w)}" class="block truncate text-[11.5px] text-muted-foreground">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>
+                <span id="{prefix}-code-{rowId(w)}" class="block truncate text-[11.5px] text-muted-foreground">{w.code === w.name ? '' : w.code}<span class="@max-2xs:hidden">{w.code === w.name ? '' : ' · '}{MARKET[w.market]}</span></span>
               </span>
               <Spark view={store.recent(w)?.view} failed={store.recent(w)?.view === null} />
-              <span id="{prefix}-price-{id(w)}" class="shrink-0 text-right @[17.5rem]:min-w-[74px] @max-[10rem]:text-left">
+              <span id="{prefix}-price-{rowId(w)}" class="shrink-0 text-right @[17.5rem]:min-w-[74px] @max-[10rem]:text-left">
                 <span class="block font-medium">{q ? money(q.last, q.currency) : DASH}</span>
                 {#if q}
                   <span class="block text-xs whitespace-nowrap {signClass(q.change) || 'text-muted-foreground'}">
@@ -325,7 +285,7 @@
                 {/if}
               </span>
             </button>
-            <button class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/55 transition-colors hover:text-danger focus-visible:text-danger" aria-label="{w.name} 빼기" onclick={() => remove(w)} disabled={store.busy} title="관심종목에서 빼기"><Icon name="watchlist" size={16} class="fill-current stroke-none" /></button>
+            <button class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-danger focus-visible:text-danger" aria-label="{w.name} 빼기" onclick={() => remove(w)} disabled={store.busy} title="관심종목에서 빼기"><Icon name="watchlist" size={16} class="fill-current stroke-none" /></button>
           </li>
         {:else}
           {#if g.name}<li class="px-2 py-1 text-xs text-muted-foreground">종목 아이콘을 끌어 묶음 제목에 놓으세요.</li>{/if}

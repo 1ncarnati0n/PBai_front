@@ -38,6 +38,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/accounts/{account}/hidden/{market}/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Leave a holding out of the account's figures; stored snapshots do not change */
+        put: operations["hideHolding"];
+        post?: never;
+        /** Count a hidden holding again */
+        delete: operations["unhideHolding"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/accounts/{account}/history": {
         parameters: {
             query?: never;
@@ -1986,6 +2004,13 @@ export interface components {
             low: string;
             open: string;
         };
+        Hidden: {
+            /** @description Weights are of wholeKrw; quantity 0 when not held at that time */
+            holdings: components["schemas"]["HoldingMetric"][];
+            totalKrw: string;
+            /** @description The account's total with them */
+            wholeKrw: string;
+        };
         HistoryExposure: {
             grossPct: string | null;
             id: string;
@@ -2479,6 +2504,7 @@ export interface components {
             fxUsdKrw: string;
             gates: components["schemas"]["Gates"];
             geography: components["schemas"]["Geography"];
+            hidden: components["schemas"]["Hidden"];
             /** @description Largest KRW value first */
             holdings: components["schemas"]["HoldingMetric"][];
             /** @description Saved classifications that decided a holding here */
@@ -3366,6 +3392,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PortfolioView"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    hideHolding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    unhideHolding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Account id from listAccounts */
+                account: string;
+                market: "KR" | "US";
+                /** @description Code as listed; stored in upper case */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
