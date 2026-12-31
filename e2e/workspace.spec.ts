@@ -1939,7 +1939,7 @@ test('the agent answers with the figures of the server, leaves out one without e
   await expect(page.getByText('시험용으로 지어낸 답입니다')).toBeVisible();
   await page.getByRole('button', { name: '지금 내 계좌를 설명해 주세요' }).click();
   await expect(page.getByTestId('agent-run')).toHaveCount(0); // an example is only filled in
-  await page.getByLabel('질문', { exact: true }).press('Enter');
+  await page.keyboard.press('Enter');
   const first = page.getByTestId('agent-run').first();
   await expect(first.getByTestId('agent-answer')).toContainText(/총자산: [\d,]+원/);
   await expect(first.getByRole('list')).toContainText('계좌 구성');
@@ -1983,8 +1983,8 @@ test('the agent answers with the figures of the server, leaves out one without e
   await page.getByRole('button', { name: '한도 저장' }).click();
   await expect(page.getByTestId('agent-spent')).toHaveText('0.00 / 5.00');
   await page.getByRole('button', { name: '새 대화' }).click();
-  await page.getByText('지난 대화 1').click();
-  await page.getByRole('button', { name: /지금 내 계좌를 설명해 주세요/ }).last().click();
+  await page.getByRole('button', { name: '지난 대화' }).click();
+  await page.getByRole('group', { name: '지난 대화' }).getByRole('button', { name: /지금 내 계좌를 설명해 주세요/ }).click();
   await expect(page.getByTestId('agent-run')).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 800 });
   await expect.poll(() => first.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
@@ -2000,8 +2000,58 @@ test('a stopped agent says why and asks nothing', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await openPanel(page, '에이전트');
   await expect(page.getByText('한도 10달러에 닿아 멈췄습니다')).toBeVisible();
-  await page.getByLabel('질문', { exact: true }).fill('질문');
+  let asked = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/agent/runs')) asked++;
+  });
+  const box = page.getByRole('textbox', { name: '내 계좌에 대해 물어보세요' });
+  await box.fill('질문');
   await expect(page.getByRole('button', { name: '묻기', exact: true })).toBeDisabled();
+  await box.press('Enter');
+  await page.getByRole('button', { name: '묻기', exact: true }).click({ force: true });
+  await page.waitForTimeout(200);
+  expect(asked).toBe(0);
+});
+
+test('the button that asks the agent also stops it, but not by a double click or a held key', async ({ page }) => {
+  // The invented answer comes at once, so it is held back until it is stopped.
+  let stops = 0;
+  await page.route(/\/agent\/runs\/[^/]+(\/cancel)?$/, async (route) => {
+    if (route.request().url().endsWith('/cancel')) stops++;
+    const res = await route.fetch();
+    await route.fulfill({ response: res, json: { ...(await res.json()), state: stops ? 'cancelled' : 'running', reason: '멈췄습니다', answer: [], facts: [] } });
+  });
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '에이전트');
+  const ask = page.getByRole('button', { name: '묻기', exact: true });
+  const stop = page.getByRole('button', { name: '멈추기' });
+  await page.getByRole('textbox', { name: '내 계좌에 대해 물어보세요' }).fill('오래 누른 질문');
+  await ask.focus();
+  await page.keyboard.down('Enter');
+  await expect(stop).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(page.getByText('생각하는 중…')).toBeVisible();
+  // Another conversation cannot ask meanwhile, and says why.
+  await page.getByRole('button', { name: '새 대화' }).click();
+  await expect(page.getByText('AI가 다른 일을 하고 있습니다')).toBeVisible();
+  await expect(ask).toBeDisabled();
+  await page.getByRole('button', { name: '지난 대화' }).click();
+  await page.getByRole('group', { name: '지난 대화' }).getByRole('button', { name: /오래 누른 질문/ }).click();
+  await expect(page.getByTestId('agent-run')).toHaveCount(1); // asked once
+  await stop.press('Enter');
+  await expect(page.getByTestId('agent-run')).toContainText('멈췄습니다');
+  expect(await page.getByText('AI가 다른 일을 하고 있습니다').count()).toBe(0);
+  await expect(ask).toBeFocused(); // the same button, so the keyboard keeps its place
+  expect(stops).toBe(1);
+
+  await page.getByRole('textbox', { name: '이어서 묻기' }).fill('두 번 누른 질문');
+  await expect(ask).toBeEnabled();
+  stops = 0;
+  await ask.dblclick({ delay: 60 });
+  await stop.press('Enter');
+  await expect(page.getByTestId('agent-run').nth(1)).toContainText('멈췄습니다');
+  expect(stops).toBe(1);
 });
 
 test('a lesson is asked before it is explained, marked by the server, and help makes it practice', async ({ page }) => {

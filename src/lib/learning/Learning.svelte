@@ -19,6 +19,7 @@
 
   const account = $derived(portfolio.data?.accountId ?? '');
   const hints = $derived(agent.runs.filter((r) => asked.includes(r.id)).toReversed());
+  const live = $derived(hints.find((r) => r.state === 'running'));
   const day = (s: string) => `${Number(s.slice(5, 7))}월 ${Number(s.slice(8, 10))}일`;
 
   type Answer<T> = { data?: T; error?: { detail?: string; title?: string }; response: Response };
@@ -118,9 +119,9 @@
     {#if account && agent.status}
       <section class="border-t border-border pt-3" aria-label="AI에게 묻기">
         {#if agent.status.invented}<p class="mb-2 text-xs text-warn">시험용으로 지어낸 답이 나옵니다.</p>{/if}
-        {#each hints as run (run.id)}<Run {run} oncancel={() => agent.cancel(run.id)} />{/each}
+        {#each hints as run (run.id)}<Run {run} />{/each}
         {#if agent.status.ready || agent.status.running}
-          <AskForm label="AI에게 묻기 (답 대신 힌트를 줍니다)" bind:question blocked={agent.busy || !!agent.status.running} onask={hint} />
+          <AskForm label="AI에게 묻기 (답 대신 힌트를 줍니다)" bind:question blocked={agent.busy || !!agent.status.running} onask={hint} onstop={live && (() => agent.cancel(live.id))} />
         {:else}<p class="text-xs text-muted-foreground">{agent.status.reason}</p>{/if}
       </section>
     {/if}
