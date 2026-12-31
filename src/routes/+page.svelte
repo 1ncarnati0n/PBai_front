@@ -7,6 +7,7 @@
     loadConnection,
     normalizeBaseUrl,
     normalizeToken,
+    refusal,
     sameOriginApi,
     saveConnection,
     type Connection
@@ -46,13 +47,14 @@
     const client = createApi(c);
     try {
       const { data, response } = await client.GET('/api/v1/health');
-      if (data) {
+      const refused = data ? refusal(data.source, import.meta.env.BRANCH) : '';
+      if (data && !refused) {
         saveConnection(c);
         await readClient(client);
         health = data;
         api = client;
       } else {
-        formError = response.status === 401 ? '토큰이 맞지 않습니다.' : `서버가 ${response.status}로 응답했습니다.`;
+        formError = refused || (response.status === 401 ? '토큰이 맞지 않습니다.' : `서버가 ${response.status}로 응답했습니다.`);
       }
     } catch (err) {
       // The browser hides why a request failed, so at least say what was tried and from where.

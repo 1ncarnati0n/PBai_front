@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultBaseUrl, normalizeBaseUrl, normalizeToken, sameOriginApi } from './connection';
+import { defaultBaseUrl, normalizeBaseUrl, normalizeToken, refusal, sameOriginApi } from './connection';
 
 describe('normalizeBaseUrl', () => {
   it('keeps origin and path without trailing slashes', () => {
@@ -20,6 +20,14 @@ describe('defaultBaseUrl', () => {
   });
   it('points another device at the host that served the page', () => {
     expect(defaultBaseUrl({ protocol: 'http:', hostname: 'box.example.ts.net' })).toBe('http://box.example.ts.net:8780');
+  });
+});
+
+describe('refusal', () => {
+  it('keeps the real account to main and stage', () => {
+    for (const branch of ['main', 'stage']) expect(refusal('live', branch)).toBe('');
+    for (const branch of ['fix-chart', 'stage-2', '']) expect(refusal('live', branch)).toMatch(/실계좌/); // '': no branch, or no git
+    expect(refusal('mock', 'fix-chart')).toBe('');
   });
 });
 

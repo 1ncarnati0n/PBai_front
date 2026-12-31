@@ -12,7 +12,7 @@ PBai의 Svelte SPA다. UI · UX만 맡고 금융 계산은 하지 않는다. 백
 
 작업 브랜치 → `stage` → `main`. 실계좌(LIVE)에는 `stage`와 `main`만 연결하고, 작업 브랜치는 모의 자료(MOCK)로만 돈다. 혼자 개발하므로 PR은 만들지 않는다. 두 저장소가 같다.
 
-- **작업 브랜치:** `stage`에서 따서 고치고 커밋한다(이름은 자유). 화면은 MOCK 서버에만 연결한다(e2e, `pnpm dev:remote`, 작업 브랜치에서 띄운 백엔드). `pnpm verify`를 통과하면 `git merge --ff-only`로 `stage`에 합쳐 push하고 브랜치를 지운다. 사용자가 `stage`를 띄워 보고 있으면 그 폴더의 브랜치를 바꾸지 말고 `git worktree`로 따로 연다.
+- **작업 브랜치:** `stage`에서 따서 고치고 커밋한다(이름은 자유). 화면은 실계좌 서버에 연결되지 않는다. 백엔드가 `stage`에 있으면 `make dev PBAI_SOURCE=mock`으로 띄운다(`PBAI_SOURCE=mock make dev`는 `.env`가 이겨 실계좌로 뜬다). `pnpm verify`를 통과하면 `git merge --ff-only`로 `stage`에 합쳐 push하고 브랜치를 지운다. 사용자가 `stage`를 띄워 보고 있으면 그 폴더의 브랜치를 바꾸지 말고 `git worktree`로 따로 연다.
 - **`stage`:** 사용자가 실계좌로 보며 검토하는 버전이다. 여기서 바로 고치지 않는다.
 - **`main`:** 믿고 쓰는 버전이다. 사용자가 올리자고 할 때만 `git merge --ff-only stage`로 올린다. 여기서 바로 고치지 않는다.
 - **급한 버그:** 같은 길로 고친다.

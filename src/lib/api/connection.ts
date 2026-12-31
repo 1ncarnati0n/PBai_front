@@ -48,6 +48,12 @@ export function normalizeToken(raw: string): string {
   return token;
 }
 
+/** Why a page made from this branch must not use that server, or ''. Only main and stage show the real account. */
+export function refusal(source: string, branch: string): string {
+  if (source !== 'live' || branch === 'main' || branch === 'stage') return '';
+  return '작업 브랜치의 화면은 실계좌 서버에 연결하지 않습니다. 백엔드를 make dev PBAI_SOURCE=mock으로 다시 띄우세요.';
+}
+
 export function loadConnection(): Connection | null {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Connection | null;

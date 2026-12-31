@@ -59,11 +59,13 @@ pnpm exec playwright install chromium     # WSL은 이어서: pnpm exec playwrig
 ## 실행
 
 ```bash
-# 백엔드 저장소에서: make dev  (127.0.0.1:8780, MOCK)
+# 백엔드 저장소에서: make dev               # http://127.0.0.1:8780
 pnpm dev                                   # http://localhost:5173
 ```
 
 처음 열면 연결 화면이 나옵니다. 서버 주소(기본값은 화면을 연 호스트의 8780 포트, 이 컴퓨터면 `http://127.0.0.1:8780`)와 백엔드의 `PBAI_API_TOKEN`을 넣습니다. 연결 정보는 이 브라우저의 `localStorage`에만 저장됩니다. 빌드에 서버 주소를 넣지 않기 때문에, 같은 빌드로 Mac · WSL · 상시 서버 어디에나 붙습니다.
+
+실계좌(LIVE) 서버에는 `stage`와 `main`에서 띄운 화면만 연결됩니다. 다른 브랜치에서 화면을 고칠 때는 백엔드를 `make dev PBAI_SOURCE=mock`으로 띄웁니다. 브랜치는 `pnpm dev`나 빌드를 시작할 때 한 번 읽으므로, 브랜치를 바꾸면 다시 띄웁니다.
 
 `pnpm dev`는 Vite proxy를 쓰지 않습니다. :5173에서 :8780으로 교차 출처 요청을 보내므로 실제 배포와 조건이 같습니다.
 
