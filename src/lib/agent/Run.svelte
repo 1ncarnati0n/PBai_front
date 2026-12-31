@@ -6,10 +6,14 @@
   let { run, oncancel }: { run: AgentRun; oncancel: () => void } = $props();
   const number = (id: string) => run.facts.findIndex((f) => f.id === id) + 1;
   // A figure that covers a span says so beside it, whatever the sentence around it claims.
-  const span = (id: string) => {
-    const period = run.facts.find((f) => f.id === id)?.period;
-    return period?.includes('~') ? period : '';
-  };
+  // It is left out only where the figure before covers the same span; the list below has it for each.
+  const spans = $derived.by(() => {
+    let last = '';
+    return run.answer.map((s) => {
+      const period = run.facts.find((f) => f.id === s.fact)?.period ?? '';
+      return !period.includes('~') || period === last ? '' : (last = period);
+    });
+  });
   const bases = $derived([...new Set(run.facts.map((f) => f.basis).filter(Boolean))]);
   const removed = $derived(run.answer.some((s) => s.kind === 'removed'));
 </script>
@@ -23,7 +27,7 @@
     </p>
   {:else if run.state === 'done'}
     <!-- One line, so that no space comes between a figure and what follows it. -->
-    <p class="leading-relaxed whitespace-pre-line text-foreground" data-testid="agent-answer">{#each run.answer as s, i (i)}{#if s.kind === 'fact'}<span class="font-medium tabular-nums">{s.text}</span><sup class="ml-px text-muted-foreground" aria-label="근거 {number(s.fact)}">{number(s.fact)}</sup>{#if span(s.fact)}<span class="text-xs text-muted-foreground tabular-nums">({span(s.fact)})</span>{/if}{:else if s.kind === 'withheld'}<span class="rounded border border-border px-1 text-xs text-warn">문장 보류: {s.text}</span>{:else if s.kind === 'example'}<span class="tabular-nums">{s.text}</span><span class="text-xs text-muted-foreground">(예시)</span>{:else if s.kind === 'removed'}<span class="rounded border border-border px-1 text-xs text-warn">근거 없는 숫자 뺌</span>{:else}{s.text}{/if}{/each}</p>
+    <p class="leading-relaxed whitespace-pre-line text-foreground" data-testid="agent-answer">{#each run.answer as s, i (i)}{#if s.kind === 'fact'}<span class="font-medium tabular-nums">{s.text}</span><sup class="ml-px text-muted-foreground" aria-label="근거 {number(s.fact)}">{number(s.fact)}</sup>{#if spans[i]}<span class="text-xs text-muted-foreground tabular-nums">({spans[i]})</span>{/if}{:else if s.kind === 'withheld'}<span class="rounded border border-border px-1 text-xs text-warn">문장 보류: {s.text}</span>{:else if s.kind === 'example'}<span class="tabular-nums">{s.text}</span><span class="text-xs text-muted-foreground">(예시)</span>{:else if s.kind === 'removed'}<span class="rounded border border-border px-1 text-xs text-warn">근거 없는 숫자 뺌</span>{:else}{s.text}{/if}{/each}</p>
     {#if removed}<p class="mt-2 text-xs text-warn">PBai가 계산하지 않은 숫자가 있어 뺐습니다. 그 문장은 믿지 마세요.</p>{/if}
   {:else}
     <p class={run.state === 'cancelled' ? 'text-muted-foreground' : 'text-warn'}>{run.reason}</p>

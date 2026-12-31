@@ -1956,18 +1956,26 @@ test('the agent answers with the figures of the server, leaves out one without e
   await expect(second.getByTestId('agent-answer')).not.toContainText('98,765,432');
   await page.screenshot({ path: 'test-results/agent.png' });
 
-  // A return says which days it covers, and a wrong citation takes its sentence away.
+  // Figures say which days they cover wherever that changes, and a wrong citation takes its sentence away.
+  const other = '2020-01-02~2020-12-30 · 표본 364일';
   await page.route('**/api/v1/agent/runs/*', async (route) => {
     const res = await route.fetch();
     const body = await res.json();
-    if (body.question === '얼마나 벌었나요?' && body.state === 'done') body.answer.push({ kind: 'withheld', text: '인용한 숫자의 기간이 다릅니다', fact: '' });
+    if (body.question === '얼마나 벌었나요?' && body.state === 'done') {
+      const [first] = body.facts;
+      body.facts.push({ ...first, id: 'other', period: other });
+      for (const fact of ['other', first.id]) body.answer.push({ kind: 'fact', text: ' 1일', fact });
+      body.answer.push({ kind: 'withheld', text: '인용한 숫자의 기간이 다릅니다', fact: '' });
+    }
     await route.fulfill({ response: res, json: body });
   });
   await page.getByLabel('이어서 묻기').fill('얼마나 벌었나요?');
   await page.getByRole('button', { name: '묻기', exact: true }).click();
   const third = page.getByTestId('agent-run').nth(2);
-  await expect(third.getByTestId('agent-answer')).toContainText(/\(\d{4}-\d\d-\d\d~\d{4}-\d\d-\d\d · 표본 \d+일\)/);
   await expect(third.getByTestId('agent-answer')).toContainText('문장 보류');
+  const spans = (await third.getByTestId('agent-answer').innerText()).match(/\d{4}-\d\d-\d\d~\d{4}-\d\d-\d\d · 표본 \d+일/g)!;
+  expect(spans).toEqual([spans[0], other, spans[0]]);
+  expect(await third.getByRole('listitem').filter({ hasText: spans[0] }).count()).toBeGreaterThan(2);
   await page.screenshot({ path: 'test-results/agent-period.png' });
 
   await page.getByText('이번 달').click();
