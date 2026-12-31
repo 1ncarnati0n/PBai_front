@@ -1031,7 +1031,7 @@
             "$ref": "#/components/schemas/MoneyReturn"
           },
           "state": {
-            "description": "needs_bars: capture the security's bars and ask again",
+            "description": "needs_bars: capture the security's bars with depth=2 and ask again",
             "enum": [
               "compared",
               "needs_bars",
@@ -3234,10 +3234,11 @@
             "type": "string"
           },
           "paidInKrw": {
-            "description": "Deposits from outside; bond redemptions are not counted",
+            "description": "Deposits from outside, and shares from elsewhere at that day's close; bond redemptions are not counted",
             "type": "string"
           },
           "withdrawnKrw": {
+            "description": "Shares moved elsewhere included, at that day's close",
             "type": "string"
           }
         },
@@ -3328,10 +3329,11 @@
             "type": "string"
           },
           "paidInKrw": {
-            "description": "Deposits from outside; bond redemptions are not counted",
+            "description": "Deposits from outside, and shares from elsewhere at that day's close; bond redemptions are not counted",
             "type": "string"
           },
           "withdrawnKrw": {
+            "description": "Shares moved elsewhere included, at that day's close",
             "type": "string"
           },
           "year": {
@@ -5201,7 +5203,7 @@
             "type": "string"
           },
           "netPaidInKrw": {
-            "description": "Deposits less withdrawals",
+            "description": "Deposits less withdrawals, shares from and to elsewhere at that day's close",
             "type": "string"
           },
           "restKrw": {

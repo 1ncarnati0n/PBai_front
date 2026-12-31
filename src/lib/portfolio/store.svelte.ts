@@ -177,9 +177,9 @@ export class PortfolioStore {
     return this.#ask<RestView>(() => this.#api.GET('/api/v1/snapshots/{id}/change/rest', { params: { path: { id }, query: { from } } }));
   }
 
-  /** Downloads and stores a security's daily bars. Returns an error message, '' when stored. */
+  /** Downloads and stores about eight years of a security's daily bars. Returns an error message, '' when stored. */
   async captureBars(market: 'KR' | 'US', code: string) {
-    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code }, query: { limit: 1 } } }))).error;
+    return (await this.#ask(() => this.#api.POST('/api/v1/charts/{market}/{code}/bar-sets', { params: { path: { market, code }, query: { limit: 1, depth: 2 } } }))).error;
   }
 
   async #ask<T>(request: () => Promise<{ data?: T; error?: Problem; response: Response }>): Promise<{ view: T | null; error: string; status: number }> {

@@ -1474,7 +1474,7 @@ export interface components {
             reason: string;
             return?: components["schemas"]["MoneyReturn"];
             /**
-             * @description needs_bars: capture the security's bars and ask again
+             * @description needs_bars: capture the security's bars with depth=2 and ask again
              * @enum {string}
              */
             state: "compared" | "needs_bars" | "withheld";
@@ -2159,8 +2159,9 @@ export interface components {
             /** @description After tax */
             interestKrw: string;
             netPaidInKrw: string;
-            /** @description Deposits from outside; bond redemptions are not counted */
+            /** @description Deposits from outside, and shares from elsewhere at that day's close; bond redemptions are not counted */
             paidInKrw: string;
+            /** @description Shares moved elsewhere included, at that day's close */
             withdrawnKrw: string;
         };
         LedgerView: {
@@ -2187,8 +2188,9 @@ export interface components {
             /** @description After tax */
             interestKrw: string;
             netPaidInKrw: string;
-            /** @description Deposits from outside; bond redemptions are not counted */
+            /** @description Deposits from outside, and shares from elsewhere at that day's close; bond redemptions are not counted */
             paidInKrw: string;
+            /** @description Shares moved elsewhere included, at that day's close */
             withdrawnKrw: string;
             year: string;
         };
@@ -2774,7 +2776,7 @@ export interface components {
             exchangeKrw: string;
             /** @description After tax */
             interestKrw: string;
-            /** @description Deposits less withdrawals */
+            /** @description Deposits less withdrawals, shares from and to elsewhere at that day's close */
             netPaidInKrw: string;
             /** @description Unexplained amount, including rounding and incomplete records */
             restKrw: string;
