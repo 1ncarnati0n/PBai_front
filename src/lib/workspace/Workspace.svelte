@@ -19,6 +19,9 @@
   // Bump when the saved layout shape changes; the backend refuses other versions.
   const LAYOUT_VERSION = 1;
   const WORKSPACE_ID = 'default';
+  // The agent is a column of its own where the widest one is wider than this, and a tab elsewhere.
+  const BESIDE = 760;
+  const AGENT_WIDTH = 400;
 
   let { api, tabHost, onstatus }: { api: Api; tabHost?: HTMLDivElement; onstatus: (s: string) => void } = $props();
   let host: HTMLDivElement;
@@ -39,7 +42,7 @@
   // What a question is about. The lists at the side count only where they fill the screen.
   const screen = $derived.by((): Screen | undefined => {
     const main = shown.filter((n) => n !== 'agent' && (n !== 'watchlist' || shown.length === 1));
-    const name = main.find((n) => n === recent) ?? main[0];
+    const name = main.find((n) => n === recent) ?? main[0] ?? recent; // where the agent is a tab, it covers the one it is asked about
     const code = (s: Security) => `${s.market}:${s.code}`;
     if (!name || name === 'agent') return;
     const { title } = PANELS[name];
@@ -67,7 +70,11 @@
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
-    dv.getPanel('watchlist')?.api.setSize({ width: Math.max(phone.current ? 0 : 280, Math.min(340, host.clientWidth * 0.26)) });
+    const listWidth = Math.max(phone.current ? 0 : 280, Math.min(340, host.clientWidth * 0.26));
+    const beside = host.clientWidth - listWidth - AGENT_WIDTH > BESIDE; // open from the start only where the charts stay wide
+    if (beside) dv.addPanel({ id: 'agent', component: 'agent', title: PANELS.agent.title, position: { direction: 'right' } });
+    dv.getPanel('watchlist')?.api.setSize({ width: listWidth });
+    if (beside) dv.getPanel('agent')?.api.setSize({ width: AGENT_WIDTH });
     dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
@@ -143,12 +150,12 @@
     const open = (name: PanelName) => {
       // It joins the wide panels as a tab; the watchlist is a column of its own. So is the agent where there
       // is room for both, so that the screen it is asked about stays in view.
-      const aside = name === 'agent' && [...widths.values()].some((w) => w > 760);
+      const aside = name === 'agent' && [...widths.values()].some((w) => w > BESIDE);
       const beside = aside ? undefined : NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
       const place =
         name === 'watchlist'
           ? { position: { direction: 'left' as const }, initialWidth: watchWidth }
-          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const }, initialWidth: aside ? 400 : undefined };
+          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const }, initialWidth: aside ? AGENT_WIDTH : undefined };
       const params = name === 'chart' ? { ...chart.security, settings: chart.settings } : name === 'compare' ? { ...compare.choice } : undefined;
       let panel = dv.getPanel(name);
       if (!panel) {
@@ -244,6 +251,7 @@
     // From behind another tab it would come forward over the screen, so it is placed anew. The store keeps the conversation.
     dockAgent = async () => {
       const panel = dv.getPanel('agent');
+      if (panel?.view.content.element.contains(document.activeElement)) return panel.api.close(); // the same key again
       if (!panel?.api.isVisible) panel?.api.close();
       open('agent');
       await tick();
@@ -299,6 +307,7 @@
           : 'text-muted-foreground/85 hover:bg-muted sm:hover:bg-selected/60 hover:text-foreground'}"
         aria-label={PANELS[name].title}
         aria-current={on ? 'true' : undefined}
+        aria-keyshortcuts={name === 'agent' ? 'Meta+J Control+J' : undefined}
         onpointerenter={(e) => e.pointerType !== 'touch' && label(name, e.currentTarget)}
         onpointerleave={() => (hint = null)}
         onfocus={(e) => e.currentTarget.matches(':focus-visible') && label(name, e.currentTarget)}
@@ -312,5 +321,5 @@
       style:left="{hint.x}px" style:top="{hint.y}px">{PANELS[hint.name].title}</span>
   {/if}
   <div bind:this={host} class="dock min-h-0 min-w-0 pb-1 max-sm:order-1 max-sm:col-span-2 sm:pr-1" data-testid="workspace"></div>
-  <Corner {agent} portfolio={store} {screen} {docked} ondock={() => dockAgent?.()} />
+  <Corner {agent} portfolio={store} {screen} docked={docked || !phone.current} ondock={() => dockAgent?.()} />
 </div>

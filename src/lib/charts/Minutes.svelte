@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, type Snippet } from 'svelte';
   import { CandlestickSeries, HistogramSeries, createChart, type IChartApi, type ISeriesApi, type UTCTimestamp } from 'lightweight-charts';
   import type { Api } from '#lib/api/client.ts';
+  import type { operations } from '#lib/api/schema.d.ts';
   import { money, qty } from '#lib/format.ts';
   import { theme } from '#lib/theme.svelte.ts';
   import { COLORS, frame } from './colors.ts';
   import type { Security } from './store.svelte.ts';
 
-  let { api, security, close }: {api: Api; security: Security; close: () => void} = $props();
+  type Unit = NonNullable<NonNullable<operations['getMinutes']['parameters']['query']>['unit']>;
+
+  // `children` choose the length of a bar, as on the chart this one covers.
+  let { api, security, unit, children }: { api: Api; security: Security; unit: `${Unit}`; children: Snippet } = $props();
   let host: HTMLDivElement;
   let chart: IChartApi;
   let candles: ISeriesApi<'Candlestick'>;
@@ -77,7 +81,7 @@
       if (refreshing || abort.signal.aborted) return;
       refreshing = true;
       try {
-        const {data} = await api.GET('/api/v1/minutes/{market}/{code}', { params: { path: {market, code} }, signal: abort.signal });
+        const {data} = await api.GET('/api/v1/minutes/{market}/{code}', { params: { path: {market, code}, query: { unit: +unit as Unit } }, signal: abort.signal });
         if (abort.signal.aborted) return;
         if (!data?.bars.length) throw new Error();
         source = {mock:'모의 자료', toss:'토스증권', kis:'한국투자증권'}[data.provider];
@@ -104,11 +108,11 @@
   });
 </script>
 
-<section class="absolute inset-0 z-50 flex flex-col bg-surface text-[13px] text-foreground" aria-label="1분봉">
+<section class="absolute inset-0 z-50 flex flex-col bg-surface text-[13px] text-foreground" aria-label="{unit}분봉">
   <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2">
-    <span class="font-semibold">{security.name}</span><span class="badge">1분</span>
+    <span class="font-semibold">{security.name}</span>
     <span class="tabular-nums" data-testid="trade">{status} {#if trade}{money(trade.price,currency)} · {clock(trade.at)}{#if security.market === 'US'} · 뉴욕 {new Date(trade.at).toLocaleTimeString('en-GB',{timeZone:'America/New_York',hourCycle:'h23'})}{/if}{/if}</span>
-    <button class="btn btn-outline ml-auto" onclick={close}>기존 차트로</button>
+    <div class="ml-auto flex items-center gap-0.5" role="toolbar" aria-label="차트 도구">{@render children()}</div>
   </header>
   <div class="flex flex-wrap gap-x-3 px-3 py-2 text-xs text-muted-foreground tabular-nums">
     {#if latest}

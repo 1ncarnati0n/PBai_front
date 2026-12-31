@@ -1,7 +1,6 @@
 <script lang="ts">
   import NoteEditor from '#lib/review/NoteEditor.svelte';
   import Minutes from './Minutes.svelte';
-  let intraday = $state(false);
   import Dropdown from '#lib/ui/Dropdown.svelte';
   import { onMount } from 'svelte';
   import {
@@ -51,8 +50,12 @@
   const INTERVALS = [
     { id: 'day', label: '일' },
     { id: 'week', label: '주' },
-    { id: 'month', label: '월' }
+    { id: 'month', label: '월' },
+    { id: 'year', label: '년' }
   ] as const;
+  const UNITS = (['1', '3', '5', '10', '15', '30', '60', '120', '240'] as const).map((id) => ({ id, label: `${id}분` }));
+  let unit = $state<(typeof UNITS)[number]['id']>('1'); // the last one chosen, which the button names
+  let intraday = $state(false);
   const palettes = [{ id: 'kr', label: '한국식' }, { id: 'us', label: '미국식' }] as const;
   const types = Object.keys(STYLES) as (keyof typeof STYLES)[];
   const data = $derived(store.data);
@@ -62,7 +65,7 @@
   const candles = $derived(!closeOnly && style !== 'bar');
   // Only the drawing, snapping and extrema use synthetic prices.
   const plotted = $derived(style === 'heikin' ? data?.bars.map((b) => ({ ...b, ...b.heikinAshi })) ?? [] : data?.bars ?? []);
-  const BAR: Record<Interval, string> = { day: '일봉', week: '주봉', month: '월봉' };
+  const BAR: Record<Interval, string> = { day: '일봉', week: '주봉', month: '월봉', year: '연봉' };
   const korea = $derived(COLORS[theme.now]);
   const usa = $derived({ ...korea, up: theme.now === 'dark' ? '#34d399' : '#047857', down: korea.up });
   const colors = $derived(store.settings.palette === 'us' ? usa : korea);
@@ -665,6 +668,22 @@
   </span>
 {/snippet}
 
+{#snippet minutes(extra: string)}
+  <!-- Without a value while the bars are longer, so that any unit can be chosen, the last one too. -->
+  <Dropdown label="{unit}분" class="min-h-8 text-[13px] text-muted-foreground {intraday ? 'bg-muted font-semibold text-foreground' : ''} {extra}" options={UNITS} value={intraday ? unit : undefined} onchange={(id) => { unit = id; intraday = true; }} />
+{/snippet}
+{#snippet intervals()}
+  <div class="flex" role="group" aria-label="봉 주기">
+    {#each INTERVALS as choice (choice.id)}
+      {const on = $derived(!intraday && store.settings.interval === choice.id)}
+      <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7 aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground"
+        title={BAR[choice.id]} aria-pressed={on}
+        tabindex={on || (intraday && choice.id === 'day') ? 0 : -1} onkeydown={(e) => moveChoice(e, 'horizontal')}
+        onclick={() => { intraday = false; if (store.settings.interval !== choice.id) store.set({ interval: choice.id }); }}>{choice.label}</button>
+    {/each}
+  </div>
+{/snippet}
+
 <div class="relative h-full">
 <div inert={intraday && !!store.security} class="chart-panel @container flex h-full flex-col overflow-y-auto bg-surface text-[13px] text-foreground" style:--color-up={colors.up} style:--color-down={colors.down}>
   {#if store.security}
@@ -687,19 +706,12 @@
       </div>
       <div class="flex flex-wrap items-center gap-0.5 @max-4xl:w-full @max-xl:gap-0" role="toolbar" aria-label="차트 도구">
         {#if data}
-          <button class="btn hidden min-h-8 px-2 text-muted-foreground @xl:inline-flex" onclick={() => intraday = true}>1분</button>
-          <div class="flex" role="group" aria-label="봉 주기">
-            {#each INTERVALS as choice (choice.id)}
-              <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7 aria-pressed:bg-muted aria-pressed:font-semibold aria-pressed:text-foreground"
-                title={BAR[choice.id]} aria-pressed={store.settings.interval === choice.id}
-                tabindex={store.settings.interval === choice.id ? 0 : -1} onkeydown={(e) => moveChoice(e, 'horizontal')}
-                onclick={() => store.set({ interval: choice.id })}>{choice.label}</button>
-            {/each}
-          </div>
+          {@render minutes('hidden @xl:inline-flex')}
+          {@render intervals()}
           <span class="mx-1 h-4 w-px bg-border @max-xl:w-0 @max-xl:mx-0" aria-hidden="true"></span>
           <Dropdown
             label="차트 유형"
-            class="min-h-8 @max-2xl:[&>span]:sr-only @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5"
+            class="min-h-8 @max-2xl:[&>span]:sr-only @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5 @max-[22rem]:[&>svg:last-child]:hidden"
             icon={STYLES[style].icon}
             options={types.map((id) => ({ id, label: STYLES[id].label, disabled: id === 'heikin' && missingHA }))}
             value={style}
@@ -713,7 +725,7 @@
               </span>
             {/snippet}
           </Dropdown>
-          <Dropdown label="상승·하락 색상" class="min-h-8 @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5" options={palettes} value={store.settings.palette} onchange={(palette) => store.set({ palette })}>
+          <Dropdown label="상승·하락 색상" class="min-h-8 @max-xl:gap-0.5 @max-xl:px-1 @max-[22rem]:px-0.5 @max-[22rem]:[&>svg:last-child]:hidden" options={palettes} value={store.settings.palette} onchange={(palette) => store.set({ palette })}>
             {#snippet option(key)}
               {const palette = $derived(key === 'kr' ? korea : usa)}
               <span class="flex items-center gap-1" aria-hidden="true">
@@ -900,7 +912,7 @@
 
   {#if data}
     <div class="flex flex-wrap items-center gap-x-2 border-t border-border px-2 py-1 text-xs">
-      <button class="btn px-2 text-muted-foreground @xl:hidden" onclick={() => intraday = true}>1분</button>
+      {@render minutes('@xl:hidden')}
       <div class="flex" role="group" aria-label="보이는 기간">
         {#each SPANS[data.interval] as choice (choice[0])}
           <button class="btn px-2 text-muted-foreground aria-pressed:bg-selected aria-pressed:font-semibold aria-pressed:text-accent" aria-pressed={span === choice[0]} onclick={() => chooseSpan(choice)}>{choice[0]}</button>
@@ -928,8 +940,8 @@
   {/if}
 </div>
 {#if intraday && store.security}
-  {#key store.security.market + store.security.code}
-    <Minutes api={store.api} security={store.security} close={() => intraday = false} />
+  {#key store.security.market + store.security.code + unit}
+    <Minutes api={store.api} security={store.security} {unit}>{@render minutes('')}{@render intervals()}</Minutes>
   {/key}
 {/if}
 </div>

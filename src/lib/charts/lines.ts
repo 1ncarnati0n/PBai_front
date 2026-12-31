@@ -10,7 +10,7 @@ export type Placed = { id: string; kind: Kind; at: [number, number][]; label: st
 
 const DAY = 86_400_000;
 // Calendar days one bar covers, for a point from before the first bar.
-const PER_BAR: Record<Interval, number> = { day: 7 / 5, week: 7, month: 30.44 };
+const PER_BAR: Record<Interval, number> = { day: 7 / 5, week: 7, month: 30.44, year: 365.25 };
 
 /** The bar a date falls in. A date before every bar gets about the place it would have had. */
 export function placeOf(bars: { date: string }[], date: string, interval: Interval): number {

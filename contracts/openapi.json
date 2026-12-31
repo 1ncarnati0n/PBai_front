@@ -1436,12 +1436,12 @@
             "type": "string"
           },
           "date": {
-            "description": "Trading date in the market's own time zone; the first one of a week or month",
+            "description": "Trading date in the market's own time zone; the first one of a week, month or year",
             "format": "date",
             "type": "string"
           },
           "finished": {
-            "description": "False when the day, week or month was not over at asOf; indicators skip such a bar",
+            "description": "False when the day, week, month or year was not over at asOf; indicators skip such a bar",
             "type": "boolean"
           },
           "heikinAshi": {
@@ -1526,7 +1526,7 @@
             "type": "string"
           },
           "bars": {
-            "description": "Oldest first. The first week or month may be partial, when the download began inside it",
+            "description": "Oldest first. The first week, month or year may be partial, when the download began inside it",
             "items": {
               "$ref": "#/components/schemas/ChartBar"
             },
@@ -1576,7 +1576,8 @@
             "enum": [
               "day",
               "week",
-              "month"
+              "month",
+              "year"
             ],
             "type": "string"
           },
@@ -3747,12 +3748,18 @@
               "kis"
             ],
             "type": "string"
+          },
+          "unit": {
+            "description": "Minutes in a candle",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "market",
           "code",
           "provider",
+          "unit",
           "bars",
           "asOf"
         ],
@@ -8253,7 +8260,8 @@
               "enum": [
                 "day",
                 "week",
-                "month"
+                "month",
+                "year"
               ],
               "type": "string"
             }
@@ -8365,7 +8373,8 @@
               "enum": [
                 "day",
                 "week",
-                "month"
+                "month",
+                "year"
               ],
               "type": "string"
             }
@@ -8491,7 +8500,8 @@
               "enum": [
                 "day",
                 "week",
-                "month"
+                "month",
+                "year"
               ],
               "type": "string"
             }
@@ -9453,6 +9463,29 @@
               "pattern": "^[A-Za-z0-9.-]{1,16}$",
               "type": "string"
             }
+          },
+          {
+            "description": "Minutes in a candle",
+            "explode": false,
+            "in": "query",
+            "name": "unit",
+            "schema": {
+              "default": 1,
+              "description": "Minutes in a candle",
+              "enum": [
+                1,
+                3,
+                5,
+                10,
+                15,
+                30,
+                60,
+                120,
+                240
+              ],
+              "format": "int64",
+              "type": "integer"
+            }
           }
         ],
         "responses": {
@@ -9477,7 +9510,7 @@
             "description": "Error"
           }
         },
-        "summary": "Recent unadjusted one-minute candles, oldest first",
+        "summary": "Recent unadjusted intraday candles, oldest first",
         "tags": [
           "charts"
         ]

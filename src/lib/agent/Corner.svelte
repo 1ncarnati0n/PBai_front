@@ -6,17 +6,17 @@
   import type { Screen } from './screen.ts';
   import type { AgentStore } from './store.svelte.ts';
 
-  // The agent at the bottom right of every screen, to be asked about what is in view. The button stands
-  // below the panels, whose corner always holds figures. Gone while the agent's own panel is in view.
+  // The agent on a phone, which has no room for its panel beside the screen it is asked about: a button at
+  // the end of the bottom bar, and a card over the screen. Elsewhere only the shortcut, which goes to the panel.
   let { agent, portfolio, screen, docked, ondock }: {
     agent: AgentStore;
     portfolio: PortfolioStore;
     screen?: Screen;
+    /** The panel is where to ask: always but on a phone, and there while it fills the screen. */
     docked: boolean;
-    /** Shows the agent's panel, with the same conversation. */
+    /** Shows the agent's panel, or closes it when the keyboard is in it. */
     ondock: () => void;
   } = $props();
-  const SHORTCUT = /Mac|iP/.test(navigator.platform) ? '⌘J' : 'Ctrl+J';
 
   let shown = $state(false);
   let left = $state(false); // closed before the answer came
@@ -62,7 +62,6 @@
 <svelte:window onkeydown={shortcut} />
 
 {#snippet actions()}
-  <button class="btn w-8 px-0 max-sm:hidden" aria-label="패널로 열기" title="패널로 열기" onclick={ondock}><Icon name="aside" size={14} /></button>
   <button class="btn w-8 px-0" aria-label="닫기" title="닫기 (Esc)" onclick={close}><Icon name="close" /></button>
 {/snippet}
 
@@ -70,12 +69,12 @@
   {#if !docked}
     <button
       bind:this={button}
-      class="btn btn-toggle mr-2 mb-1 min-h-7 justify-self-end text-xs max-sm:order-3 max-sm:m-0 max-sm:min-h-12 max-sm:min-w-12 max-sm:rounded-xl"
+      class="btn btn-toggle order-3 min-h-12 min-w-12 rounded-xl text-xs"
       aria-haspopup="dialog"
       aria-expanded={shown}
       aria-keyshortcuts="Meta+J Control+J"
       onclick={() => (shown ? close() : open())}
-      ><Icon name="agent" size={15} class="max-sm:size-[19px]" /><span class={left ? 'text-foreground' : 'max-sm:sr-only'} aria-live="polite">{label}</span><span class="max-sm:hidden" aria-hidden="true"><kbd>{SHORTCUT}</kbd></span></button
+      ><Icon name="agent" size={19} /><span class={left ? 'text-foreground' : 'sr-only'} aria-live="polite">{label}</span></button
     >
     {#if shown}
       <!-- Not modal: the screen behind it is what the question is about. Above dockview's floating windows (999). -->
@@ -85,7 +84,7 @@
         aria-label="AI에게 묻기"
         tabindex="-1"
         onkeydown={escape}
-        class="corner absolute right-2 bottom-9 z-[1000] flex max-h-[calc(100%-2.75rem)] w-[26rem] flex-col overflow-hidden rounded-2xl border border-border bg-surface outline-none max-sm:inset-x-0 max-sm:bottom-12 max-sm:w-auto max-sm:rounded-b-none {agent.conversation ? 'h-[42rem] max-sm:h-[72%]' : ''}"
+        class="corner absolute inset-x-0 bottom-12 z-[1000] flex max-h-[calc(100%-2.75rem)] flex-col overflow-hidden rounded-t-2xl border border-border bg-surface outline-none {agent.conversation ? 'h-[72%]' : ''}"
       >
         <Agent {agent} {portfolio} {screen} {actions} focus />
       </div>

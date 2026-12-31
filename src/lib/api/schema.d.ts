@@ -717,7 +717,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recent unadjusted one-minute candles, oldest first */
+        /** Recent unadjusted intraday candles, oldest first */
         get: operations["getMinutes"];
         put?: never;
         post?: never;
@@ -1620,10 +1620,10 @@ export interface components {
             close: string;
             /**
              * Format: date
-             * @description Trading date in the market's own time zone; the first one of a week or month
+             * @description Trading date in the market's own time zone; the first one of a week, month or year
              */
             date: string;
-            /** @description False when the day, week or month was not over at asOf; indicators skip such a bar */
+            /** @description False when the day, week, month or year was not over at asOf; indicators skip such a bar */
             finished: boolean;
             /** @description Synthetic OHLC computed after grouping bars by interval */
             heikinAshi: components["schemas"]["HeikinAshi"];
@@ -1654,7 +1654,7 @@ export interface components {
              */
             asOf: string;
             barSetId: string;
-            /** @description Oldest first. The first week or month may be partial, when the download began inside it */
+            /** @description Oldest first. The first week, month or year may be partial, when the download began inside it */
             bars: components["schemas"]["ChartBar"][];
             /** @description A deeper download may contain older dates */
             canExtend: boolean;
@@ -1674,7 +1674,7 @@ export interface components {
             /** @description The requested indicators, in the requested order */
             indicators: components["schemas"]["IndicatorView"][];
             /** @enum {string} */
-            interval: "day" | "week" | "month";
+            interval: "day" | "week" | "month" | "year";
             /** @enum {string} */
             market: "KR" | "US";
             /** @description Who supplied and adjusted the prices: mock, toss or kis */
@@ -2353,6 +2353,11 @@ export interface components {
             market: "KR" | "US";
             /** @enum {string} */
             provider: "mock" | "toss" | "kis";
+            /**
+             * Format: int64
+             * @description Minutes in a candle
+             */
+            unit: number;
         };
         ModelEvaluation: {
             invented: boolean;
@@ -4286,7 +4291,7 @@ export interface operations {
                 /** @description Number of newest grouped bars to skip */
                 skip?: number;
                 /** @description Bars to build from the stored daily ones */
-                interval?: "day" | "week" | "month";
+                interval?: "day" | "week" | "month" | "year";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
                 indicator?: string[];
             };
@@ -4327,7 +4332,7 @@ export interface operations {
                 /** @description Number of newest grouped bars to skip */
                 skip?: number;
                 /** @description Bars to build from the stored daily ones */
-                interval?: "day" | "week" | "month";
+                interval?: "day" | "week" | "month" | "year";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
                 indicator?: string[];
                 /** @description Number of 1000-day windows to download together */
@@ -4371,7 +4376,7 @@ export interface operations {
                 /** @description Number of newest grouped bars to skip */
                 skip?: number;
                 /** @description Bars to build from the stored daily ones */
-                interval?: "day" | "week" | "month";
+                interval?: "day" | "week" | "month" | "year";
                 /** @description Repeat for each one: an id from the indicator list and its parameters, such as bb:20:2 */
                 indicator?: string[];
             };
@@ -4999,7 +5004,10 @@ export interface operations {
     };
     getMinutes: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Minutes in a candle */
+                unit?: 1 | 3 | 5 | 10 | 15 | 30 | 60 | 120 | 240;
+            };
             header?: never;
             path: {
                 market: "KR" | "US";

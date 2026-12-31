@@ -18,7 +18,8 @@ export type Interval = Chart['interval'];
 export const SPANS: Record<Interval, [string, number][]> = {
   day: [['3개월', 65], ['6개월', 130], ['1년', 250], ['전체', Infinity]],
   week: [['1년', 52], ['2년', 104], ['전체', Infinity]],
-  month: [['1년', 12], ['3년', 36], ['전체', Infinity]]
+  month: [['1년', 12], ['3년', 36], ['전체', Infinity]],
+  year: [['5년', 5], ['10년', 10], ['전체', Infinity]]
 };
 export const STYLES = {
   candle: { label: '캔들', icon: 'chart', detail: '상승 봉은 비우고 하락 봉은 채웁니다' },
@@ -94,7 +95,7 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
   const s = params?.settings as Partial<Settings> | undefined;
   if (typeof s !== 'object' || s === null) return DEFAULTS;
   return {
-    interval: s.interval === 'week' || s.interval === 'month' ? s.interval : 'day',
+    interval: s.interval === 'week' || s.interval === 'month' || s.interval === 'year' ? s.interval : 'day',
     style: typeof s.style === 'string' && Object.hasOwn(STYLES, s.style) ? s.style : 'candle',
     palette: s.palette === 'us' ? 'us' : 'kr',
     log: s.log === true,

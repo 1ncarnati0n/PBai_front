@@ -15,11 +15,17 @@
 
   const data = $derived(store.data);
   const hidden = $derived(data?.hidden.holdings ?? []);
+  const KEY = 'pbai.hidden-folded';
+  let folded = $state(localStorage.getItem(KEY) === '1');
+  function fold() {
+    folded = !folded;
+    localStorage.setItem(KEY, folded ? '1' : '0');
+  }
   const clock = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
   let root: HTMLElement;
   const prefix = $props.id();
-  const steps = new Steps({ root: () => root, items: () => [...(data?.holdings ?? []), ...hidden], chart: () => chart, onchart: (s) => onchart(s) });
+  const steps = new Steps({ root: () => root, items: () => [...(data?.holdings ?? []), ...(folded ? [] : hidden)], chart: () => chart, onchart: (s) => onchart(s) });
 
   let gone = $state.raw<Holding | null>(null); // the last one hidden, to take back
   let failed = $state('');
@@ -93,11 +99,15 @@
       {#each data.holdings as h (h.market + h.code)}{@render row(h, false)}{:else}<li class="px-2 py-4 text-muted-foreground">{hidden.length ? '모든 종목을 숨겼습니다.' : '보유 종목이 없습니다.'}</li>{/each}
     </ul>
     {#if hidden.length}
-      <div class="mt-3 border-t border-border px-2 pt-3 pb-1 text-xs">
-        <h4 class="flex items-baseline gap-1 font-medium">숨긴 종목 <span class="flex-1 font-normal text-muted-foreground tabular-nums">{hidden.length}</span><span class="tabular-nums" data-testid="hidden-total">{krw(data.hidden.totalKrw)}원</span></h4>
-        <p class="mt-0.5 text-muted-foreground">총평가, 비중, 목표, 성과에서 뺐습니다.</p>
+      <div class="mt-3 border-t border-border pt-2 pb-1 text-xs">
+        <h4>
+          <button class="flex min-h-8 w-full items-center gap-1 rounded-md px-2 text-left font-medium hover:bg-muted" aria-expanded={!folded} aria-controls="{prefix}-hidden" onclick={fold}
+            >숨긴 종목 <span class="font-normal text-muted-foreground tabular-nums">{hidden.length}</span><Icon name="fold" size={14} class="text-muted-foreground {folded ? '' : 'rotate-180'}" /><span class="ml-auto tabular-nums" data-testid="hidden-total">{krw(data.hidden.totalKrw)}원</span></button
+          >
+        </h4>
+        {#if !folded}<p class="mt-0.5 px-2 text-muted-foreground">총평가, 비중, 목표, 성과에서 뺐습니다.</p>{/if}
       </div>
-      <ul aria-label="숨긴 종목">
+      <ul id="{prefix}-hidden" aria-label="숨긴 종목" hidden={folded}>
         {#each hidden as h (h.market + h.code)}{@render row(h, true)}{/each}
       </ul>
     {:else if data.holdings.length}
