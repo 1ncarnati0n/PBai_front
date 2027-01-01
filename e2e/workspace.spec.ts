@@ -1419,7 +1419,23 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   await expect(name('삼성전자')).toBeFocused();
   await expect(undo).toHaveCount(0);
 
-  for (const n of ['삼성전자', 'NVIDIA Corporation', 'Vanguard S&P 500 ETF']) {
+  // By right click too: a menu inside the window, in place of the browser's own. Escape closes it with nothing changed.
+  const menu = page.locator('[popover]:popover-open');
+  const nvidia = held.filter({ hasText: 'NVIDIA' });
+  const corner = { bubbles: true, cancelable: true, clientX: 1280, clientY: 720 };
+  expect(await nvidia.evaluate((row, at) => row.dispatchEvent(new MouseEvent('contextmenu', at)), corner)).toBe(false);
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(held).toHaveCount(8);
+  await nvidia.click({ button: 'right' });
+  await expect(page.locator('[popover]:popover-open:hover')).toHaveText('NVIDIA Corporation 숨기기'); // under the pointer, or Safari and Firefox would close it
+  await page.screenshot({ path: 'test-results/holding-menu.png' });
+  await menu.getByRole('button').click();
+  await expect(name('NVIDIA Corporation 다시 포함')).toBeVisible();
+  await expect(undo).toBeFocused();
+
+  for (const n of ['삼성전자', 'Vanguard S&P 500 ETF']) {
     await name(`${n} 숨기기`).click();
     await expect(name(`${n} 다시 포함`)).toBeVisible();
   }
@@ -1470,10 +1486,12 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   await preview.getByRole('button', { name: '미리 계산하기' }).click();
   const plan = page.getByTestId('rebalance-result');
   await expect(plan).toContainText('숨긴 종목은 금융자산과 위험자산에 세지 않았습니다');
-  for (const n of ['Vanguard S&P 500 ETF', 'NVIDIA Corporation', '삼성전자']) {
+  for (const n of ['Vanguard S&P 500 ETF', 'NVIDIA Corporation']) {
     await name(`${n} 다시 포함`).click();
     await expect(name(`${n} 숨기기`)).toBeVisible();
   }
+  await hidden.click({ button: 'right' });
+  await menu.getByRole('button', { name: '삼성전자 다시 포함' }).click();
   await expect(page.getByTestId('total-krw')).toHaveText('38,883,100원');
   await expect(page.getByTestId('hidden-note')).toHaveCount(0);
   await expect(hidden).toHaveCount(0);

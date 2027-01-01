@@ -36,6 +36,15 @@
   const hide = (h: Holding) => steps.keep(set(h, true), '[data-undo]');
   const include = (h: Holding) => steps.keep(set(h, false), `[data-row="${CSS.escape(rowId(h))}"] [data-name]`);
 
+  /** Opens a row's menu with the pointer just inside it: a Mac asks with the button still down, and letting go outside would close it. */
+  function ask(e: MouseEvent & { currentTarget: HTMLElement }) {
+    e.preventDefault();
+    const menu = e.currentTarget.querySelector<HTMLElement>('[popover]')!;
+    menu.showPopover();
+    menu.style.left = `${Math.min(e.clientX - 4, innerWidth - menu.offsetWidth - 8)}px`;
+    menu.style.top = `${Math.min(e.clientY - 4, innerHeight - menu.offsetHeight - 8)}px`;
+  }
+
   onMount(() => {
     store.open();
     return () => steps.stop();
@@ -45,8 +54,11 @@
 <svelte:window onkeydown={(e) => steps.anywhere(e)} />
 
 {#snippet row(h: Holding, off: boolean)}
+  {const label = $derived(`${h.name} ${off ? '다시 포함' : '숨기기'}`)}
+  {const turn = () => (off ? include(h) : hide(h))}
   <li
     data-row={rowId(h)}
+    oncontextmenu={ask}
     class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, h) ? 'bg-muted ring-1 ring-input ring-inset' : 'hover:bg-muted'}"
   >
     <button
@@ -77,11 +89,24 @@
     </button>
     <button
       class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-55"
-      aria-label="{h.name} {off ? '다시 포함' : '숨기기'}"
+      aria-label={label}
       title={off ? '자산 계산에 다시 포함' : '숨기고 자산 계산에서 빼기'}
       disabled={store.busy}
-      onclick={() => (off ? include(h) : hide(h))}><Icon name={off ? 'hidden' : 'eye'} /></button
+      onclick={turn}><Icon name={off ? 'hidden' : 'eye'} /></button
     >
+    <!-- With the name: the rows can move while it is open, and it would read as another's. -->
+    <div popover="auto" class="m-0 w-max max-w-[calc(100vw-1rem)] rounded-md border border-foreground/30 bg-popover p-1 text-foreground">
+      <!-- svelte-ignore a11y_autofocus -- where the keyboard goes when this opens -->
+      <button
+        class="min-h-8 rounded-sm px-2 text-left hover:bg-muted disabled:opacity-50"
+        autofocus
+        disabled={store.busy}
+        onclick={(e) => {
+          e.currentTarget.parentElement!.hidePopover();
+          turn();
+        }}>{label}</button
+      >
+    </div>
   </li>
 {/snippet}
 
@@ -113,7 +138,8 @@
       </ul>
     {:else if data.holdings.length}
       <p class="mt-3 flex items-start gap-1.5 border-t border-border px-2 pt-3 text-xs leading-5 text-muted-foreground">
-        <Icon name="eye" size={14} class="mt-[3px]" />눈 아이콘을 누르면 그 종목을 총자산, 비중, 목표, 성과에서 뺍니다. 언제든 다시 포함할 수 있습니다.
+        <Icon name="eye" size={14} class="mt-[3px]" />
+        <span>눈 아이콘을 누르면 그 종목을 총자산, 비중, 목표, 성과에서 뺍니다. <span class="pointer-coarse:hidden">종목을 우클릭해도 됩니다.</span> 언제든 다시 포함할 수 있습니다.</span>
       </p>
     {/if}
   {:else if !store.error}
