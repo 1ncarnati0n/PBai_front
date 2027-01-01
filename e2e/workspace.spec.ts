@@ -1409,7 +1409,19 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   await expect(total).toHaveText('38,883,100원');
 
   const name = (n: string) => page.getByRole('button', { name: n, exact: true });
-  await name('삼성전자 숨기기').click();
+  // Only a hidden one shows the eye. On the others it is for a touch screen, and for the keyboard once it is on it.
+  const eye = name('삼성전자 숨기기');
+  await expect(eye).toHaveCSS('width', '1px');
+  const screen = await page.context().newCDPSession(page);
+  await screen.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await expect(eye).toHaveCSS('width', '24px');
+  await screen.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await expect(eye).toHaveCSS('width', '1px');
+  await name('삼성전자').focus();
+  await page.keyboard.press('Tab');
+  await expect(eye).toBeFocused();
+  await expect(eye).toHaveCSS('width', '24px');
+  await page.keyboard.press('Enter');
   await expect(total).toHaveText('35,575,600원');
   await expect(hidden).toContainText(['삼성전자 45주']);
   const undo = page.getByRole('button', { name: '되돌리기' });
@@ -1432,11 +1444,11 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   await expect(page.locator('[popover]:popover-open:hover')).toHaveText('NVIDIA Corporation 숨기기'); // under the pointer, or Safari and Firefox would close it
   await page.screenshot({ path: 'test-results/holding-menu.png' });
   await menu.getByRole('button').click();
-  await expect(name('NVIDIA Corporation 다시 포함')).toBeVisible();
+  await expect(name('NVIDIA Corporation 다시 포함')).toHaveCSS('width', '24px');
   await expect(undo).toBeFocused();
 
   for (const n of ['삼성전자', 'Vanguard S&P 500 ETF']) {
-    await name(`${n} 숨기기`).click();
+    await name(`${n} 숨기기`).press('Enter');
     await expect(name(`${n} 다시 포함`)).toBeVisible();
   }
   await expect(total).toHaveText('24,465,200원');

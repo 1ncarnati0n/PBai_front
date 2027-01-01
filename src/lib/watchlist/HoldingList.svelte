@@ -59,7 +59,7 @@
   <li
     data-row={rowId(h)}
     oncontextmenu={ask}
-    class="flex items-center gap-2 rounded-xl py-2 pr-1 pl-2 @max-[14rem]:gap-1 @max-[14rem]:px-0 transition-colors duration-[120ms] {sameSecurity(steps.current, h) ? 'bg-muted ring-1 ring-input ring-inset' : 'hover:bg-muted'}"
+    class="relative flex items-center gap-2 rounded-xl p-2 @max-[14rem]:gap-1 @max-[14rem]:pr-1 @max-[14rem]:pl-0 transition-colors duration-[120ms] {sameSecurity(steps.current, h) ? 'bg-muted ring-1 ring-input ring-inset' : 'hover:bg-muted'}"
   >
     <button
       class="flex min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 text-left tabular-nums @max-[14rem]:gap-1 @max-[14rem]:text-xs @max-[10rem]:flex-col @max-[10rem]:items-stretch {off ? 'text-muted-foreground' : ''}"
@@ -87,8 +87,9 @@
         </span>
       {/if}
     </button>
+    <!-- Always on a hidden row. On the others a mouse has the menu; a touch screen and a Mac keyboard cannot open it, so there the eye stays, for the keyboard only while focused. -->
     <button
-      class="flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-55"
+      class="-mr-1 flex h-9 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:text-foreground disabled:opacity-55 {off ? '' : 'pointer-fine:not-focus-visible:sr-only'}"
       aria-label={label}
       title={off ? '자산 계산에 다시 포함' : '숨기고 자산 계산에서 빼기'}
       disabled={store.busy}
@@ -138,8 +139,8 @@
       </ul>
     {:else if data.holdings.length}
       <p class="mt-3 flex items-start gap-1.5 border-t border-border px-2 pt-3 text-xs leading-5 text-muted-foreground">
-        <Icon name="eye" size={14} class="mt-[3px]" />
-        <span>눈 아이콘을 누르면 그 종목을 총자산, 비중, 목표, 성과에서 뺍니다. <span class="pointer-coarse:hidden">종목을 우클릭해도 됩니다.</span> 언제든 다시 포함할 수 있습니다.</span>
+        <Icon name="eye" size={14} class="mt-[3px] pointer-fine:hidden" />
+        <span><span class="pointer-fine:hidden">눈 아이콘을 눌러</span><span class="hidden pointer-fine:inline">종목을 우클릭해</span> 숨기면 총자산, 비중, 목표, 성과에서 빠집니다. 언제든 다시 포함할 수 있습니다.</span>
       </p>
     {/if}
   {:else if !store.error}
