@@ -215,10 +215,15 @@
     const open = (name: PanelName) => {
       const params = name === 'chart' ? { ...chart.security, settings: chart.settings } : name === 'compare' ? { ...compare.choice } : undefined;
       let panel = dv.getPanel(name);
+      const giver = widest(grid());
+      const to = place(name, widths.get(giver!) ?? 0);
+      // From behind another tab these would come forward over the screen, so they are placed anew where there is room beside it.
+      if (panel && panel.group.activePanel !== panel && ASIDE.includes(name) && inGrid(name) && !aside(name) && to.position.direction !== 'within') {
+        panel.api.close();
+        panel = undefined;
+      }
       if (!panel) {
         const before = widths; // look() takes the new ones as soon as the panel is active
-        const giver = widest(grid());
-        const to = place(name, widths.get(giver!) ?? 0);
         panel = dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...to });
         if (to.initialWidth) before.set(panel.group, to.initialWidth);
         keepWidths(before, giver);
@@ -312,11 +317,9 @@
       if (on && panel) panel.api.close();
       else open(name);
     };
-    // From behind another tab it would come forward over the screen, so it is placed anew. The store keeps the conversation.
     dockAgent = async () => {
       const panel = dv.getPanel('agent');
       if (panel?.view.content.element.contains(document.activeElement)) return panel.api.close(); // the same key again
-      if (!panel?.api.isVisible) panel?.api.close();
       open('agent');
       await tick();
       host.querySelector<HTMLElement>('[data-agent] textarea')?.focus();

@@ -2468,12 +2468,27 @@ test('the lessons open under the agent, and the columns keep their widths whatev
     await openPanel(page, name);
     expect(await place(name)).toEqual(centre);
   }
+  const back = page.getByRole('button', { name: '목록으로' });
+  await page.getByTestId('lessons').getByRole('button').first().click();
+  await expect(back).toBeVisible();
+  await openPanel(page, '오늘의 점검');
+  await openPanel(page, '배우기');
+  await expect(back).toBeVisible(); // the lesson goes on
 
   // A phone has the same layout. The watchlist opened there is not the widest one here.
   await page.setViewportSize({ width: 390, height: 800 });
   await openPanel(page, '관심종목');
   await page.setViewportSize({ width: 1728, height: 1000 });
   await expect.poll(async () => (await place('배우기')).width - (await place('관심종목')).width).toBeGreaterThan(100);
+
+  // From behind another tab they do not cover the screen, but go to the side if there is room.
+  await closePanel(page, '차트');
+  await openPanel(page, '에이전트');
+  expect(await place('에이전트')).toEqual(column);
+  await openPanel(page, '오늘의 점검');
+  await openPanel(page, '배우기');
+  expect([await place('에이전트'), await place('배우기')]).toEqual([agent, lessons]);
+  await expect(page.getByRole('tabpanel', { name: '오늘의 점검' })).toBeVisible();
 });
 
 test('on a phone a question goes on while the agent is closed, and its button says when the answer is there', async ({ page }) => {
