@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { createDockview, themeAbyssSpaced, type DockviewApi, type SerializedDockview } from 'dockview-core';
+  import { createDockview, themeAbyssSpaced, type AddPanelPositionOptions, type DockviewApi, type SerializedDockview } from 'dockview-core';
   // dockview-core 8.11.1 ships no stylesheet; the same-version `dockview` package does.
   // Keep both pinned to one version.
   import 'dockview/dist/styles/dockview.css';
@@ -21,9 +21,10 @@
   // Bump when the saved layout shape changes; the backend refuses other versions.
   const LAYOUT_VERSION = 1;
   const WORKSPACE_ID = 'default';
-  // The agent is a column of its own where the widest one is wider than this, and a tab elsewhere.
+  // These stand in a column at the right, one above the other. It is made where the widest one is wider than this; elsewhere they are tabs.
+  const ASIDE: PanelName[] = ['agent', 'learning'];
   const BESIDE = 760;
-  const AGENT_WIDTH = 400;
+  const ASIDE_WIDTH = 400;
 
   let { api, tabHost, onstatus, onprinciples }: { api: Api; tabHost?: HTMLDivElement; onstatus: (s: string) => void; onprinciples: () => void } = $props();
   let host: HTMLDivElement;
@@ -57,9 +58,10 @@
 
   const shown = $derived(!phone.current ? visible : active ? [active] : []); // a phone has room for one
   const docked = $derived(shown.includes('agent'));
-  // What a question is about. The lists at the side count only where they fill the screen.
+  // What a question is about. The lists at the side count only where they fill the screen, and lessons where no other is in view.
   const screen = $derived.by((): Screen | undefined => {
-    const main = shown.filter((n) => n !== 'agent' && (n !== 'watchlist' || shown.length === 1));
+    const seen = shown.filter((n) => n !== 'agent' && (n !== 'watchlist' || shown.length === 1));
+    const main = seen.filter((n) => n !== 'learning' || seen.length === 1);
     const name = main.find((n) => n === recent) ?? main[0] ?? recent; // where the agent is a tab, it covers the one it is asked about
     const code = (s: Security) => `${s.market}:${s.code}`;
     if (!name || name === 'agent') return;
@@ -95,15 +97,15 @@
       : { name, x: left + width + 8, y: top + height / 2 };
   }
 
+  const listWidth = () => Math.max(phone.current ? 0 : 280, Math.min(340, host.clientWidth * 0.26));
   function defaultLayout(dv: DockviewApi) {
     dv.clear();
     dv.addPanel({ id: 'watchlist', component: 'watchlist', title: PANELS.watchlist.title });
     dv.addPanel({ id: 'chart', component: 'chart', title: PANELS.chart.title, position: { referencePanel: 'watchlist', direction: 'right' } });
-    const listWidth = Math.max(phone.current ? 0 : 280, Math.min(340, host.clientWidth * 0.26));
-    const beside = host.clientWidth - listWidth - AGENT_WIDTH > BESIDE; // open from the start only where the charts stay wide
+    const beside = host.clientWidth - listWidth() - ASIDE_WIDTH > BESIDE; // open from the start only where the charts stay wide
     if (beside) dv.addPanel({ id: 'agent', component: 'agent', title: PANELS.agent.title, position: { direction: 'right' } });
-    dv.getPanel('watchlist')?.api.setSize({ width: listWidth });
-    if (beside) dv.getPanel('agent')?.api.setSize({ width: AGENT_WIDTH });
+    dv.getPanel('watchlist')?.api.setSize({ width: listWidth() });
+    if (beside) dv.getPanel('agent')?.api.setSize({ width: ASIDE_WIDTH });
     dv.addPanel({ id: 'compare', component: 'compare', title: PANELS.compare.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'holdings', component: 'holdings', title: PANELS.holdings.title, position: { referencePanel: 'chart', direction: 'within' } });
     dv.addPanel({ id: 'classification', component: 'classification', title: PANELS.classification.title, position: { referencePanel: 'holdings', direction: 'within' } });
@@ -114,6 +116,11 @@
   type Group = DockviewApi['groups'][number];
   // The visual order, including when a new column opens on the left.
   const byPlace = (a: Group, b: Group) => (a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  /** The group, or the split that holds it and what is above and below. */
+  const column = ({ element }: Group) => {
+    const split = element.closest('.dv-split-view-container');
+    return split?.classList.contains('dv-vertical') ? split : element;
+  };
 
   // Keep Dockview's tab nodes, including their focus, drag and close handlers.
   // Only docked groups share the top bar. Floating windows keep their own title bars.
@@ -174,24 +181,47 @@
   });
 
   onMount(() => {
-    let watchWidth = 340;
+    // The watchlist's share of the width beside others. In pixels, what fits a computer would fill a phone, and they share the layout.
+    let share = listWidth() / host.clientWidth;
+    /** The groups that are not floating windows. */
+    const grid = () => dv.groups.filter((g) => g.api.location.type === 'grid');
+    const inGrid = (name: PanelName) => grid().find((g) => g.panels.some((p) => p.id === name));
+    /** Whether its column holds no other kind of panel than those. */
+    const atSide = (group: Group) => grid().every((g) => !column(group).contains(g.element) || g.panels.every((p) => ASIDE.includes(p.id as PanelName)));
+    const aside = (name: PanelName) => {
+      const group = inGrid(name);
+      return !!group && atSide(group);
+    };
+    /** Where a panel opens, and how wide if in a column of its own. `width` is that of the widest one. */
+    function place(name: PanelName, width: number): { position: AddPanelPositionOptions; initialWidth?: number } {
+      if (name === 'watchlist') return { position: { direction: 'left' }, initialWidth: share * host.clientWidth };
+      const room = width > BESIDE;
+      const wide = NAMES.find((n) => n !== 'watchlist' && !ASIDE.includes(n) && inGrid(n));
+      const other = ASIDE.find((n) => n !== name && aside(n));
+      if (ASIDE.includes(name)) {
+        if (other && (wide || room)) return { position: { referencePanel: other, direction: name === 'agent' ? 'above' : 'below' } };
+        if (room) return { position: { direction: 'right' }, initialWidth: ASIDE_WIDTH };
+      } else if (!wide && other) {
+        // What is at the side has filled the place of the wide ones, and gives it back.
+        const initialWidth = Math.max(width - ASIDE_WIDTH, width / 2);
+        const half = column(inGrid(other)!) !== inGrid(other)!.element; // a panel next to it would share its half
+        if (half) return { position: inGrid('watchlist') ? { referencePanel: 'watchlist', direction: 'right' } : { direction: 'left' }, initialWidth };
+        if (room) return { position: { referencePanel: other, direction: 'left' }, initialWidth };
+      }
+      const beside = wide ?? other; // as a tab
+      return { position: beside ? { referencePanel: beside, direction: 'within' } : { direction: 'right' } };
+    }
     // Layouts saved before a panel existed do not contain it, so opening adds it when missing.
     const open = (name: PanelName) => {
-      // It joins the wide panels as a tab; the watchlist is a column of its own. So is the agent where there
-      // is room for both, so that the screen it is asked about stays in view.
-      const aside = name === 'agent' && [...widths.values()].some((w) => w > BESIDE);
-      const beside = aside ? undefined : NAMES.find((n) => n !== 'watchlist' && dv.getPanel(n));
-      const place =
-        name === 'watchlist'
-          ? { position: { direction: 'left' as const }, initialWidth: watchWidth }
-          : { position: beside ? { referencePanel: beside, direction: 'within' as const } : { direction: 'right' as const }, initialWidth: aside ? AGENT_WIDTH : undefined };
       const params = name === 'chart' ? { ...chart.security, settings: chart.settings } : name === 'compare' ? { ...compare.choice } : undefined;
       let panel = dv.getPanel(name);
       if (!panel) {
         const before = widths; // look() takes the new ones as soon as the panel is active
-        panel = dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...place });
-        if (place.initialWidth) before.set(panel.group, place.initialWidth);
-        keepWidths(before);
+        const giver = widest(grid());
+        const to = place(name, widths.get(giver!) ?? 0);
+        panel = dv.addPanel({ id: name, component: name, title: PANELS[name].title, params, ...to });
+        if (to.initialWidth) before.set(panel.group, to.initialWidth);
+        keepWidths(before, giver);
       }
       panel.api.setActive();
       return panel;
@@ -247,23 +277,29 @@
       clearTimeout(timer);
       timer = setTimeout(save, 500);
     }
-    // Dockview shares the width out evenly when a column comes or goes. All but the widest keep theirs,
-    // set from the left, since what each gives up goes to the last one.
+    // Dockview shares the width out evenly when a column comes or goes. Here the widest makes room for a new one, and a wide panel
+    // takes the room of one that is gone. The others keep their widths, and the watchlist always does.
     let widths = new Map<Group, number>();
-    const keepWidths = (of: Map<Group, number>) => {
-      const kept = dv.groups.filter((g) => of.has(g)).sort((a, b) => of.get(a)! - of.get(b)!).slice(0, -1);
-      for (const g of kept.sort(byPlace)) g.api.setSize({ width: of.get(g) });
+    const widest = (of: Group[]) => of.filter((g) => widths.has(g) && g !== inGrid('watchlist')).sort((a, b) => widths.get(a)! - widths.get(b)!).at(-1);
+    /** Set from the left, since what each gives up goes to the last one. */
+    const keepWidths = (of: Map<Group, number>, but?: Group) => {
+      for (const g of grid().sort(byPlace)) if (of.has(g) && !(but && column(but).contains(g.element))) g.api.setSize({ width: of.get(g) });
     };
     const look = () => {
       active = dv.activePanel?.id as PanelName | undefined;
-      if (active !== 'agent' && active !== 'watchlist') recent = active;
+      if (active !== 'agent' && active !== 'watchlist' && !(active && aside(active))) recent = active;
       visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id as PanelName);
-      if (!dv.hasMaximizedGroup()) widths = new Map(dv.groups.map((g) => [g, g.api.width])); // the others have none then
+      if (dv.hasMaximizedGroup()) return; // the others have no width then
+      widths = new Map(grid().map((g) => [g, g.api.width]));
+      const list = inGrid('watchlist');
+      if (!list) return;
+      if (widths.size > 1) share = list.api.width / host.clientWidth;
+      else widths.set(list, share * host.clientWidth); // alone it fills the screen
     };
     const subs = [
       dv.onDidMaximizedGroupChange(() => (chart.maximized = !!dv.getPanel('chart')?.api.isMaximized())),
       dv.onDidRemoveGroup(() => {
-        keepWidths(widths);
+        keepWidths(widths, widest(grid().filter((g) => !atSide(g))) ?? widest(grid()));
         if (recent) dv.getPanel(recent)?.api.setActive(); // rather than the first column, the watchlist
       }),
       dv.onDidLayoutChange(scheduleSave), dv.onDidLayoutChange(look), dv.onDidActivePanelChange(look)];
@@ -273,10 +309,8 @@
     // Only the navigation buttons toggle. Opening a chart from a security always shows it.
     toggle = (name, on) => {
       const panel = dv.getPanel(name);
-      if (on && panel) {
-        if (name === 'watchlist' && !phone.current && dv.groups.length > 1) watchWidth = panel.api.group.api.width;
-        panel.api.close();
-      } else open(name);
+      if (on && panel) panel.api.close();
+      else open(name);
     };
     // From behind another tab it would come forward over the screen, so it is placed anew. The store keeps the conversation.
     dockAgent = async () => {

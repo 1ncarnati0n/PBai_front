@@ -11,7 +11,7 @@
   import Segmented from '#lib/ui/Segmented.svelte';
   import { sameSecurity, type WatchlistStore } from '#lib/watchlist/store.svelte.ts';
   import Picker from './Picker.svelte';
-  import { MAX, type CompareStore, type Picked, type Span } from './store.svelte.ts';
+  import type { CompareStore, Picked, Span } from './store.svelte.ts';
 
   let { store, portfolio, lists, onchart }: { store: CompareStore; portfolio: PortfolioStore; lists: WatchlistStore; onchart: (s: Security) => void } = $props();
 
@@ -167,9 +167,6 @@
 
     {#if store.error}
       <div role="alert" class="mb-2 text-danger">비교하지 못했습니다: {store.error}</div>
-    {/if}
-    {#if store.left}
-      <p role="alert" class="mb-2 text-warn">한 번에 {MAX}종목까지라 {store.left} 종목은 넣지 못했습니다. 하나를 빼고 다시 넣으세요.</p>
     {/if}
     <!-- Without numbers there is no table to remove one from. -->
     {#if store.choice.items.length && !rows.length}

@@ -103,7 +103,7 @@
       <div class="mt-3 border-t border-border pt-2 pb-1 text-xs">
         <h4>
           <button class="flex min-h-8 w-full items-center gap-1 rounded-md px-2 text-left font-medium hover:bg-muted" aria-expanded={!folded} aria-controls="{prefix}-hidden" onclick={fold}
-            >숨긴 종목 <span class="font-normal text-muted-foreground tabular-nums">{hidden.length}</span><Icon name="fold" size={14} class="text-muted-foreground {folded ? '' : 'rotate-180'}" /><span class="ml-auto tabular-nums" data-testid="hidden-total">{krw(data.hidden.totalKrw)}원</span></button
+            >숨긴 종목 <span class="font-normal text-muted-foreground tabular-nums">{hidden.length}</span><Icon name="fold" size={14} class="text-muted-foreground {folded ? '' : 'rotate-180'}" />{#if !folded}<span class="ml-auto tabular-nums" data-testid="hidden-total">{krw(data.hidden.totalKrw)}원</span>{/if}</button
           >
         </h4>
         {#if !folded}<p class="mt-0.5 px-2 text-muted-foreground">총자산, 비중, 목표, 성과에서 뺐습니다.</p>{/if}

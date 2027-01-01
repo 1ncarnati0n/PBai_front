@@ -1430,12 +1430,12 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   expect(await back.innerText()).not.toBe(whole); // asked again, though the snapshot is the same
   await page.screenshot({ path: 'test-results/hidden.png' });
 
-  // Folded, only its line stays, after a reload too, and the keys pass it by.
+  // Folded, only its line stays, without the amount, after a reload too, and the keys pass it by.
   const fold = page.getByRole('button', { name: /^숨긴 종목 3/ });
   await fold.click();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(hidden).toHaveCount(0);
-  await expect(page.getByTestId('hidden-total')).toBeVisible();
+  await expect(page.getByTestId('hidden-total')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/hidden-folded.png' });
   await page.reload();
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
@@ -1444,6 +1444,7 @@ test('holdings are listed on the left, and a hidden one leaves every figure unti
   await expect(held.last().locator('[data-name]')).toBeFocused();
   await fold.click();
   await expect(hidden).toHaveCount(3);
+  await expect(page.getByTestId('hidden-total')).toHaveText('14,417,900원');
   await openPanel(page, '오늘의 점검');
 
   // By key through both lists; a hidden one is still held, so its chart has the average price.
@@ -1516,17 +1517,11 @@ test('the ledger says what was put in, what came of it, and lists the transactio
 
 test('securities are compared over the days they share, and a reload keeps the choice', async ({ page }) => {
   await connect(page, E2E_TOKEN);
-  await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
-  // From the chart, into a comparison.
-  await page.locator('.dv-tab', { hasText: '보유' }).click();
-  await page.getByRole('button', { name: 'Vanguard S&P 500 ETF' }).click();
-  await page.getByRole('toolbar', { name: '차트 도구' }).getByRole('button', { name: '비교' }).click();
-  await expect(page.locator('.dv-tab', { hasText: '비교' })).toHaveClass(/dv-active-tab/);
+  await openPanel(page, '비교');
+  await page.getByRole('button', { name: '종목 고르기' }).click();
   const rows = page.getByRole('table', { name: '비교 결과' }).locator('tbody tr');
-  await expect(rows).toHaveCount(1);
-
-  await page.getByRole('button', { name: '종목 추가' }).click();
   const window = page.getByRole('dialog', { name: '비교할 종목' });
+  await window.getByRole('button', { name: 'Vanguard S&P 500 ETF 비교에 추가' }).first().click();
   await window.getByRole('button', { name: 'KODEX 미국나스닥100(H) 비교에 추가' }).first().click();
   await window.getByLabel('비교할 종목 찾기').fill('naver');
   await window.getByRole('button', { name: 'NAVER 비교에 추가' }).click();
@@ -2400,6 +2395,87 @@ test('a wide screen starts with the agent at the right, beside charts that stay 
   await expect.poll(() => alone.evaluateAll((all) => all.map((t) => t.scrollWidth - t.clientWidth))).toEqual([0, 0]);
 });
 
+test('the lessons open under the agent, and the columns keep their widths whatever comes and goes', async ({ page }) => {
+  await page.route('**/api/v1/workspaces/default', (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ status: 200, json: {} })));
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await connect(page, E2E_TOKEN);
+  const place = async (name: string) => (await page.getByRole('tabpanel', { name, exact: true }).boundingBox())!;
+  const [list, today, column] = [await place('관심종목'), await place('오늘의 점검'), await place('에이전트')];
+  await openPanel(page, '배우기');
+  const [agent, lessons] = [await place('에이전트'), await place('배우기')];
+  expect([agent.x, agent.y, agent.width]).toEqual([column.x, column.y, column.width]);
+  expect([lessons.x, lessons.width, lessons.height]).toEqual([agent.x, agent.width, agent.height]);
+  expect(lessons.y).toBeGreaterThan(agent.y + agent.height);
+  expect(await place('오늘의 점검')).toEqual(today);
+  await page.getByTestId('lessons').getByRole('button').first().click();
+  await expect(page.getByRole('button', { name: /^보고 있는 화면 함께 보내기/ })).toHaveText('오늘의 점검'); // not what is beside it
+  await page.screenshot({ path: 'test-results/learning-side.png' });
+
+  // Each has the column to itself when the other is closed, and its own half again when it is back.
+  await closePanel(page, '에이전트');
+  expect(await place('배우기')).toEqual(column);
+  await openPanel(page, '에이전트');
+  expect([await place('에이전트'), await place('배우기')]).toEqual([agent, lessons]);
+
+  // Without a wide panel the two fill its place, and give it back to the next one. So does one alone.
+  for (const name of ['오늘의 점검', '차트', '비교', '보유', '분류 · 가정']) {
+    const tab = page.locator('.dv-tab', { hasText: name });
+    await tab.click();
+    await tab.locator('.dv-default-tab-action').click();
+    await expect(tab).toHaveCount(0);
+  }
+  expect((await place('배우기')).width).toBeGreaterThan(today.width);
+  await openPanel(page, '오늘의 점검');
+  expect([await place('오늘의 점검'), await place('에이전트'), await place('배우기')]).toEqual([today, agent, lessons]);
+  await closePanel(page, '배우기');
+  await closePanel(page, '오늘의 점검');
+  await openPanel(page, '차트');
+  expect([await place('차트'), await place('에이전트')]).toEqual([today, column]);
+
+  // The watchlist alone fills the screen, and is as narrow as before beside the next one.
+  await closePanel(page, '차트');
+  await closePanel(page, '에이전트');
+  expect((await place('관심종목')).width).toBeGreaterThan(today.width);
+  await openPanel(page, '오늘의 점검');
+  await openPanel(page, '에이전트');
+  expect([await place('관심종목'), await place('오늘의 점검'), await place('에이전트')]).toEqual([list, today, column]);
+
+  // Two wide ones side by side are as wide as each other, as those two are, but not one column.
+  await openPanel(page, '차트');
+  await page.locator('.dv-tab', { hasText: '차트' }).dragTo(page.getByRole('tabpanel', { name: '차트' }), { targetPosition: { x: today.width - 40, y: 300 } });
+  const [left, right] = [await place('오늘의 점검'), await place('차트')];
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  await closePanel(page, '에이전트');
+  await openPanel(page, '배우기');
+  expect([await place('오늘의 점검'), await place('차트'), await place('배우기')]).toEqual([left, right, column]);
+
+  // What is at the side does not take the room of the watchlist, even where it is the widest.
+  await page.mouse.move(column.x - 4, 500);
+  await page.mouse.down();
+  await page.mouse.move(column.x - 204, 500, { steps: 5 });
+  await page.mouse.up();
+  const side = await place('배우기');
+  expect(side.width).toBeGreaterThan(left.width);
+  await closePanel(page, '관심종목');
+  expect(await place('배우기')).toEqual(side);
+
+  // In a narrow window both are tabs.
+  await closePanel(page, '배우기');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect.poll(async () => (await place('차트')).x + (await place('차트')).width).toBeLessThan(1024);
+  const centre = await place('오늘의 점검');
+  for (const name of ['에이전트', '배우기']) {
+    await openPanel(page, name);
+    expect(await place(name)).toEqual(centre);
+  }
+
+  // A phone has the same layout. The watchlist opened there is not the widest one here.
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openPanel(page, '관심종목');
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await expect.poll(async () => (await place('배우기')).width - (await place('관심종목')).width).toBeGreaterThan(100);
+});
+
 test('on a phone a question goes on while the agent is closed, and its button says when the answer is there', async ({ page }) => {
   let held = true; // the invented answer comes at once
   await page.route(/\/agent\/runs\/[^/]+$/, async (route) => {
@@ -2432,12 +2508,15 @@ test('a lesson is asked before it is explained, marked by the server, and help m
   await expect(lessons).toHaveCount(7);
   await page.screenshot({ path: 'test-results/learning.png' });
   await lessons.nth(0).click();
+  const back = page.getByRole('button', { name: '목록으로' });
+  await expect(back).toBeFocused(); // at the top, wherever the list was scrolled to
   const form = page.getByRole('form', { name: '문제' });
   await expect(form.getByRole('button', { name: '답하기' })).toBeDisabled();
   await form.getByRole('radio').first().check();
   await form.getByRole('button', { name: '답하기' }).click();
   const result = page.getByTestId('lesson-result');
   await expect(result).toContainText(/맞습니다|틀렸습니다/);
+  await expect(result).toBeFocused();
   await expect(result).not.toContainText('연습으로 칩니다'); // nothing was seen before it
   await page.getByRole('button', { name: '설명 보기' }).click();
   await expect(page.getByRole('region', { name: '설명' })).toBeVisible();
@@ -2450,8 +2529,9 @@ test('a lesson is asked before it is explained, marked by the server, and help m
   await page.setViewportSize({ width: 390, height: 800 });
   await expect.poll(() => form.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/lesson-phone.png' });
-  await page.getByRole('button', { name: '목록으로' }).click();
-  await expect(page.getByTestId('lessons').getByRole('button').nth(0)).toContainText('배우는 중');
+  await back.click();
+  await expect(lessons.nth(0)).toContainText('배우는 중');
+  await expect(lessons.nth(0)).toBeFocused();
 });
 
 test('today keeps the chart evidence and the review across reloads', async ({ page }) => {

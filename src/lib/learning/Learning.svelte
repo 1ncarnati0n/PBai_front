@@ -5,10 +5,12 @@
   import { AgentStore } from '#lib/agent/store.svelte.ts';
   import type { Api, LearningView, LessonView } from '#lib/api/client.ts';
   import { OFFLINE, problemText, type PortfolioStore } from '#lib/portfolio/store.svelte.ts';
+  import { keepFocus } from '#lib/ui/focus.ts';
 
   let { api, portfolio }: { api: Api; portfolio: PortfolioStore } = $props();
   // svelte-ignore state_referenced_locally -- a panel keeps its connection for life
   const agent = new AgentStore(api);
+  let root: HTMLDivElement;
   let list = $state.raw<LearningView | null>(null);
   let lesson = $state.raw<LessonView | null>(null);
   let choice = $state<number | null>(null);
@@ -43,18 +45,19 @@
     choice = null;
     asked = [];
     question = '';
-    void ask(() => api.GET('/api/v1/learning/{id}', at(id)), take);
+    void keepFocus(root, ask(() => api.GET('/api/v1/learning/{id}', at(id)), take), '[data-back]'); // which also scrolls to the top
   }
   function back() {
+    const { id } = lesson!;
     lesson = null;
-    void read();
+    void keepFocus(root, read(), `[data-lesson="${id}"]`);
   }
-  const explain = () => ask(() => api.POST('/api/v1/learning/{id}/read', at(lesson!.id)), (v) => (lesson = { ...v, result: lesson!.result }));
+  const explain = () => keepFocus(root, ask(() => api.POST('/api/v1/learning/{id}/read', at(lesson!.id)), (v) => (lesson = { ...v, result: lesson!.result })), '[data-text]');
   const answer = () =>
-    ask(() => api.POST('/api/v1/learning/{id}/answer', { ...at(lesson!.id), body: { key: lesson!.question.key, choice: choice! } }), (v) => {
+    keepFocus(root, ask(() => api.POST('/api/v1/learning/{id}/answer', { ...at(lesson!.id), body: { key: lesson!.question.key, choice: choice! } }), (v) => {
       lesson = v;
       choice = null;
-    });
+    }), '[data-testid="lesson-result"]');
   async function hint() {
     const run = await agent.ask({ accountId: account, conversationId: hints[0]?.conversationId ?? '', question, topic: lesson!.id });
     if (!run || !lesson) return;
@@ -70,18 +73,18 @@
   });
 </script>
 
-<div class="@container h-full overflow-y-auto p-4 text-[13px]">
+<div bind:this={root} class="@container h-full overflow-y-auto p-4 text-[13px]">
   {#if failed || agent.failed}<p role="alert" class="card sticky top-0 z-10 mb-3 px-3 py-2 text-danger">{failed || agent.failed}</p>{/if}
 
   {#if lesson}
     {const l = $derived(lesson)}
-    <button class="btn btn-outline mb-3" onclick={back}>목록으로</button>
+    <button class="btn btn-outline mb-3" data-back onclick={back}>목록으로</button>
     <h2 class="text-base font-medium text-foreground">{l.title}</h2>
     <p class="mb-3 text-muted-foreground">{l.why}</p>
 
     {#if l.result}
       {const r = $derived(l.result)}
-      <section class="card mb-3 px-4 py-3" role="status" data-testid="lesson-result">
+      <section class="card mb-3 px-4 py-3 outline-none" role="status" tabindex="-1" data-testid="lesson-result">
         <p class="font-medium text-foreground">{r.right ? '맞습니다' : '틀렸습니다'}</p>
         <p class="mt-1">{r.prompt}</p>
         <p class="mt-1 tabular-nums">고른 답 {r.chosen}{#if !r.right}{' '}· 맞는 답 <strong class="font-medium text-foreground">{r.answer}</strong>{/if}</p>
@@ -90,7 +93,7 @@
           {#if r.helped}오늘 이미 설명이나 답을 보았으므로 연습으로 칩니다.{:else if l.state === 'known'}익힌 것으로 적었습니다.{:else}도움 없이 맞힌 날 {l.rightDays}일. {l.daysNeeded}일이 되면 익힌 것으로 칩니다.{/if}
           {l.nextDate}에 다시 풀어 보세요.
         </p>
-        <button class="btn btn-outline mt-3" onclick={() => (lesson = { ...l, result: undefined })}>한 문제 더(연습)</button>
+        <button class="btn btn-outline mt-3" onclick={() => keepFocus(root, (lesson = { ...l, result: undefined }), 'form input')}>한 문제 더(연습)</button>
       </section>
     {:else}
       <form class="card mb-3 px-4 py-3" aria-label="문제" onsubmit={(e) => { e.preventDefault(); if (choice !== null && !busy) void answer(); }}>
@@ -107,7 +110,7 @@
     {/if}
 
     {#if l.text}
-      <section class="mb-4" aria-label="설명"><p class="leading-relaxed whitespace-pre-line text-foreground">{l.text}</p></section>
+      <section class="mb-4 outline-none" aria-label="설명" tabindex="-1" data-text><p class="leading-relaxed whitespace-pre-line text-foreground">{l.text}</p></section>
     {:else}
       <div class="mb-4 flex flex-wrap items-center gap-3">
         <button class="btn btn-outline" disabled={busy} onclick={explain}>설명 보기</button>
@@ -129,9 +132,9 @@
     <ul data-testid="lessons">
       {#each list.topics as t (t.id)}
         <li>
-          <button class="card mb-2 flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-muted" disabled={busy} onclick={() => open(t.id)}>
-            <span class="min-w-0 flex-1"><span class="block font-medium text-foreground">{t.title}</span><span class="block text-muted-foreground">{t.why}</span></span>
-            <span class="shrink-0 text-right text-xs {t.due ? 'text-foreground' : 'text-muted-foreground'}">
+          <button class="card mb-2 flex w-full flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-left hover:bg-muted" data-lesson={t.id} disabled={busy} onclick={() => open(t.id)}>
+            <span class="min-w-0 grow basis-40"><span class="block font-medium text-foreground">{t.title}</span><span class="block text-muted-foreground">{t.why}</span></span>
+            <span class="ml-auto text-right text-xs {t.due ? 'text-foreground' : 'text-muted-foreground'}">
               {t.state === 'new' ? '처음' : t.state === 'known' ? '익힘' : `배우는 중 ${t.rightDays}/${t.daysNeeded}일`}
               {#if t.state !== 'new'}<span class="block">{t.due ? '다시 풀 때' : `${t.nextDate}에 다시`}</span>{/if}
             </span>

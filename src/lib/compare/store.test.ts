@@ -19,14 +19,15 @@ it('gives a new line the first free colour', () => {
   expect(withColor([{ ...voo, color: 0 }, { ...voo, code: 'B', color: 2 }], { ...voo, code: 'C' }).color).toBe(1);
 });
 
-it('says which security there was no room for, until one is taken out', async () => {
+it('takes each security once, and no more than there is room for', () => {
   const answer = { data: {}, response: new Response() };
   const store = new CompareStore({ GET: async () => answer, POST: async () => answer } as unknown as Api);
-  for (let i = 0; i < MAX; i++) await store.add({ ...voo, code: 'S' + i });
-  await store.add(voo);
-  expect([store.choice.items.length, store.left]).toEqual([MAX, 'VOO']);
-  await store.remove({ ...voo, code: 'S0' });
-  expect(store.left).toBe('');
+  for (let i = 0; i < MAX; i++) {
+    store.add({ ...voo, code: 'S' + i });
+    store.add({ ...voo, code: 'S0' });
+  }
+  store.add(voo);
+  expect(store.choice.items.map((i) => i.code)).toEqual(Array.from({ length: MAX }, (_, i) => 'S' + i));
 });
 
 it('counts months back to a real date', () => {

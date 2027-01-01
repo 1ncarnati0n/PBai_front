@@ -81,7 +81,7 @@
 
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {#if thread.length}
-        <div class="[container-type:size] min-h-40 flex-1 overflow-y-auto overscroll-contain px-4 [scrollbar-width:thin]">
+        <div class="[container-type:size] min-h-20 flex-1 overflow-y-auto overscroll-contain px-4 [scrollbar-width:thin]">
           <!-- The last of several is tall enough to rise to the top. -->
           {#key agent.conversation}<div bind:this={list} {@attach showLast} class="mx-auto max-w-2xl">{#each thread as run, n (run.id)}<div class="pt-5 {n && n === thread.length - 1 ? 'min-h-[100cqh]' : ''}"><Run {run} /></div>{/each}</div>{/key}
         </div>

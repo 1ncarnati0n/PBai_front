@@ -20,7 +20,6 @@
     type SeriesType
   } from 'lightweight-charts';
   import type { Chart, ChartLine, Comparison } from '#lib/api/client.ts';
-  import type { CompareStore } from '#lib/compare/store.svelte.ts';
   import { DASH, krw, money, native, num, pct, qty, signClass, UNIT, when } from '#lib/format.ts';
   import type { PortfolioStore } from '#lib/portfolio/store.svelte.ts';
   import { theme } from '#lib/theme.svelte.ts';
@@ -41,11 +40,9 @@
   let {
     store,
     portfolio,
-    compare,
-    oncompare,
     onpick,
     onmaximize
-  }: { store: ChartStore; portfolio: PortfolioStore; compare: CompareStore; oncompare: () => void; onpick: () => void; onmaximize: () => void } = $props();
+  }: { store: ChartStore; portfolio: PortfolioStore; onpick: () => void; onmaximize: () => void } = $props();
 
   const INTERVALS = [
     { id: 'day', label: '일' },
@@ -789,11 +786,6 @@
               {/if}
             {/snippet}
           </ChartMenu>
-          <button class="btn min-h-8 px-2 @max-xl:px-1" aria-label="비교" title="이 종목을 비교에 넣고 비교 화면을 엽니다"
-            onclick={() => {
-              oncompare();
-              compare.add(store.security!);
-            }}><Icon name="compare" /><span class="@max-2xl:hidden">비교</span></button>
         <button class="btn size-8 px-0 text-muted-foreground @max-[22rem]:w-7" aria-label={store.busy ? '받는 중…' : '시세 새로 받기'} title="시세 새로 받기"
           onclick={() => store.refresh()} disabled={store.busy || intraday}><Icon name="refresh" size={15} class={store.busy ? 'motion-safe:animate-spin' : ''} /></button>
           <button class="btn size-8 px-0 text-muted-foreground max-sm:hidden" aria-pressed={store.maximized} aria-label="차트 크게 보기" title={store.maximized ? '원래 크기로' : '차트 크게 보기'} onclick={onmaximize}>

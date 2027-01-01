@@ -82,7 +82,7 @@ export function createPanel(name: string, { api, store, chart, watchlist, compar
           chart.settings = settingsFrom(params);
           chart.security = saved; // Load when the restored panel first has a visible width.
         }
-        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), compare, oncompare: () => open('compare'), onmaximize: toggleMaximized } });
+        instance = mount(Chart, { target: element, props: { store: chart, portfolio: store, onpick: () => open('holdings'), onmaximize: toggleMaximized } });
         return;
       }
       if (name === 'screener') {
