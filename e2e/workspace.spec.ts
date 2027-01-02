@@ -2342,9 +2342,9 @@ test('the agent opens as a column at the right, hears which screen it is asked a
   const panel = page.getByRole('tabpanel', { name: '에이전트' });
   const runs = page.getByTestId('agent-run');
   const columns = () => page.locator('.dock .dv-groupview').evaluateAll((all) => all.map((g) => Math.round(g.getBoundingClientRect().width)).sort((a, b) => a - b));
+  // The first layout has no agent at this width, so the key is the first to read anything of it.
+  await page.route('**/api/v1/workspaces/default', (route) => (route.request().method() === 'GET' ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ status: 200, json: {} })));
   await connect(page, E2E_TOKEN);
-  await openPanel(page, '관심종목');
-  await closePanel(page, '에이전트');
   await openPanel(page, '보유');
   await page.getByRole('group', { name: '보유 보기 방식' }).getByRole('button', { name: '목표' }).click();
   await expect(button).toHaveCount(0);
@@ -2459,6 +2459,7 @@ test('the lessons open under the agent, and the columns keep their widths whatev
   expect([await place('오늘의 점검'), await place('에이전트'), await place('배우기')]).toEqual([today, agent, lessons]);
   await closePanel(page, '배우기');
   await closePanel(page, '오늘의 점검');
+  await expect(page.getByRole('button', { name: /^보고 있는 화면 함께 보내기/ })).toHaveCount(0); // what is closed is not asked about
   await openPanel(page, '차트');
   expect([await place('차트'), await place('에이전트')]).toEqual([today, column]);
 

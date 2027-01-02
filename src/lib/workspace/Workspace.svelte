@@ -293,6 +293,7 @@
     const look = () => {
       active = dv.activePanel?.id as PanelName | undefined;
       if (active !== 'agent' && active !== 'watchlist' && !(active && aside(active))) recent = active;
+      if (recent && !dv.getPanel(recent)) recent = undefined; // closed
       visible = dv.panels.filter((p) => p.api.isVisible).map((p) => p.id as PanelName);
       if (dv.hasMaximizedGroup()) return; // the others have no width then
       widths = new Map(grid().map((g) => [g, g.api.width]));
@@ -321,6 +322,7 @@
       const panel = dv.getPanel('agent');
       if (panel?.view.content.element.contains(document.activeElement)) return panel.api.close(); // the same key again
       open('agent');
+      if (!agent.status) await agent.refresh(); // what there is to type in comes with it
       await tick();
       host.querySelector<HTMLElement>('[data-agent] textarea')?.focus();
     };
