@@ -8,7 +8,7 @@
   import ChartMenu from './ChartMenu.svelte';
   import { COLORS, DASHES } from './colors.ts';
   import type { ChartStore } from './store.svelte.ts';
-  import { add, bandTone, BOLLINGER, DEFAULTS, defOf, idOf, isMovingAverage, keyOf, label, LINE_NAMES, LINE_WIDTHS, lineLook, paramError, paramsOf, type Study } from './studies.ts';
+  import { add, bandTone, BOLLINGER, DEFAULTS, defOf, idOf, isMovingAverage, keyOf, label, LINE_NAMES, LINE_WIDTHS, lineLook, paramError, paramsOf, query, VOLUME, type Study } from './studies.ts';
 
   // The one place to add, tune, hide and remove indicators. Changes show on the chart at once.
   let { store, sample, disabled }: { store: ChartStore; sample: Snippet<[Indicator, Study, number]>; disabled: boolean } = $props();
@@ -24,9 +24,12 @@
   let detail = $state(false);
   let problem = $state<{ key: string; field: number; text: string } | null>(null);
   const studies = $derived(store.settings.studies);
-  const full = $derived(studies.length >= store.max);
+  const count = $derived(query(store.settings).indicator.length);
+  const full = $derived(count >= store.max);
   const fold = (s: string) => s.toLowerCase().replace(/\s/g, '');
-  const shown = $derived(store.catalog.filter((d) => [d.name, d.short, d.id].some((s) => fold(s).includes(fold(find)))));
+  const intraday = $derived(!!store.settings.minutes); // the server computes none for minutes
+  // In the order of the list, for the first is what opens.
+  const shown = $derived(store.catalog.filter((d) => (!intraday || d === VOLUME) && [d.name, d.short, d.id].some((s) => fold(s).includes(fold(find)))).sort((a, b) => +(b.pane === 'price') - +(a.pane === 'price')));
   const current = $derived(shown.find((d) => d.id === selected) ?? shown[0]);
   const active = $derived(studies.filter((s) => idOf(s.key) === current?.id));
   let before = $state.raw<Study[] | null>(null); // what a whole new set took the place of, to put back
@@ -157,12 +160,15 @@
               {/each}
             {/if}
           {/each}
+          {#if intraday}<p class="px-2 pt-3 text-xs text-muted-foreground">분봉에는 거래량만 그립니다. 다른 지표는 일봉부터 볼 수 있습니다.</p>{/if}
         </div>
-        <button class="mx-2 flex min-h-11 items-center gap-2 border-t border-border px-2 font-medium hover:bg-muted aria-pressed:bg-muted"
-          aria-pressed={selected === 'presets'} onclick={() => select('presets')}>
-          <Icon name="study" size={14} />저장한 조합
-          <span class="ml-auto text-xs text-muted-foreground">{store.presets?.length ?? 0}</span>
-        </button>
+        {#if !intraday}
+          <button class="mx-2 flex min-h-11 items-center gap-2 border-t border-border px-2 font-medium hover:bg-muted aria-pressed:bg-muted"
+            aria-pressed={selected === 'presets'} onclick={() => select('presets')}>
+            <Icon name="study" size={14} />저장한 조합
+            <span class="ml-auto text-xs text-muted-foreground">{store.presets?.length ?? 0}</span>
+          </button>
+        {/if}
       </div>
 
       <div bind:this={panel} class="min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 [scrollbar-width:thin] max-sm:px-3 {detail ? '' : 'max-sm:hidden'}">
@@ -171,7 +177,7 @@
             <Icon name="fold" class="rotate-90" />
           </button>
           <h3 class="flex-1 text-sm font-semibold">{selected === 'presets' ? '저장한 조합' : current?.name ?? '지표'}</h3>
-          <span class="text-xs text-muted-foreground tabular-nums" title="현재 지표 수 / 최대 지표 수">{studies.length} / {store.max}</span>
+          {#if !intraday}<span class="text-xs text-muted-foreground tabular-nums" title="현재 지표 수 / 최대 지표 수">{count} / {store.max}</span>{/if}
           <button class="btn -mr-1 px-1.5 text-muted-foreground" aria-label="지표 닫기" onclick={close}><Icon name="close" size={14} /></button>
         </div>
         {#if selected === 'presets'}
@@ -185,7 +191,7 @@
               <li class="flex items-center gap-1">
                 <button class="min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-muted" title="이 조합으로 바꾸기" onclick={() => swap(preset.studies)}>
                   <span class="block truncate font-medium">{preset.name}</span>
-                  <span class="block truncate text-xs text-muted-foreground">{preset.studies.map((s) => studyLabel(s)).join(' · ') || '지표 없음'}</span>
+                  <span class="block truncate text-xs text-muted-foreground">{preset.studies.filter((s) => s.key !== VOLUME.id || !s.hidden).map((s) => studyLabel(s)).join(' · ') || '지표 없음'}</span>
                 </button>
                 <button class="btn px-2 text-muted-foreground" aria-label="{preset.name} 조합 지우기" onclick={() => store.savePresets((store.presets ?? []).filter((x) => x !== preset))}><Icon name="close" size={14} /></button>
               </li>
@@ -242,8 +248,10 @@
         <button class="btn px-1.5 text-muted-foreground" title={s.hidden ? '보이기' : '숨기기'} aria-label="{def.name} {s.hidden ? '보이기' : '숨기기'}" onclick={() => save(studies.with(at, { ...s, hidden: !s.hidden }))}>
           <Icon name={s.hidden ? 'hidden' : 'eye'} size={15} />
         </button>
-        <button class="btn px-1.5 text-muted-foreground hover:text-danger" aria-label="{label(def, s.key)} 빼기" title="빼기"
-          onclick={() => { styling = -1; problem = null; save(studies.filter((x) => x !== s)); }}><Icon name="close" size={14} /></button>
+        {#if def !== VOLUME}
+          <button class="btn px-1.5 text-muted-foreground hover:text-danger" aria-label="{label(def, s.key)} 빼기" title="빼기"
+            onclick={() => { styling = -1; problem = null; save(studies.filter((x) => x !== s)); }}><Icon name="close" size={14} /></button>
+        {/if}
       </div>
       {#if !ma}<div class="grid w-full gap-2">{@render fields()}</div>{/if}
       {#if problem?.key === s.key}<p id="study-error" role="alert" class="w-full text-right text-xs text-danger">{problem.text}</p>{/if}

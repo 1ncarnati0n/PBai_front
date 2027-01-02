@@ -1,5 +1,5 @@
 import type { Api, Chart, ChartLine, Comparison, Indicator } from '#lib/api/client.ts';
-import { DEFAULTS, SPANS, presetsFrom, query, type Preset, type Settings } from './studies.ts';
+import { DEFAULTS, SPANS, VOLUME, presetsFrom, query, type Preset, type Settings } from './studies.ts';
 import { OFFLINE, problemText } from '#lib/portfolio/store.svelte.ts';
 
 export type Security = { market: Chart['market']; code: string; name: string };
@@ -66,7 +66,7 @@ export class ChartStore {
     this.catalogError = '';
     try {
       const { data, error, response } = await this.#api.GET('/api/v1/indicators');
-      if (data) [this.catalog, this.max] = [data.indicators, data.max];
+      if (data) [this.catalog, this.max] = [[VOLUME, ...data.indicators], data.max];
       else this.catalogError = problemText(error, response);
     } catch {
       this.catalogError = OFFLINE;

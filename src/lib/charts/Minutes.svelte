@@ -12,11 +12,13 @@
   type Unit = NonNullable<NonNullable<operations['getMinutes']['parameters']['query']>['unit']>;
 
   // Covers the plot alone. What was last traded goes to the header, where the close of the day would be.
-  let { api, security, unit, colors, live = $bindable() }: {
+  let { api, security, unit, colors, tint, volumeOn, live = $bindable() }: {
     api: Api;
     security: Security;
     unit: `${Unit}`;
-    colors: Record<'up' | 'down' | 'upLabel' | 'downLabel' | 'volume', string>;
+    colors: Record<'up' | 'down' | 'upLabel' | 'downLabel', string>;
+    tint: (v: number) => string;
+    volumeOn: boolean;
     live?: { status: string; trade?: { at: string; price: string }; provider?: string };
   } = $props();
   let host: HTMLDivElement;
@@ -29,14 +31,21 @@
   let picked = $state(''); // the time of the bar under the mouse
   const bar = $derived(bars.find((b) => b.at === picked) ?? bars.at(-1));
   const price = (v: string) => native(v, security.market === 'KR' ? 'KRW' : 'USD');
+  // Lightweight Charts formats its axis in UTC. Shift only the display timestamps to KST.
+  const time = (at: string) => (Date.parse(at) / 1000 + 9 * 3600) as UTCTimestamp;
 
   $effect(() => {
     if (!ready) return;
-    const {up, down, volume: color} = colors;
+    const {up, down} = colors;
     const last = bars.at(-1);
     chart.applyOptions(frame(theme.now));
     candles.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down, priceLineColor: last && +last.close < +last.open ? colors.downLabel : colors.upLabel });
-    volume.applyOptions({ color });
+    volume.setData(bars.map((b) => ({ time: time(b.at), value: +b.volume, color: tint(+b.close - +b.open) })));
+  });
+  $effect(() => {
+    if (!ready) return;
+    volume.applyOptions({ visible: volumeOn });
+    candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: volumeOn ? 0.22 : 0.06 } });
   });
 
   onMount(() => {
@@ -47,7 +56,6 @@
     candles = chart.addSeries(CandlestickSeries, { borderVisible: false, priceFormat: { type: 'custom', minMove: market === 'KR' ? 1 : 0.01, formatter: (p: number) => price(String(p)) } });
     volume = chart.addSeries(HistogramSeries, {priceFormat: {type: 'volume'}, priceScaleId:'volume', lastValueVisible: false, priceLineVisible: false});
     volume.priceScale().applyOptions({scaleMargins:{top:0.82, bottom:0}});
-    candles.priceScale().applyOptions({scaleMargins:{top:0.06, bottom:0.22}});
     chart.subscribeCrosshairMove((e) => (picked = bars[e.logical ?? -1]?.at ?? ''));
     ready = true;
     const abort = new AbortController();
@@ -92,10 +100,7 @@
         if (abort.signal.aborted) return;
         if (!data?.bars.length) throw new Error();
         live = { ...live!, provider: data.provider };
-        // Lightweight Charts formats its axis in UTC. Shift only the display timestamps to KST.
-        const points = data.bars.map(b => ({time: (Date.parse(b.at) / 1000 + 9 * 3600) as UTCTimestamp, open: +b.open, high: +b.high, low: +b.low, close: +b.close, value: +b.volume}));
-        candles.setData(points);
-        volume.setData(points);
+        candles.setData(data.bars.map(b => ({time: time(b.at), open: +b.open, high: +b.high, low: +b.low, close: +b.close})));
         if (!bars.length) fitAll(chart);
         bars = data.bars;
         failed = false;

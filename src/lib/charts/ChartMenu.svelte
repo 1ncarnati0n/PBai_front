@@ -15,11 +15,25 @@
   const id = $props.id();
   let trigger: HTMLButtonElement;
   let menu: HTMLDivElement;
+  let opener: Element | null;
   let expanded = $state(false);
 
   // Legend shortcuts must open the same popover, anchored to the toolbar.
   export function open() {
     if (!expanded) trigger.click();
+  }
+
+  async function toggle(event: ToggleEvent) {
+    expanded = event.newState === 'open';
+    if (expanded) {
+      opener = document.activeElement;
+      menu.scrollTop = 0;
+      return onopen?.();
+    }
+    if (!menu.contains(document.activeElement)) return;
+    // What is inside goes before the browser can give the focus back. What opened it may be gone too: the name of an indicator just hidden.
+    await tick();
+    if (document.activeElement === document.body) (opener?.isConnected ? (opener as HTMLElement) : trigger).focus({ preventScroll: true });
   }
 
   async function navigate(e: KeyboardEvent) {
@@ -44,13 +58,7 @@
 <div
   bind:this={menu} {id} data-wide={wide} popover="auto" role="group" aria-label="{label} 도구"
   class="chart-menu m-auto max-h-[min(25rem,70dvh)] w-max max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain scroll-py-11 rounded-lg border border-border bg-popover p-1 text-[13px] text-foreground [scrollbar-width:thin]"
-  onbeforetoggle={(event) => {
-    expanded = event.newState === 'open';
-    if (expanded) {
-      menu.scrollTop = 0;
-      onopen?.();
-    }
-  }}
+  onbeforetoggle={toggle}
 >
   {#if expanded}{@render children(() => menu.hidePopover())}{/if}
 </div>

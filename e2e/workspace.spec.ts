@@ -386,6 +386,19 @@ const painted = (page: Page, colors = DARK) =>
     return counts.every((count) => count > 200);
   }, colors);
 
+/** How many pixels are drawn in a colour, written with how opaque it is: bars of a volume are translucent, candles are not. */
+const inked = (part: Locator, color: string) =>
+  part.locator('canvas').evaluateAll((canvases, color) => {
+    const want = [1, 3, 5, 7].map((i) => parseInt(color.slice(i, i + 2), 16));
+    let count = 0;
+    for (const c of canvases as HTMLCanvasElement[]) {
+      if (!c.width || !c.height) continue;
+      const px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+      for (let i = 0; i < px.length; i += 4) if (want.every((v, j) => Math.abs(v - px[i + j]!) < 4)) count++;
+    }
+    return count;
+  }, color);
+
 test('a holding opens its daily chart, which survives a reload', async ({ page }) => {
   await connect(page, E2E_TOKEN);
   await expect(page.getByTestId('layout-status')).toHaveText(/레이아웃/);
@@ -869,12 +882,41 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await expect(menu).toBeHidden();
   await expect(study('bb:20:2')).toHaveText(/상단\s+[\d.]+\s+중심\s+[\d.]+\s+하단\s+[\d.]+/);
   await expect(study('macd:12:26:9')).toHaveText(/차이.+MACD.+신호/s);
+  // The bars above and below zero are in the colours of up and down, as its sample says.
+  const [up, down] = ['#f87171', '#60a5fa'];
+  await expect(study('macd:12:26:9').locator('rect').first()).toHaveAttribute('fill', up);
+  await expect(study('macd:12:26:9').locator('rect').last()).toHaveAttribute('fill', down);
+  const macd = page.getByTestId('chart').locator('table tr').nth(-2); // above the dates
+  for (const color of [up, down]) await expect.poll(() => inked(macd, color + '88')).toBeGreaterThan(50);
+  // Left alone, the chart draws nothing again.
+  await page.mouse.move(5, 5);
+  const redrawn = () => page.evaluate(async () => {
+    const clear = CanvasRenderingContext2D.prototype.clearRect;
+    let count = 0;
+    CanvasRenderingContext2D.prototype.clearRect = function (...box) {
+      count++;
+      clear.apply(this, box);
+    };
+    await new Promise((done) => setTimeout(done, 300));
+    CanvasRenderingContext2D.prototype.clearRect = clear;
+    return count;
+  });
+  await expect.poll(redrawn).toBe(0);
 
   await page.screenshot({ path: 'test-results/chart-studies.png' });
   // Each pane's name lies in its own pane, under the prices and the volume.
   const y = async (key: string) => (await study(key).boundingBox())!.y;
   const chart = (await page.getByTestId('chart').boundingBox())!;
   await expect.poll(async () => (await y('rsi:9')) > chart.y + chart.height * 0.4 && (await y('macd:12:26:9')) > (await y('rsi:9')) + 30).toBe(true);
+  // On a small phone it has one line there, above the dates.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(study('macd:12:26:9')).not.toHaveText(/차이/);
+  const floor = async (part: Locator) => {
+    const box = (await part.boundingBox())!;
+    return box.y + box.height;
+  };
+  await expect.poll(async () => (await floor(macd)) - (await floor(study('macd:12:26:9').locator('..')))).toBeGreaterThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.getByRole('button', { name: '주', exact: true }).click();
   await expect(page.getByTestId('chart-title')).toContainText('주봉');
@@ -971,6 +1013,73 @@ test('indicators are added, tuned, hidden and removed, on daily or weekly bars, 
   await reset;
   await expect(page.getByTestId('chart-title')).toContainText('일봉');
   await expect(page.locator('p[role=alert]')).toHaveCount(0);
+});
+
+test('the volume goes off and on like an indicator, and minute bars follow', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(...new URL(r.url()).searchParams.getAll('indicator')));
+  await connect(page, E2E_TOKEN);
+  await openPanel(page, '보유');
+  await page.getByRole('button', { name: '삼성전자', exact: true }).first().click();
+  const name = page.getByTestId('study-Volume');
+  const menu = page.getByRole('group', { name: '지표 도구' });
+  const opener = page.getByRole('button', { name: '지표', exact: true });
+  const rows = page.getByTestId('chart').locator('table tr'); // the prices, a line, the volume, ...
+  const prices = async () => (await rows.first().boundingBox())!.height;
+  // Named in its own pane, with the figure of the day.
+  await expect(name).toHaveText(/거래량\s+[\d,]+/);
+  await expect.poll(async () => (await name.boundingBox())!.y - (await rows.nth(2).boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  const before = await prices();
+
+  await name.getByRole('button').click();
+  await expect(menu.getByRole('button', { name: '거래량 숨기기', exact: true })).toBeFocused();
+  await expect(menu.getByRole('button', { name: '거래량 빼기' })).toHaveCount(0);
+  const off = layoutSaved(page);
+  await page.keyboard.press('Enter');
+  await off;
+  await expect(name).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused(); // the name that opened the menu is gone
+  await expect.poll(prices).toBeGreaterThan(before + 40); // the prices take its place
+  await page.screenshot({ path: 'test-results/chart-no-volume.png' });
+  await page.reload();
+  await expect(page.getByTestId('study-sma:20')).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await expect.poll(prices).toBeGreaterThan(before + 40);
+
+  // Minute bars have no other indicator, and the same switch.
+  await pickOption(page.getByRole('button', { name: '1분', exact: true }), '5분');
+  const minutes = page.getByRole('region', { name: '5분봉' });
+  const bars = async () => Math.min(await inked(minutes, '#f8717188'), await inked(minutes, '#60a5fa88'));
+  await expect.poll(() => inked(minutes, '#60a5faff')).toBeGreaterThan(50); // the candles
+  expect(await bars()).toBeLessThan(20);
+  await opener.click();
+  await expect(menu.getByRole('button', { name: '단순이동평균', exact: true })).toHaveCount(0);
+  await menu.getByRole('button', { name: '거래량 전체 보이기' }).click();
+  await expect.poll(bars).toBeGreaterThan(200);
+  await page.screenshot({ path: 'test-results/minutes-volume.png' });
+  await page.keyboard.press('Escape');
+
+  const reset = layoutSaved(page);
+  await page.getByRole('button', { name: '일', exact: true }).click();
+  await reset; // the tests share one saved layout
+  await expect(name).toBeVisible();
+  await expect.poll(prices).toBe(before);
+  expect(asked).toContain('sma:20');
+  expect(asked).not.toContain('Volume'); // the bars carry it
+
+  await name.getByRole('button').press('Enter');
+  await menu.getByLabel('지표 찾기').fill('v');
+  await expect(menu.getByRole('heading', { level: 3 })).toHaveText('거래량가중 이동평균'); // the first of the list, not of the catalogue
+  await page.keyboard.press('Escape');
+  await expect(name.getByRole('button')).toBeFocused();
+
+  // In a low window the name stands beside the mark of TradingView, not on it. A phone folds the other figures, which has nothing to do with this one.
+  await page.setViewportSize({ width: 390, height: 667 });
+  await expect(name).toHaveText(/거래량\s+[\d,]+/);
+  const [mark, label] = [page.locator('#tv-attr-logo'), name.locator('..')];
+  await expect.poll(async () => (await label.boundingBox())!.x - (await mark.boundingBox())!.x).toBeGreaterThan(35);
+  await page.screenshot({ path: 'test-results/volume-phone.png' });
 });
 
 test('a chart opened under a resting mouse shows the latest day, and the mouse then picks days', async ({ page }) => {

@@ -30,7 +30,7 @@
   import { Extremes } from './extremes.ts';
   import { Fill } from './fill.ts';
   import type { ChartStore } from './store.svelte.ts';
-  import { defOf, label, lineLook, MINUTES, SPANS, STYLES, type Interval, type Study } from './studies.ts';
+  import { defOf, label, lineLook, MINUTES, SPANS, STYLES, VOLUME, type Interval, type Study } from './studies.ts';
   import { LineMarks, placeOf, type Kind, type Part, type Placed, type Point } from './lines.ts';
   import Lines from './Lines.svelte';
   import { SpanMark } from './span.ts';
@@ -85,8 +85,9 @@
   let narrowBrief = $state(true);
   const brief = $derived(narrow ? narrowBrief : store.settings.brief);
   let paneHeight = $state(0);
-  // The panes under the volume, one per indicator, and how high the user made them.
-  let own = $state.raw<{ key: string; top: number }[]>([]);
+  // The panes under the prices: of the volume, then one per indicator. And how high the user made them.
+  let own = $state.raw<{ key: string; top: number; height: number }[]>([]);
+  const volumeHeight = $derived(own[0]?.height);
   const stretch = new Map<string, number>();
   let ready = $state(false);
   let hovered = $state<number | null>(null);
@@ -129,34 +130,37 @@
   const rows = $derived(
     store.settings.studies.flatMap((study): Row[] => {
       const def = defOf(store.catalog, study.key);
-      const lines = data?.indicators.find((x) => x.key === study.key)?.lines;
+      const lines = def === VOLUME ? data && [{ id: 'value', offset: 0, values: data.bars.map((b) => b.volume) }] : data?.indicators.find((x) => x.key === study.key)?.lines;
       return def && lines ? [{ study, def, lines }] : [];
     })
   );
   const shown = $derived(rows.filter((r) => !r.study.hidden));
+  const volumeOn = $derived(!store.settings.studies.find((s) => s.key === VOLUME.id)?.hidden); // known before the catalogue is
 
   const show = (def: Row['def'], v: string | null | undefined) =>
-    def.pane === 'price' || def.id === 'atr' ? price(v) : def.pane === 'volume' || def.id === 'obv' ? krw(v) : num(v);
+    def.pane === 'price' || def.id === 'atr' ? price(v) : def === VOLUME || def.pane === 'volume' || def.id === 'obv' ? krw(v) : num(v);
   function ink(c: ReturnType<typeof lineLook>['color']) {
     if (typeof c === 'object') return c[theme.now];
     if (typeof c === 'number') return colors.lines[c]!;
     return c === 'neutral' ? colors.volume : colors[c];
   }
+  /** Bars take the colours of up and down: the volume by its candle, the others by their sign. */
+  const tint = (v: number) => (v === 0 ? colors.volume : v < 0 ? colors.down : colors.up) + '88';
 
   /** An unfinished bar has no value yet; the previous one is shown, and `before` says so. */
   function valueAt(line: Row['lines'][number]) {
-    const before = line.offset === 0 && !!bar && !bar.finished;
+    const before = line.offset === 0 && !!bar && !bar.finished && line.values[index] == null;
     return { value: line.values[index - line.offset - (before ? 1 : 0)], before };
   }
 
   onMount(() => {
     chart = createChart(host, {
       autoSize: true,
-      timeScale: { minBarSpacing: 0.05 },
+      timeScale: { minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true }, // also when the axis beside it gets wider
       layout: { background: { color: 'transparent' }, attributionLogo: true },
       grid: { vertLines: { visible: false } },
       crosshair: { mode: 0, vertLine: { style: LineStyle.Dashed }, horzLine: { style: LineStyle.Dashed } },
-      rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.14 } },
+      rightPriceScale: { scaleMargins: { top: 0.14, bottom: 0.14 }, entireTextOnly: true },
       localization: { locale: 'ko-KR', dateFormat: 'yyyy-MM-dd' }
     });
     switchSeries();
@@ -178,7 +182,7 @@
       }
     }
     volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
-    chart.panes().forEach((pane, i) => pane.setStretchFactor(i === 0 ? 4 : 0.8));
+    chart.panes()[0]!.setStretchFactor(4);
 
     chart.subscribeCrosshairMove((e) => {
       // A repaint can replay the last pointer coordinate after a key press.
@@ -192,7 +196,6 @@
     });
     const onScreen = new ResizeObserver(() => {
       if (host.clientWidth) {
-        if (span && store.width !== host.clientWidth) rangeDue = true;
         store.width = host.clientWidth;
         narrow = host.clientWidth < 480;
         if (store.security && !store.data && !store.busy && !store.error) store.select(store.security);
@@ -263,9 +266,7 @@
     else if (style === 'bar') prices.applyOptions({ upColor: up, downColor: down, priceLineColor });
     else if (style === 'area') prices.applyOptions({ lineColor: accent, topColor: accent + '55', bottomColor: accent + '00' });
     else prices.applyOptions({ color: accent });
-    volume.setData(plotted.map((b) => ({
-      time: b.date, value: +b.volume, color: (+b.close === +b.open ? colors.volume : +b.close < +b.open ? down : up) + '88'
-    })));
+    volume.setData(plotted.map((b) => ({ time: b.date, value: +b.volume, color: tint(+b.close - +b.open) })));
     if (averageLine) prices.removePriceLine(averageLine);
     averageLine = held ? prices.createPriceLine({ price: +held.avgPrice, color: colors.line, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: '평균단가' }) : undefined;
     markExtremes(chart!.timeScale().getVisibleLogicalRange(), true);
@@ -296,14 +297,16 @@
   let paneSizes: ResizeObserver | undefined;
   function drawStudies(rows: Row[], bars: Chart['bars'], future: string[]) {
     const panes = chart!.panes();
-    own.forEach(({ key }, i) => panes[i + 2] && stretch.set(key, panes[i + 2]!.getStretchFactor()));
+    // Read without following it: what is drawn here moves the panes, and would be drawn again on every frame.
+    untrack(() => own).forEach(({ key }, i) => panes[i + 1] && stretch.set(key, panes[i + 1]!.getStretchFactor()));
     for (const s of drawn) chart!.removeSeries(s); // an emptied pane goes with its last series
     drawn = [];
     const times = [...bars.map((b) => b.date), ...future];
-    const keys: string[] = [];
+    const keys = [VOLUME.id]; // each in the pane after its place here
     for (const { study, def, lines } of rows) {
-      const pane = def.pane === 'price' ? 0 : def.pane === 'volume' ? 1 : 2 + keys.length;
+      if (def === VOLUME) continue; // painted with the prices
       if (def.pane === 'own') keys.push(study.key);
+      const pane = def.pane === 'price' ? 0 : def.pane === 'volume' ? 1 : keys.length;
       const edges = new Map<string, (number | null)[]>();
       const made = lines.map((line, i) => {
         const look = lineLook(def, study, i);
@@ -315,7 +318,7 @@
         });
         edges.set(line.id, values);
         const common = { color: ink(look.color), priceLineVisible: false, lastValueVisible: def.pane === 'own' && kind !== 'histogram' };
-        const points = values.map((value, j) => (value === null ? { time: times[j]! } : { time: times[j]!, value }));
+        const points = values.map((value, j) => (value === null ? { time: times[j]! } : { time: times[j]!, value, ...(kind === 'histogram' && { color: tint(value) }) }));
         const series =
           kind === 'histogram'
             ? chart!.addSeries(HistogramSeries, common, pane)
@@ -344,13 +347,16 @@
       }
     }
     const now = chart!.panes();
-    keys.forEach((key, i) => now[i + 2]?.setStretchFactor(stretch.get(key) ?? 1.2));
+    keys.forEach((key, i) => now[i + 1]?.setStretchFactor(stretch.get(key) ?? (key === VOLUME.id ? 0.8 : 1.2)));
     // Each pane is named where it is, also after a drag of the line between two.
     const place = () => {
       paneHeight = chart!.panes()[0]!.getHeight();
       const from = host.getBoundingClientRect().top;
       const elements = chart!.panes().map((p) => p.getHTMLElement());
-      own = keys.map((key, i) => ({ key, top: (elements[i + 2]?.getBoundingClientRect().top ?? from) - from }));
+      own = keys.map((key, i) => {
+        const box = elements[i + 1]?.getBoundingClientRect();
+        return { key, top: (box?.top ?? from) - from, height: box?.height ?? 0 };
+      });
     };
     paneSizes?.disconnect();
     const sizes = (paneSizes = new ResizeObserver(place));
@@ -368,7 +374,11 @@
   $effect(() => {
     if (!ready || !paneHeight || hovered !== null || drag || tool) return;
     const top = infoOpen ? Math.min(narrow ? 0.52 : 0.44, Math.max(0.14, (infoHeight + 44) / paneHeight)) : 0.14;
-    chart!.priceScale('right', 0).applyOptions({ scaleMargins: { top, bottom: 0.12 } });
+    // The volume stands on the floor, under its name. The prices come last, for a later pane starts with the margins set last.
+    const panes = chart!.panes();
+    for (let i = panes.length - 1; i >= 0; i--) {
+      chart!.priceScale('right', i).applyOptions({ scaleMargins: i === 1 && volumeOn ? { top: Math.min(0.5, 27 / (volumeHeight || 1)), bottom: 0 } : { top, bottom: 0.12 } });
+    }
   });
 
   // Match against the newest bar so resizing and prepending don't change the selected dates.
@@ -445,6 +455,11 @@
   });
   $effect(() => {
     if (ready) paint();
+  });
+  $effect(() => {
+    if (!ready) return;
+    volume.applyOptions({ visible: volumeOn });
+    chart!.panes()[1]!.setVisible(volumeOn || shown.some((r) => r.def.pane === 'volume')); // its average can stay alone
   });
   $effect(() => {
     if (!ready) return;
@@ -648,18 +663,19 @@
 {#snippet sample(def: Row['def'], study: Study, i: number)}
   {const look = $derived(lineLook(def, study, i))}
   <svg width="16" height="8" aria-hidden="true"
-    >{#if def.lines[i]!.kind === 'histogram'}<rect x="5" width="6" height="8" fill={ink(look.color)} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width={look.width} stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
+    >{#if def.lines[i]!.kind === 'histogram'}<rect x="3" width="4" height="8" fill={colors.up} /><rect x="9" width="4" height="8" fill={colors.down} />{:else if def.lines[i]!.kind === 'dots'}<circle cx="8" cy="4" r="2" fill={ink(look.color)} />{:else}<line x1="0" y1="4" x2="16" y2="4" stroke={ink(look.color)} stroke-width={look.width} stroke-dasharray={DASHES[look.dash].dash} />{/if}</svg
   >
 {/snippet}
 
-{#snippet legend({ study, def, lines }: Row)}
+{#snippet legend({ study, def, lines }: Row, low = false)}
+  {const empty = $derived(lines.every((l) => l.values.every((v) => v == null)))}
   <span class="flex flex-wrap items-center gap-x-1.5 whitespace-nowrap tabular-nums {study.hidden ? 'opacity-55' : ''}" data-testid="study-{study.key}">
     <button class="min-h-6 rounded text-muted-foreground underline-offset-3 hover:text-foreground hover:underline" title="{def.name} 설정" onclick={() => studies?.open(study.key)}>{label(def, study.key)}</button>
     {#if study.hidden}
       <span class="text-muted-foreground">숨김</span>
-    {:else if brief && def.pane !== 'own'}
+    {:else if def.pane === 'own' ? low && lines.length > 1 && !empty : brief}
       {#each lines as line, i (line.id)}{#if def.group !== 'band' || i === 0}{@render sample(def, study, i)}{/if}{/each}
-    {:else if lines.every((l) => l.values.every((v) => v == null))}
+    {:else if empty}
       <span class="text-warn">자료가 모자랍니다</span>
     {:else}
       {#each lines as line, i (line.id)}
@@ -758,7 +774,7 @@
             {/snippet}
           </Dropdown>
           <span class="mx-1 h-4 w-px bg-border @max-xl:w-0 @max-xl:mx-0 @max-4xl:ml-auto" aria-hidden="true"></span>
-          <Studies bind:this={studies} {store} {sample} disabled={!data || intraday} />
+          <Studies bind:this={studies} {store} {sample} disabled={!data} />
           <ChartMenu label="그리기" disabled={!data || intraday} icon={tool ?? 'edit'} active={!!tool || (listing && !!store.lines.length)}>
             {#snippet children(close)}
               {#each tools as item (item.id)}
@@ -903,10 +919,11 @@
       {#if store.extending}
         <span role="status" class="pointer-events-none absolute bottom-9 left-12 z-10 rounded-md bg-popover px-2 py-1 text-xs shadow">이전 시세를 불러오는 중…</span>
       {/if}
-      {#each own as { key, top } (key)}
+      {#each own as { key, top, height }, i (key)}
         {const row = $derived(shown.find((r) => r.study.key === key))}
-        {#if row}
-          <div class="pointer-events-none absolute left-2 z-10 rounded bg-surface/80 px-1.5 text-xs [&_button]:pointer-events-auto" style:top="{top + 3}px">{@render legend(row)}</div>
+        <!-- Without a height the chart has not laid it out yet, and the values over the prices may reach down here. On a phone a low pane has room for one line, and in the last one that stands beside the mark of TradingView. -->
+        {#if row && height && top > infoHeight}
+          <div class="pointer-events-none absolute right-20 z-10 w-fit rounded bg-surface/80 px-1.5 text-xs [&_button]:pointer-events-auto {i === own.length - 1 && height < 56 ? 'left-12' : 'left-2'}" style:top="{top + Math.min(3, height - 24)}px">{@render legend(row, narrow && height < 72)}</div>
         {/if}
       {/each}
     {:else}
@@ -924,7 +941,7 @@
   </div>
   {#if intraday && store.security}
     {#key store.security.market + store.security.code + unit}
-      <Minutes api={store.api} security={store.security} {unit} {colors} bind:live />
+      <Minutes api={store.api} security={store.security} {unit} {colors} {tint} {volumeOn} bind:live />
     {/key}
   {/if}
   </div>
@@ -945,7 +962,7 @@
     </div>
     <footer class="flex flex-wrap justify-between gap-x-4 px-4 pb-2 text-[11px] text-muted-foreground">
       <span class="flex items-center gap-2">
-        {#if intraday}{STYLES.solid.label}{:else if closeOnly}종가 기준 · 거래량{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}{STYLES[style].label}{/if}
+        {#if intraday}{STYLES.solid.label}{:else if closeOnly}종가 기준{volumeOn ? ' · 거래량' : ''}{:else if style === 'bar'}왼쪽 시가 · 오른쪽 종가{:else}{STYLES[style].label}{/if}
         <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 border border-up {style === 'candle' && !intraday ? '' : 'bg-up'}"></span>상승</span>
         <span class="flex items-center gap-1"><span class="h-2.5 w-1.5 bg-down"></span>하락</span>
       </span>

@@ -44,6 +44,20 @@ export type Settings = {
 };
 export type Preset = { name: string; studies: Study[] };
 
+/** Listed with the server's indicators, but drawn from the bars, so the server is not asked for it. It can be hidden, never removed. */
+export const VOLUME: Indicator = {
+  id: 'Volume', // the capital makes an older version skip it in a saved layout, where it would ask the server for it
+  name: '거래량',
+  short: '거래량',
+  group: 'volume',
+  pane: 'own', // 'volume' is for what is drawn over its bars
+  summary: '그 봉 동안 거래된 수량입니다. 막대 색은 봉이 올랐는지 내렸는지를 나타냅니다.',
+  params: [],
+  lines: [{ id: 'value', label: '거래량', kind: 'histogram' }],
+  levels: [],
+  fill: []
+};
+
 // A separate, muted palette keeps the band behind the price and moving averages.
 // The default layout previously assigned slot 3 to BB, so it also maps to slate.
 export const BOLLINGER = [
@@ -64,15 +78,16 @@ export const DEFAULTS: Settings = {
   studies: [
     { key: 'sma:20', color: 0 },
     { key: 'sma:60', color: 1 },
-    { key: 'sma:120', color: 2 }
+    { key: 'sma:120', color: 2 },
+    { key: VOLUME.id, color: 0 }
   ]
 };
 
-const studiesFrom = (list: unknown[]): Study[] =>
-  (list as (Partial<Study> | null)[])
+function studiesFrom(list: unknown[]): Study[] {
+  const studies = (list as (Partial<Study> | null)[])
     .filter(
       (x, i, all): x is Study =>
-        typeof x?.key === 'string' && /^[a-z]+(:[\d.]+)*$/.test(x.key) && Number.isInteger(x.color) && x.color! >= 0 && all.findIndex((y) => y?.key === x.key) === i
+        typeof x?.key === 'string' && (x.key === VOLUME.id || /^[a-z]+(:[\d.]+)*$/.test(x.key)) && Number.isInteger(x.color) && x.color! >= 0 && all.findIndex((y) => y?.key === x.key) === i
     )
     .map(({ key, color, lineColor, lineWidth, lineDash, hidden }) => {
       const study: Study = { key, color };
@@ -84,6 +99,9 @@ const studiesFrom = (list: unknown[]): Study[] =>
       }
       return study;
     });
+  // Saved before the volume could be hidden: it was on.
+  return studies.some((s) => s.key === VOLUME.id) ? studies : [...studies, { key: VOLUME.id, color: 0 }];
+}
 
 /** Reads the named sets back; one without a name or a list is dropped. */
 export function presetsFrom(stored: Record<string, unknown> | undefined): Preset[] {
@@ -109,7 +127,7 @@ export function settingsFrom(params: Record<string, unknown> | undefined): Setti
 }
 
 /** The part of the settings the server computes. Hidden indicators are asked for too, so showing one is instant. */
-export const query = (s: Settings) => ({ interval: s.interval, indicator: s.studies.map((x) => x.key) });
+export const query = (s: Settings) => ({ interval: s.interval, indicator: s.studies.map((x) => x.key).filter((key) => key !== VOLUME.id) });
 
 export const idOf = (key: string) => key.split(':')[0]!;
 export const paramsOf = (key: string) => key.split(':').slice(1).map(Number);
